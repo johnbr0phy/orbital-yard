@@ -18860,9 +18860,15 @@ function simStep(now,dt){
       const dist=Math.hypot(dx,dy,dz),dash=s.spdMax||s.spd*1.3;
       // Relief has kilometres to cross before its combat engines are useful.
       // Carry that approach drive through the throttle and spool, then brake on contact.
-      const transit=!!s.reliefGoal&&plan.mode==='SEARCH'&&!plan.slot&&dist>(s.reliefReach||650)+200;
-      const burn=transit?Math.max(dash,Math.min(180,Math.max(s.spd*3.2,(dist-(s.reliefReach||650))/25))):dash;
-      let want=transit?burn:craftWant(s,now,sq,mood,dist,boost);
+      // A local avoidance waypoint can be close while the enemy is still kilometres away.
+      const inbound=s.reliefGoal&&plan.mode==='SEARCH'&&!plan.slot;
+      const remaining=inbound?Math.max(0,Math.hypot(plan.goal[0]-s.x,plan.goal[1]-s.y,plan.goal[2]-s.z)-(s.reliefReach||650)):0;
+      const transit=remaining>100;
+      const burn=transit?Math.max(dash,Math.min(180,Math.max(s.spd*3.2,remaining/9))):dash;
+      // Open the transit drive along the course and ease back to combat dash while turning.
+      const aligned=transit?Math.max(0,Math.cos(dyaw)):0;
+      const approachPace=dash+(burn-dash)*aligned*aligned;
+      let want=transit?approachPace:craftWant(s,now,sq,mood,dist,boost);
       /* a station is loitered lazily; an attack orbit is flown at the pilot's own pace, carrying
          momentum round the circle, never matched down to a slow target into a pirouette */
       /* a formation leader loiters at 0.8 of cruise: a squadron needs way on to hold its shape round the circle */
@@ -18880,7 +18886,7 @@ function simStep(now,dt){
       want=throttle(s,now,want,prefer,mood,!!plan.slot||!!(loiter&&plan.orbit),burn);
       // The chase throttle can demand dash. Keep a flight leader inside the pace
       // its wingmen can actually fly even when it first sees a distant target.
-      want=Math.min(want,battleAI.leadCap(s,now));
+      want=Math.min(want,transit?approachPace:Infinity,battleAI.leadCap(s,now));
       s.throttleWant=want;
       s.fullBurn=transit||s.v>dash*1.02?Math.max(burn,s.fullBurn||dash):dash;
       s.v=approachSpeed(s,want,dt,s.hero?1.5:1,s.fullBurn);
