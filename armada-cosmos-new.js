@@ -9,13 +9,13 @@ window.ArmadaCosmos=(function(){
 const U=window.ArmadaUniverse;
 if(!U)return null;
 const {add,sub,mul,dot,len,norm,cross}=U.v;
-const TAN=Math.tan(.44),NR=150,NS=176;
+const TAN=Math.tan(.44);
 let H=null,gl=null,G=null,ok=false,broken=false;
 let site=0,origin=[0,0,0],pending=null,owners=U.freshOwners();
 let burn=[],near=null,nearAlt=0,frameM=null,anim=null,speed=0,lastEye=null,warp=0,flash=0;
 let galaxyView=false,chooser=false,panelKey="",uiAt=0,site0=null,resultFor=-1;
 const P={},cityCache=new Map();
-let grid=null,quad=null,dust=null,stars=null,sysSprites=null,box=null,fx=null;
+let capMeshes=null,quad=null,dust=null,stars=null,sysSprites=null,box=null,emptyGround=null,fx=null;
 
 /* ------------------------------ shaders ------------------------------ */
 const NOISE=`
@@ -66,7 +66,7 @@ precision highp float;
 in vec3 vDir;in vec3 vRel;in vec3 vOff;
 uniform vec3 uSunCol,uSea,uL1,uL2,uL3,uIce,uCloudC,uGlow,uCityCol,uEyeR,uCE,uCN,uCityO;
 uniform vec4 uP1,uP2,uP3,uCity[16];
-uniform int uNC,uNear;uniform float uR,uOct;
+uniform int uNC,uNear;uniform sampler2D uGroundMap;uniform float uR,uOct;
 out vec4 o;
 ${NOISE}${ATMO}
 float ridged(vec3 p){float s=0.,a=.5;for(int i=0;i<4;i++){float n=1.-abs(2.*noise3(p)-1.);s+=a*n*n;p=p*2.1+vec3(7.3,1.7,4.1);a*=.5;}return s;}
@@ -90,12 +90,13 @@ void main(){
     float sea=uP1.x,f1=1.-smoothstep(.2,.55,px*400.),f2=1.-smoothstep(.2,.55,px*3400.);
     float d1=f1>0.?(fbm(q*48.+seed,4)-.5)*f1:0.,d2=f2>0.?(fbm(q*420.+seed,4)-.5)*f2:0.;
     float h=c0*.84+(rd-.3)*.16*smoothstep(sea-.08,sea+.10,c0)+d1*.035+d2*.006;
-    float urban=0.,reach=0.;int ci=-1;vec3 cd=vec3(0.,1.,0.);float cw=.03;
+    float urban=0.,reach=0.;int ci=-1;vec3 cd=vec3(0.,1.,0.);
     for(int i=0;i<16;i++){if(i>=uNC)break;vec3 c=uCity[i].xyz;float d=length(q-c);
-      float wob=1.+.5*(noise3(q*70.+float(i)*3.1)-.5),m=1.-smoothstep(uCity[i].w*.3,uCity[i].w,d*wob);
-      if(d<uCity[i].w*2.6&&(ci<0||m>urban)){ci=i;cd=c;cw=uCity[i].w;reach=1.-smoothstep(uCity[i].w*.9,uCity[i].w*2.6,d);}
+      if(d>=uCity[i].w*2.6)continue;
+      float wob=d<uCity[i].w/0.75?1.+.5*(noise3(q*70.+float(i)*3.1)-.5):1.,m=1.-smoothstep(uCity[i].w*.3,uCity[i].w,d*wob);
+      if(ci<0||m>urban){ci=i;cd=c;reach=1.-smoothstep(uCity[i].w*.9,uCity[i].w*2.6,d);}
       urban=max(urban,m);}
-    float landH=h+max(urban,reach*.5)*.07,land=smoothstep(sea-.004,sea+.004,landH);
+    float landH=h+max(urban,reach*.27)*.025,land=smoothstep(sea-.004,sea+.004,landH);
     float sprawl=uP2.x*land*smoothstep(.42,.6,noise3(q*11.+seed*2.3)+uP2.x*.25),civ=max(urban,sprawl);
     float e=clamp((landH-sea)/max(1.-sea,.05),0.,1.);
     vec3 ground=mix(uL1,uL2,smoothstep(.02,.40,e+d1*.3));ground=mix(ground,uL3,clamp(smoothstep(.45,.8,e)+smoothstep(.45,.8,rd)*.45,0.,1.));
@@ -104,24 +105,54 @@ void main(){
     float ice=clamp(smoothstep(1.-uP1.y*.42,1.07-uP1.y*.42,lat+(c0-.5)*.25)+smoothstep(.8,.95,e)*uP1.y,0.,1.)*(1.-urban);
     vec3 water=uSea*(.7+.6*smoothstep(sea-.22,sea,h));
     col=mix(water,ground,land);col=mix(col,uIce,ice);
-    // the city plan: exact metres for the city the camera is over, good enough for the rest
-    vec2 p2=vec2(0.);
+    // Local metres keep the street plan fixed as the camera descends.
+    float cityL=0.;vec3 districtLights=uCityCol;
     if(ci>=0){
+      vec2 p2;
       if(ci==uNear)p2=uCityO.xy+vec2(dot(uCE,vOff),dot(uCN,vOff));
       else{vec3 rf=abs(cd.y)>.9?vec3(1.,0.,0.):vec3(0.,1.,0.),E=normalize(cross(rf,cd)),Nn=cross(cd,E),dq=(q-cd)*uR;p2=vec2(dot(dq,E),dot(dq,Nn));}
+      float core=ci==0?21000.:9000.,pf=max(length(fwidth(p2)),1.);
+      vec2 uv=p2/core;
+      float axis=.17*p2.x+core*(-.18+.13*sin(4.8*uv.x+.4));
+      float across=p2.y-axis;
+      // A second street grid turns to follow the other bank of the transit corridor.
+      vec2 grid=across<0.?vec2(dot(p2,vec2(.894427,.447214)),dot(p2,vec2(-.447214,.894427))):p2;
+      float street=line(grid,500.,34.),avenue=line(grid,2500.,80.);
+      float park=1.-smoothstep(core*.023-pf,core*.045+pf,abs(across));
+      float bankDistance=abs(abs(across)-core*.042);
+      float quay=(1.-smoothstep(38.,90.+pf,bankDistance))*min(1.,180./pf);
+      float viaductDistance=abs(fract(grid.x/5000.+.5)-.5)*5000.;
+      float viaduct=(1.-smoothstep(30.,65.+pf,viaductDistance))*min(1.,130./pf)*park;
+      float centre=max(0.,1.-length(uv*vec2(2.2,2.9)));
+      float hubs=max(centre,.77*max(0.,1.-min(length((uv+vec2(.47,-.25))*vec2(3.8,4.7)),length((uv-vec2(.40,-.36))*vec2(3.3,4.5)))));
+      float districts=clamp(.22+.42*(1.-length(uv))+.42*hubs+.19*(noise3(vec3(uv*5.,seed))-.5),0.,1.);
+      float blockVariation=mix(.5,hash2(floor(grid/500.)),1.-smoothstep(160.,550.,pf));
+      vec2 imprint=vec2(1.,0.);
+      if(ci==uNear&&max(abs(uv.x),abs(uv.y))<1.32)imprint=texture(uGroundMap,uv/2.64+.5).rg;
+      float belt=max(1.-smoothstep(.40,1.17,length(uv*vec2(.95,1.15))),1.-smoothstep(.2,.43,abs(across)/core));
+      float routeBuffer=min(abs(uv.x+.48+.32*uv.y),abs(uv.y-.33+.20*uv.x));
+      float suburbs=(1.-smoothstep(.08,.42,routeBuffer))*reach*land*
+        smoothstep(.27,.68,noise3(vec3(uv*4.1,seed+12.)));
+      urban=land*urban*(.50+.50*belt)*(.75+.25*districts);
+      vec3 masonry=mix(vec3(.31,.31,.32),uL3,.35)*(.78+.31*blockVariation);
+      vec3 districtGround=mix(masonry*.7,masonry,districts);
+      districtGround=mix(districtGround,masonry*.35,max(street,avenue)*(1.-park));
+      districtGround=mix(districtGround,mix(uL1,masonry*.29,.52),park);
+      districtGround=mix(districtGround,masonry*(1.0+.55*blockVariation),imprint.g);
+      col=mix(col,districtGround,urban*(.63+.31*districts));
+      col*=mix(1.,.40+.60*imprint.r,urban);
+      float hubLights=mix(.11,.35,districts)*(.45+.55*blockVariation)*(1.-park);
+      float avenueRuns=.48+.52*noise3(vec3(grid/6800.,seed));
+      float parcels=hash2(floor(grid/560.));
+      float occupied=mix(.47,smoothstep(.16,.91,parcels),1.-smoothstep(170.,560.,pf));
+      float neighbourhood=smoothstep(.27,.76,noise3(vec3(grid/2900.,seed+6.)));
+      float roomLights=imprint.g*(.75+1.7*hubs)+(.07+.43*occupied)*neighbourhood;
+      cityL=urban*(hubLights*.38+(1.-park)*(roomLights+.28*street+1.55*avenue*avenueRuns)+
+        .65*quay*neighbourhood+.72*viaduct)+suburbs*(1.-urban)*(.09+.48*occupied*neighbourhood+.60*avenue);
+      districtLights=mix(uCityCol,vec3(.58,.80,1.),.32*neighbourhood);
     }
-    float pf=max(length(fwidth(p2)),1e-3),pr=length(p2),cityR=cw*uR;
-    float street=line(p2,500.,46.),avenue=line(p2,2500.,130.),highway=line(p2,10000.,280.);
-    float spoke=abs(fract(atan(p2.y,p2.x)*.95493+.5)-.5)*pr*1.0472,ring=abs(fract(pr/7000.+.5)-.5)*7000.;
-    float artery=max(max(avenue,highway),max(clamp((110.-spoke)/pf+.5,0.,1.)*min(1.,900./pf),clamp((100.-ring)/pf+.5,0.,1.)*min(1.,800./pf)));
-    float roads=max(street*.8,artery);
-    float lot=hash2(floor(p2/500.)),fine=hash2(floor(p2/125.)),near2=1.-smoothstep(60.,400.,pf);
-    float dens=urban*(.22+.78*smoothstep(.25,.75,noise3(vec3(p2/2600.,seed))+exp(-pr/max(cityR,1.)*3.)*.6));
-    vec3 urbanCol=mix(vec3(.30,.31,.33),uL3,.25)*(.7+.5*lot);
-    col=mix(col,mix(urbanCol,vec3(.10,.10,.11),roads),urban*.92);
-    col=mix(col,vec3(.13,.13,.14),artery*reach*(1.-urban)*land*.6);
     float vein=1.-abs(2.*noise3(q*95.+seed)-1.),block=noise3(q*330.+seed);
-    col=mix(col,mix(uL2*(.55+.75*block),uL1*.45,smoothstep(.82,.97,vein)),sprawl*(1.-urban)*.85);
+    col=mix(col,mix(uL2*(.72+.38*block),uL1*.68,smoothstep(.89,.98,vein)),sprawl*(1.-urban)*.67);
     // relief
     float bh=landH*land*uP1.w;vec3 dpx=dFdx(q),dpy=dFdy(q);float dhx=dFdx(bh),dhy=dFdy(bh);
     vec3 r1=cross(dpy,q),r2=cross(q,dpx);float det=dot(dpx,r1);
@@ -140,11 +171,11 @@ void main(){
     lit+=uSunCol*spec*.9*(1.-cl);
     lit=mix(lit,uCloudC*(uSunCol*max(mu*.9+.1,0.)*day+amb*1.5),cl*.92);
     // the lights come on at dusk and own the night
-    float nf=1.-smoothstep(-.1,.38,mu),tw=.7+.6*noise3(q*260.+3.);
-    float cityL=dens*(street*.9+(1.-roads)*step(.3,lot)*mix(.34,.25+.75*fine,near2)*.55)*tw+max(urban,reach*land*.75)*artery*mix(.9,1.7,smoothstep(20.,200.,pf));
-    float sA=1.-smoothstep(.2,.55,px*420.),sB=1.-smoothstep(.2,.55,px*1500.);
-    float sprawlL=sprawl*(1.-urban)*(mix(.3,smoothstep(.45,.8,noise3(q*420.+seed)),sA)*mix(1.,.5+noise3(q*1500.),sB)*.8+smoothstep(.9,.985,vein)*.45);
-    emis=uCityCol*(cityL*1.7+sprawlL*1.6)*nf;
+    float nf=1.-smoothstep(-.10,.32,mu);
+    float sA=1.-smoothstep(.2,.55,px*420.);
+    float clusters=mix(.36,smoothstep(.37,.82,noise3(q*420.+seed)),sA);
+    float sprawlL=sprawl*(1.-urban)*(.05+.22*clusters+.10*smoothstep(.91,.99,vein));
+    emis=districtLights*cityL*(.42+nf)+uCityCol*sprawlL*nf;
     float seam=0.;
     if(uP2.y>0.){float gn=ridged(q*4.+seed*3.);seam=pow(smoothstep(.5,.82,gn),2.)*uP2.y*smoothstep(.35,.6,noise3(q*2.3+seed*7.))*(1.-urban)+(1.-land)*.16*uP2.y*step(.7,sea);}
     emis+=uGlow*seam*1.45;
@@ -207,11 +238,13 @@ void main(){
 const CITY_VS=`#version 300 es
 layout(location=0) in vec3 aV;layout(location=1) in vec3 aNrm;layout(location=2) in vec2 aFace;
 layout(location=3) in vec2 aPos;layout(location=4) in vec3 aSize;layout(location=5) in vec4 aMisc;
-uniform mat4 uVP;uniform vec3 uCityRel,uE,uN,uU;uniform float uR,uLean;
+uniform mat4 uVP;uniform vec3 uCityRel,uE,uN,uU;uniform float uR,uLean,uStyle;
 out vec3 vN;out vec3 vRel;out vec2 vUV;out vec4 vI;
 void main(){
   float taper=mix(1.,aMisc.y,aV.y),c=cos(aMisc.x),s=sin(aMisc.x);
-  vec3 lp=vec3(aV.x*aSize.x*taper,aV.y*aSize.z,aV.z*aSize.y*taper);
+  float corner=uStyle<.5?.34+.08*fract(aMisc.z):uStyle<1.5?.21:uStyle<3.5?.45:uStyle<4.5?.20:.12;
+  vec2 plan=sign(aV.xz)*mix(vec2(corner),vec2(.5),step(vec2(.4),abs(aV.xz)));
+  vec3 lp=vec3(plan.x*aSize.x*taper,aV.y*aSize.z,plan.y*aSize.y*taper);
   // grown things lean with the wind
   lp.x+=uLean*aSize.z*aV.y*aV.y*sin(aMisc.z);lp.z+=uLean*aSize.z*aV.y*aV.y*cos(aMisc.z);
   vec2 g=aPos+vec2(lp.x*c-lp.z*s,lp.x*s+lp.z*c);
@@ -220,42 +253,49 @@ void main(){
   vRel=uCityRel+uE*g.x+uN*g.y+uU*drop+up*(lp.y-10.);
   vec3 n=vec3(aNrm.x*c-aNrm.z*s,aNrm.y+(1.-aMisc.y)*.25*(1.-abs(aNrm.y)),aNrm.x*s+aNrm.z*c);
   vN=uE*n.x+uN*n.z+uU*n.y;
-  float wdt=abs(aNrm.x)>.5?aSize.y:aSize.x;
-  vUV=vec2(aFace.x*wdt*taper,aV.y*aSize.z);vI=vec4(aMisc.z,aSize.z,aMisc.w,aNrm.y);
+  bool bevel=abs(aNrm.x*aNrm.z)>.1;
+  float wdt=bevel?length(aSize.xy)*(.5-corner):(abs(aNrm.x)>.5?aSize.y:aSize.x)*2.*corner;
+  vUV=aNrm.y>.5?plan*aSize.xy*taper:vec2(aFace.x*wdt*taper,aV.y*aSize.z);vI=vec4(aMisc.z,aSize.z,aMisc.w,aNrm.y);
   gl_Position=uVP*vec4(vRel,1.);
 }`;
 const CITY_FS=`#version 300 es
 precision highp float;
 in vec3 vN;in vec3 vRel;in vec2 vUV;in vec4 vI;
-uniform vec3 uCol,uCityCol,uSunCol,uAmb,uEyeR;uniform float uStyle,uNight,uLit,uBurn,uT,uR;
+uniform vec3 uCol,uCityCol,uSunCol,uAmb,uEyeR;uniform float uStyle,uNight,uBurn,uT,uR;
 out vec4 o;
 float hash2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 ${ATMO}
 void main(){
-  vec3 N=normalize(vN),E=normalize(-vRel);float nl=max(dot(N,uSunDir),0.),seed=vI.x,top=step(.5,vI.w),hN=vUV.y/max(vI.y,1.);
-  // every tower its own stone and glass: some warm, some cold, some nearly black
-  float tone=hash2(vec2(seed,3.)),glass=step(.45,hash2(vec2(seed,5.)));
-  vec3 base=uCol*(.55+.6*tone)*mix(vec3(1.06,1.,.92),vec3(.86,.96,1.12),hash2(vec2(seed,7.)));
-  base=mix(base,base*.45+vec3(.02,.03,.05),glass*.7);
-  vec2 cell=uStyle<.5?vec2(16.,11.):uStyle<1.5?vec2(9.,34.):uStyle<2.5?vec2(46.,15.):uStyle<3.5?vec2(64.,64.):uStyle<4.5?vec2(70.,90.):vec2(22.,60.);
-  vec2 uv=vUV/cell,id=floor(uv),f=fract(uv);float fw=max(fwidth(uv.x),fwidth(uv.y));
-  float win=smoothstep(.12,.2,f.x)*smoothstep(.88,.8,f.x)*smoothstep(.2,.3,f.y)*smoothstep(.85,.75,f.y);
-  if(uStyle>2.5&&uStyle<3.5)win=max(step(.9,f.x),step(.9,f.y));          // the cube: seams, not windows
-  if(uStyle>3.5&&uStyle<4.5)win=smoothstep(.35,.0,length(f-.5));          // grown: pores of light
-  float on=step(1.-uLit,hash2(id+seed)),fade=1.-smoothstep(.35,1.2,fw);
-  // whole floors and whole wings are lit or dark, so a far tower still twinkles in patches
-  vec2 big=floor(vUV/vec2(90.,70.));float fwb=max(fwidth(vUV.x)/90.,fwidth(vUV.y)/70.);
-  float wing=mix(uLit*.5,step(1.-uLit*.8,hash2(big+seed*1.3))*(.4+.6*hash2(big.yx+seed)),1.-smoothstep(.4,1.4,fwb));
-  float w=mix(wing*.5,win*on,fade)*(1.-top);
-  // belts where the plant floors are, and a dark plinth
-  float belt=1.-.35*smoothstep(.42,.5,abs(fract(vUV.y/260.)-.5))*(1.-top);
-  float ao=.38+.62*smoothstep(0.,520.,vUV.y);
-  float spec=pow(max(dot(reflect(-uSunDir,N),E),0.),10.)*(.25+.75*glass)*(1.-top);
-  float rim=pow(1.-max(dot(N,E),0.),3.)*.12;
-  vec3 lit=(base*(uSunCol*nl*.95+uAmb)*belt+uSunCol*spec*.55+uAmb*rim)*ao*(1.-.3*win*fade*(1.-top));
-  vec3 em=uCityCol*w*uNight*(vI.z>.5?3.2:2.4);
-  em+=uCityCol*smoothstep(.985,1.,hN)*step(900.,vI.y)*3.*(1.-top);
-  if(uBurn>0.){float hit=step(1.-uBurn*.6,hash2(vec2(seed,9.)));em=em*(1.-hit)+vec3(1.,.34,.06)*hit*(1.-hN)*(2.2+1.2*sin(uT*9.+seed));lit*=1.-.6*hit;}
+  vec3 N=normalize(vN),E=normalize(-vRel);
+  float seed=vI.x,roof=step(.5,vI.w),height=mix(vUV.y/max(vI.y,1.),1.,roof);
+  float sun=max(dot(N,uSunDir),0.);
+  float finish=hash2(vec2(seed,3.)),glass=smoothstep(.22,.86,finish);
+  vec3 stone=uCol*mix(vec3(1.10,1.02,.89),vec3(.87,.97,1.12),finish);
+  vec3 skyGlass=mix(vec3(.105,.17,.22),stone*.79,.36+.42*max(0.,reflect(-E,N).y));
+  vec2 spacing=uStyle<1.5?vec2(9.,8.):uStyle<2.5?vec2(14.,11.):uStyle<3.5?vec2(30.,26.):vec2(13.,19.);
+  vec2 uv=vUV/spacing,fw=max(fwidth(uv),vec2(.001));
+  vec2 gap=abs(fract(uv+.5)-.5);
+  vec2 pane=mix(vec2(.72,.68),smoothstep(vec2(.09,.12)-fw*.5,vec2(.09,.12)+fw*.5,gap),1.-smoothstep(vec2(.28),vec2(.92),fw));
+  float windows=pane.x*pane.y*(1.-roof);
+  float fins=mix(.1,1.-smoothstep(.025,.10+fw.x*.08,abs(fract(uv.x/7.+.5)-.5)),1.-smoothstep(1.,4.,fw.x));
+  float mechanical=mix(.06,1.-smoothstep(.024,.07+fw.y*.03,abs(fract(uv.y/16.+.5)-.5)),1.-smoothstep(1.,5.,fw.y));
+  vec3 facade=mix(stone,skyGlass,windows*(.30+.60*glass));
+  facade*=1.-.25*fins-.27*mechanical;
+  // Roof panels and a parapet catch the low sun in views from above.
+  vec3 roofMat=stone*(.90+.12*pane.x*pane.y);
+  facade=mix(facade,roofMat,roof);
+  float sky=clamp(N.y*.5+.5,0.,1.);
+  float ambientOcclusion=.70+.30*smoothstep(0.,.45,height);
+  vec3 reflected=pow(max(dot(reflect(-uSunDir,N),E),0.),28.)*uSunCol*(.13+.26*glass);
+  vec3 lit=(facade*(uSunCol*sun+uAmb*(.67+.5*sky))+reflected)*ambientOcclusion;
+  // Group illuminated floors into occupied wings; preserve their average when subpixel.
+  vec2 wingUV=vUV/vec2(45.,35.);
+  float wing=mix(.36,hash2(floor(wingUV)+seed),1.-smoothstep(.25,1.,max(fwidth(wingUV.x),fwidth(wingUV.y))));
+  float floorLight=mix(.34,hash2(vec2(seed,floor(uv.y))),1.-smoothstep(.30,1.,fw.y));
+  vec3 lamp=mix(uCityCol,vec3(.53,.79,1.),.65*smoothstep(.43,.82,finish));
+  vec3 em=lamp*windows*uNight*(.055+1.05*wing*floorLight)*(1.-fins)*(1.-mechanical);
+  if(vI.z>.5)em+=lamp*(1.-roof)*smoothstep(.955,.98,height)*.40;
+  if(uBurn>0.){float hit=step(1.-uBurn*.6,hash2(vec2(seed,9.)));em=em*(1.-hit)+vec3(1.,.34,.06)*hit*(1.-height)*(2.2+1.2*sin(uT*9.+seed));lit*=1.-.6*hit;}
   vec3 T,ins=scatter(uEyeR,normalize(vRel),length(vRel)/uR,T,3);
   o=vec4((lit+em)*T+ins,1.);
 }`;
@@ -265,27 +305,52 @@ function program(vs,fs){
   for(let i=0;i<n;i++){const name=gl.getActiveUniform(p,i).name.replace(/\[0\]$/,"");u[name]=gl.getUniformLocation(p,name);}
   return {p,u};
 }
-function build(){
-  P.planet=program(CAP_VS,PLANET_FS);P.sun=program(CAP_VS,SUN_FS);P.sky=program(SKY_VS,SKY_FS);
-  P.sprite=program(SPRITE_VS,SPRITE_FS);P.city=program(CITY_VS,CITY_FS);
-  // the cap grid
-  const v=new Float32Array((NR+1)*(NS+1)*2),ix=new Uint32Array(NR*NS*6);let k=0;
-  for(let r=0;r<=NR;r++)for(let s=0;s<=NS;s++){v[k++]=r/NR;v[k++]=s/NS;}
-  k=0;for(let r=0;r<NR;r++)for(let s=0;s<NS;s++){const a=r*(NS+1)+s,b=a+NS+1;ix[k++]=a;ix[k++]=b;ix[k++]=a+1;ix[k++]=a+1;ix[k++]=b;ix[k++]=b+1;}
-  grid={vao:gl.createVertexArray(),n:ix.length};gl.bindVertexArray(grid.vao);
+function capMesh(rings,sectors){
+  const v=new Float32Array((rings+1)*(sectors+1)*2),ix=new Uint32Array(rings*sectors*6);let k=0;
+  for(let r=0;r<=rings;r++)for(let s=0;s<=sectors;s++){v[k++]=r/rings;v[k++]=s/sectors;}
+  k=0;for(let r=0;r<rings;r++)for(let s=0;s<sectors;s++){const a=r*(sectors+1)+s,b=a+sectors+1;ix[k++]=a;ix[k++]=b;ix[k++]=a+1;ix[k++]=a+1;ix[k++]=b;ix[k++]=b+1;}
+  const grid={rings,vao:gl.createVertexArray(),n:ix.length};gl.bindVertexArray(grid.vao);
   let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,v,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
   b=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ix,gl.STATIC_DRAW);
   gl.bindVertexArray(null);
+  return grid;
+}
+function build(){
+  P.planet=program(CAP_VS,PLANET_FS);P.sun=program(CAP_VS,SUN_FS);P.sky=program(SKY_VS,SKY_FS);
+  P.sprite=program(SPRITE_VS,SPRITE_FS);P.city=program(CITY_VS,CITY_FS);
+  if(gl.getExtension("EXT_color_buffer_float")){
+    const copyFS=`#version 300 es
+precision highp float;
+in vec2 vUv;uniform sampler2D uDust;out vec4 color;
+void main(){color=vec4(texture(uDust,vUv).rgb,0.);}`;
+    P.dustCopy=program(SKY_VS,copyFS);
+    dustLayer={fbo:gl.createFramebuffer(),texture:gl.createTexture(),w:0,h:0};
+    gl.bindTexture(gl.TEXTURE_2D,dustLayer.texture);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  }
+  emptyGround=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,emptyGround);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,0,0,255]));
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+  capMeshes=[capMesh(20,32),capMesh(60,88),capMesh(150,176)];
   quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
   dust=spriteSet(galaxyDust(),false);stars=spriteSet(fieldStars(),false);
   sysSprites=spriteSet(new Float32Array(G.systems.length*9),true);
-  // one tapered box: four walls and a roof
+  // A single chamfered footprint. The vertex shader opens the corners for
+  // crystals and spires and keeps the machine and masonry profiles square.
   const bv=[],bi=[];
-  const face=(nx,nz)=>{const o=bv.length/8,tx=-nz,tz=nx;
-    for(const [u,y] of [[-.5,0],[.5,0],[.5,1],[-.5,1]])bv.push(nx*.5+tx*u,y,nz*.5+tz*u,nx,0,nz,u,y);
-    bi.push(o,o+1,o+2,o,o+2,o+3);};
-  face(1,0);face(-1,0);face(0,1);face(0,-1);
-  {const o=bv.length/8;for(const [x,z] of [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]])bv.push(x,1,z,0,1,0,x,1);bi.push(o,o+1,o+2,o,o+2,o+3);}
+  const ring=[[-.25,-.5],[.25,-.5],[.5,-.25],[.5,.25],[.25,.5],[-.25,.5],[-.5,.25],[-.5,-.25]];
+  for(let i=0;i<ring.length;i++){
+    const [x,z]=ring[i],[xx,zz]=ring[(i+1)%ring.length],dx=xx-x,dz=zz-z,edge=Math.hypot(dx,dz),o=bv.length/8;
+    for(const [x0,z0,u,h] of [[x,z,-.5,0],[xx,zz,.5,0],[xx,zz,.5,1],[x,z,-.5,1]])
+      bv.push(x0,h,z0,dz/edge,0,-dx/edge,u,h);
+    bi.push(o,o+1,o+2,o,o+2,o+3);
+  }
+  const roof=bv.length/8;
+  for(const [x,z] of ring)bv.push(x,1,z,0,1,0,x,z);
+  for(let i=1;i<ring.length-1;i++)bi.push(roof,roof+i,roof+i+1);
   box={v:gl.createBuffer(),i:gl.createBuffer(),n:bi.length};
   gl.bindBuffer(gl.ARRAY_BUFFER,box.v);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(bv),gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,box.i);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(bi),gl.STATIC_DRAW);
@@ -454,12 +519,38 @@ function guard(fn){
   try{if(!ok)build();fn();}catch(err){broken=true;console.error("cosmos",err);}
   finally{try{restore();}catch(e){}}
 }
+// The galaxy dust is made of broad, soft glows. Accumulate those glows on a
+// smaller target. Stars, sun cores, terrain and buildings stay at scene resolution.
+let dustLayer=null;
+const dustClear=new Float32Array(4);
+function drawDust(p){
+  const draw=()=>{gl.bindVertexArray(dust.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,dust.n);};
+  if(!dustLayer){draw();return;}
+  const view=gl.getParameter(gl.VIEWPORT),target=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+  const w=Math.max(1,Math.ceil(view[2]/4)),h=Math.max(1,Math.ceil(view[3]/4));
+  const layer=dustLayer;
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,layer.fbo);
+  if(w!==layer.w||h!==layer.h){
+    gl.bindTexture(gl.TEXTURE_2D,layer.texture);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
+    gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,layer.texture,0);
+    if(gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,target);gl.deleteFramebuffer(layer.fbo);
+      gl.deleteTexture(layer.texture);dustLayer=null;draw();return;
+    }
+    layer.w=w;layer.h=h;
+  }
+  gl.viewport(0,0,w,h);gl.clearBufferfv(gl.COLOR,0,dustClear);draw();
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,target);gl.viewport(...view);
+  gl.useProgram(P.dustCopy.p);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,layer.texture);
+  gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);gl.useProgram(p.p);
+}
 function drawSky(m,wall){guard(()=>{
   const B=basis(),e=eyeG(),p=P.sprite;
   gl.useProgram(p.p);gl.uniformMatrix4fv(p.u.uVP,false,m);gl.uniform3fv(p.u.uRt,B.r);gl.uniform3fv(p.u.uUp,B.u);gl.uniform1f(p.u.uPx,B.px);
   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
   gl.uniform3f(p.u.uEye,e[0],e[1],e[2]);
-  gl.uniform1f(p.u.uKind,0);gl.bindVertexArray(dust.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,dust.n);
+  gl.uniform1f(p.u.uKind,0);drawDust(p);
   gl.uniform1f(p.u.uKind,1);gl.bindVertexArray(stars.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,stars.n);
   // every sun, as a star from afar and a glare up close
   const d=sysSprites.data;
@@ -470,12 +561,15 @@ function drawSky(m,wall){guard(()=>{
 function capUniforms(p,m,rel,R){
   const d=len(rel),axis=mul(rel,-1/d),[t1,t2]=U.tangent(axis),alt=Math.max(d-R,1);
   const thH=Math.acos(Math.min(1,R/d)),thMax=Math.min(Math.PI,thH*1.03+.03);
-  const target=Math.min(1,Math.max(1e-9,.12*alt/R)*NR/thMax);
+  // Projected radius controls tessellation. Near the surface retain the full ground mesh.
+  const pixels=H.state().rtH*R/(2*TAN*Math.max(1,Math.sqrt((d-R)*(d+R))));
+  const grid=capMeshes[pixels<24?0:pixels<180?1:2];
+  const target=Math.min(1,Math.max(1e-9,.12*alt/R)*grid.rings/thMax);
   let lo=1e-4,hi=30;for(let i=0;i<40;i++){const k=(lo+hi)/2;if(k/Math.expm1(k)>target)lo=k;else hi=k;}
   const k=(lo+hi)/2,subP=mul(rel,1-R/d);
   gl.uniformMatrix4fv(p.u.uVP,false,m);gl.uniform3fv(p.u.uAxis,axis);gl.uniform3fv(p.u.uT1,t1);gl.uniform3fv(p.u.uT2,t2);gl.uniform3fv(p.u.uSub,subP);
   gl.uniform1f(p.u.uR,R);gl.uniform1f(p.u.uK,k);gl.uniform1f(p.u.uA,thMax/Math.expm1(k));
-  return {d,axis,alt};
+  return {d,axis,alt,grid};
 }
 function atmoUniforms(p,body,sunDir,sunCol){
   const b=body.biome,k=b.atmoK*26;
@@ -486,7 +580,7 @@ function cityLight(s){
   const o=owners[s.i];if(o===s.i)return s.def.light;
   const c=H.RACE_DEFS[o].beam;return s.def.light.map((v,i)=>v*.3+c[i]*.7);
 }
-function drawPlanet(m,body,s,rel,wall,centre){
+function drawPlanet(m,body,s,rel,wall,centre,view){
   const p=P.planet,b=body.biome,sunDir=norm(sub(s.pos,centre));
   gl.useProgram(p.p);
   const c=capUniforms(p,m,rel,body.R);atmoUniforms(p,body,sunDir,s.sunCol);
@@ -506,30 +600,75 @@ function drawPlanet(m,body,s,rel,wall,centre){
     const ct=s.cities[nearest],o=mul(sub(c.axis,ct.dir),body.R);
     if(len(o)<4e5){gl.uniform3fv(p.u.uCE,ct.e);gl.uniform3fv(p.u.uCN,ct.n);gl.uniform3f(p.u.uCityO,dot(o,ct.e),dot(o,ct.n),0);}else nearest=-1;
   }else{gl.uniform1i(p.u.uNC,0);gl.uniform3f(p.u.uCityCol,0,0,0);}
+  gl.activeTexture(gl.TEXTURE6);
+  let map=emptyGround;
+  if(nearest>=0&&c.alt<.5*body.R){
+    const ct=s.cities[nearest],separation=len(sub(c.axis,ct.dir))*s.R;
+    const cityRel=add(rel,mul(ct.dir,s.R));
+    if(separation<c.alt+ct.core*1.6&&sphereInView(view,cityRel,ct.core*1.6))map=cityMesh(s,nearest).ground;
+  }
+  gl.bindTexture(gl.TEXTURE_2D,map);gl.uniform1i(p.u.uGroundMap,6);gl.activeTexture(gl.TEXTURE0);
   gl.uniform1i(p.u.uNear,nearest);
-  gl.bindVertexArray(grid.vao);gl.drawElements(gl.TRIANGLES,grid.n,gl.UNSIGNED_INT,0);
+  gl.bindVertexArray(c.grid.vao);gl.drawElements(gl.TRIANGLES,c.grid.n,gl.UNSIGNED_INT,0);
 }
 function drawSun(m,s,rel,wall){
-  const p=P.sun;gl.useProgram(p.p);capUniforms(p,m,rel,s.sunR);gl.uniform3fv(p.u.uCol,s.sunCol);gl.uniform1f(p.u.uT,wall);
-  gl.bindVertexArray(grid.vao);gl.drawElements(gl.TRIANGLES,grid.n,gl.UNSIGNED_INT,0);
+  const p=P.sun;gl.useProgram(p.p);const c=capUniforms(p,m,rel,s.sunR);gl.uniform3fv(p.u.uCol,s.sunCol);gl.uniform1f(p.u.uT,wall);
+  gl.bindVertexArray(c.grid.vao);gl.drawElements(gl.TRIANGLES,c.grid.n,gl.UNSIGNED_INT,0);
+}
+// The homeworld's sun is fixed. Bake the visible buildings' shadows and roof
+// footprints once, so a city retains relief after the small meshes disappear.
+function cityGroundMap(s,ct,buildings){
+  const side=384,extent=ct.core*1.32,scale=side/(extent*2);
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=side;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='rgb(255,0,0)';ctx.fillRect(0,0,side,side);
+  ctx.setTransform(scale,0,0,scale,side/2,side/2);
+  const elevation=Math.max(.27,dot(ct.dir,s.sunDir)),sx=-dot(ct.e,s.sunDir)/elevation,sy=-dot(ct.n,s.sunDir)/elevation;
+  const norm=Math.hypot(sx,sy)||1,nx=-sy/norm,ny=sx/norm;
+  const shadows=new Path2D(),roofs=[new Path2D(),new Path2D(),new Path2D()];
+  for(let i=0;i<buildings.length;i+=9){
+    const x=buildings[i],y=buildings[i+1],w=buildings[i+2]*.5,d=buildings[i+3]*.5,h=buildings[i+4];
+    if(h<100)break;
+    const angle=buildings[i+5],c=Math.cos(angle),si=Math.sin(angle),taper=buildings[i+6];
+    const width=Math.abs(nx*c+ny*si)*w+Math.abs(ny*c-nx*si)*d;
+    if(h>340){
+      const tx=x+sx*h,ty=y+sy*h,tip=width*taper;
+      shadows.moveTo(x-nx*width,y-ny*width);shadows.lineTo(x+nx*width,y+ny*width);
+      shadows.lineTo(tx+nx*tip,ty+ny*tip);shadows.lineTo(tx-nx*tip,ty-ny*tip);shadows.closePath();
+    }
+    const path=roofs[Math.min(2,Math.floor(buildings[i+7]*.03))];
+    const dx=w*c,dy=w*si,ex=-d*si,ey=d*c;
+    path.moveTo(x-dx-ex,y-dy-ey);path.lineTo(x+dx-ex,y+dy-ey);
+    path.lineTo(x+dx+ex,y+dy+ey);path.lineTo(x-dx+ex,y-dy+ey);path.closePath();
+  }
+  ctx.fillStyle='rgb(65,0,0)';ctx.fill(shadows);
+  for(let i=0;i<roofs.length;i++){ctx.fillStyle='rgb(226,'+(105+i*63)+',0)';ctx.fill(roofs[i]);}
+  const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,canvas);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  return tex;
 }
 function cityMesh(s,ci){
-  const key=s.i+":"+ci;let c=cityCache.get(key);if(c){c.used=performance.now();return c;}
-  const data=U.skyline(s.cities[ci],s.def.arch,H.state().quality==="low"?5000:12000),vao=gl.createVertexArray(),buf=gl.createBuffer();
+  const budget=H.state().quality==="low"?5000:12000,key=s.i+":"+ci+":"+budget;
+  let c=cityCache.get(key);if(c){c.used=performance.now();return c;}
+  const data=U.skyline(s.cities[ci],s.def.arch,budget),vao=gl.createVertexArray(),buf=gl.createBuffer();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER,box.v);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,32,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,32,12);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,32,24);
   gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
   [[3,2,0],[4,3,8],[5,4,20]].forEach(([loc,size,off])=>{gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,36,off);gl.vertexAttribDivisor(loc,1);});
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,box.i);gl.bindVertexArray(null);
-  c={vao,buf,n:data.length/9,used:performance.now()};cityCache.set(key,c);
-  if(cityCache.size>5){let old=null;for(const [k,v] of cityCache)if(k!==key&&(!old||v.used<cityCache.get(old).used))old=k;const o=cityCache.get(old);gl.deleteVertexArray(o.vao);gl.deleteBuffer(o.buf);cityCache.delete(old);}
+  c={vao,buf,ground:cityGroundMap(s,s.cities[ci],data),n:data.length/9,used:performance.now()};cityCache.set(key,c);
+  if(cityCache.size>Math.max(5,s.cities.length)){let old=null;for(const [k,v] of cityCache)if(k!==key&&(!old||v.used<cityCache.get(old).used))old=k;const o=cityCache.get(old);gl.deleteVertexArray(o.vao);gl.deleteBuffer(o.buf);gl.deleteTexture(o.ground);cityCache.delete(old);}
   return c;
 }
-function drawCities(m,s,e,wall){
+function drawCities(m,s,e,wall,view){
   const p=P.city,relC=sub(s.planet,e);let bound=false;
   s.cities.forEach((ct,ci)=>{
-    const centre=add(relC,mul(ct.dir,s.R)),d=len(centre);if(d>s.R*.5)return;
+    const centre=add(relC,mul(ct.dir,s.R)),d=len(centre);if(d>s.R*.5||!sphereInView(view,centre,ct.core*1.6))return;
     if(dot(centre,ct.dir)>0&&d>30000)return;                       // over the horizon, seen from below
     const mesh=cityMesh(s,ci),count=Math.max(1,Math.min(mesh.n,Math.round(mesh.n*Math.pow(Math.min(1,45000/d),1.4))));
     if(!bound){
@@ -541,22 +680,40 @@ function drawCities(m,s,e,wall){
     const mu=dot(ct.dir,s.sunDir),t=Math.min(1,Math.max(0,(mu+.1)/.48)),nf=1-t*t*(3-2*t),day=Math.min(1,Math.max(0,(mu+.05)/.25));
     const a=s.biome.atmo,an=a[0]+a[1]+a[2]||1;
     gl.uniform3f(p.u.uAmb,a[0]/an*.5*day+.03,a[1]/an*.5*day+.03,a[2]/an*.5*day+.035);
-    gl.uniform1f(p.u.uNight,.35+.65*nf);gl.uniform1f(p.u.uLit,.3+.4*nf);
+    gl.uniform1f(p.u.uNight,.32+.95*nf);
     gl.uniform3fv(p.u.uCityRel,centre);gl.uniform3fv(p.u.uE,ct.e);gl.uniform3fv(p.u.uN,ct.n);gl.uniform3fv(p.u.uU,ct.dir);
     gl.bindVertexArray(mesh.vao);gl.drawElementsInstanced(gl.TRIANGLES,box.n,gl.UNSIGNED_SHORT,0,count);
   });
 }
-let visible=[];
+let visible=[],homeworldDraws=0;
+function sphereInView(view,rel,radius){
+  const depth=dot(rel,view.f);
+  return depth>=-radius&&Math.abs(dot(rel,view.r))<=depth*view.tanX+radius*view.sideNormal&&
+    Math.abs(dot(rel,view.u))<=depth*TAN+radius*view.topNormal;
+}
 function drawOpaque(m,wall){guard(()=>{
-  const e=eyeG();visible=[];
+  const e=eyeG(),view=basis();view.tanX=TAN*view.ar;
+  view.sideNormal=Math.hypot(1,view.tanX);view.topNormal=Math.hypot(1,TAN);
+  visible=[];
   for(const s of G.systems){
-    const add1=(kind,body,pos,R)=>{const rel=sub(pos,e),d=len(rel);if(R/d>.0016&&d>R)visible.push({kind,body,s,rel,d,R,c:pos});};
+    const add1=(kind,body,pos,R)=>{
+      const rel=sub(pos,e),d=len(rel);
+      if(R/d<=.0016||d<=R)return;
+      // Keep the atmosphere if it alone intersects the view (including from within).
+      const bound=kind==="planet"&&body.biome.atmoK>0?R*(1+U.ATMO):R;
+      if(!sphereInView(view,rel,bound))return;
+      visible.push({kind,body,s,rel,d,R,c:pos});
+    };
     add1("sun",s,s.pos,s.sunR);add1("planet",s,s.planet,s.R);for(const x of s.extras)add1("planet",x,x.pos,x.R);
   }
   visible.sort((a,b)=>b.d-a.d);
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.BLEND);
-  for(const v of visible){if(v.kind==="sun")drawSun(m,v.s,v.rel,wall);else drawPlanet(m,v.body,v.s,v.rel,wall,v.c);}
-  if(near&&nearAlt<near.R*.5)drawCities(m,near,e,wall);
+  for(const v of visible){
+    if(v.kind==="sun"){drawSun(m,v.s,v.rel,wall);continue;}
+    drawPlanet(m,v.body,v.s,v.rel,wall,v.c,view);
+    if(v.body===v.s)homeworldDraws++;
+  }
+  if(near&&nearAlt<near.R*.5)drawCities(m,near,e,wall,view);
   placeTags(m,e);
 });}
 function drawTransparent(m){guard(()=>{
@@ -797,6 +954,6 @@ function init(host){
 const api={init,siteFor,update,flyStep,wheelScale,cruiseCap,drawSky,drawOpaque,drawTransparent,onWinner,key,jump,showGalaxy,invade,descend,
   get driving(){return !!anim;},get owners(){return owners.slice();},get site(){return site0;},get near(){return near;},
   finish(){for(let i=0;i<200&&anim;i++){locate();stepAnim(.1);}flash=0;warp=0;},
-  debug(){return {near:near&&near.name,nearAlt,speed,warp,broken,ok,site:site0,origin,anim:anim&&anim.kind};}};
+  debug(){return {near:near&&near.name,nearAlt,speed,warp,broken,ok,homeworldDraws,site:site0,origin,anim:anim&&anim.kind};}};
 return api;
 })();

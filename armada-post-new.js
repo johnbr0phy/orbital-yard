@@ -213,9 +213,9 @@ void main(){
       settings: {tier: 'high', exposure: 1.08, bloom: .32, grain: .018, vignette: .28, key: .16, curve: 'neutral'},
       grade: GRADES[1], sky: {a: [0, 0, 0], b: [0, 0, 0], k: 0, sun: [0, 1, 0], sunCol: [1, 1, 1], seed: 0},
       // Allocate targets at scale × canvas size.
-      resize(scale, tier) {
+      resize(scale, tier, multisample = true) {
         const T = TIERS[tier] || TIERS.high, w = Math.max(16, Math.round(canvas.width * scale)), h = Math.max(16, Math.round(canvas.height * scale));
-        const samples = Math.min(T.msaa, maxSamples || 0);
+        const samples = multisample ? Math.min(T.msaa, maxSamples || 0) : 0;
         if (w === S.w && h === S.h && samples === S.samples && T.bloomLevels === S.levels) return;
         free(); S.w = w; S.h = h; S.samples = samples; S.levels = T.bloomLevels; api.width = w; api.height = h; api.scale = scale;
         S.color = tex(w, h, hdrFormat, hdrType, gl.LINEAR); S.tex.push(S.color);
