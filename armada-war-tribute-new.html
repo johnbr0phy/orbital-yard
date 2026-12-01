@@ -15213,11 +15213,12 @@ function formTheSquadrons(){
     for(const o of bin){const safe=radii.get(o)+radii.get(s);if((o.y-y)**2+(o.z-z)**2<safe*safe)return true;}
     return false;
   });
-  function nearestClear(step,obstructed){
+  function nearestClear(step,obstructed,verticalLimit=Infinity){
     if(!obstructed(0,0))return [0,0];
     // All occupied lanes are finite. The outer rings eventually clear the fleet.
     for(let ring=1;;ring++)for(let j=0;j<16;j++){
-      const theta=(j+(ring%2)*.5)*Math.PI/8,y=Math.sin(theta)*ring*step,z=Math.cos(theta)*ring*step;
+      const theta=(j+(ring%2)*.5)*Math.PI/8;
+      const y=Math.sin(theta)*Math.min(verticalLimit,ring*step),z=Math.cos(theta)*ring*step;
       if(!obstructed(y,z))return [y,z];
     }
   }
@@ -15240,7 +15241,9 @@ function formTheSquadrons(){
     }
     // Move the whole flight past an obstructing capital. Moving wingmen one at
     // a time can strand them on opposite sides of a kilometre-wide jump lane.
-    const [dy,dz]=nearestClear(Math.max(70,d*.45),(y,z)=>berths.some(b=>blocked(b.s,b.y+y,b.z+z)));
+    // Keep the assigned altitude layer when a capital blocks the jump corridor.
+    // A flight can move out on the flank without putting its screen kilometres overhead.
+    const [dy,dz]=nearestClear(Math.max(70,d*.45),(y,z)=>berths.some(b=>blocked(b.s,b.y+y,b.z+z)),d*.5);
     for(const b of berths){
       const s=b.s;s.x=b.x;s.y=b.y+dy;s.z=b.z+dz;s.yaw=lead.yaw;
       if(s.stn){s.stn[0]=s.x;s.stn[1]=s.y;s.stn[2]=s.z;}
