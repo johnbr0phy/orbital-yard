@@ -511,14 +511,14 @@ body:not(.menu-start) #brand{display:none}
   <div class="go"><button id="pickGo">BEGIN THE WAR</button><button id="pickFate" class="ghost">FATE DECIDES ALL</button></div>
 </div></div>
 <script src="armada-systems-new.js?v=muted-worlds-1"></script>
-<script src="armada-universe-new.js?v=cosmos-1"></script>
+<script src="armada-universe-new.js?v=city-districts-2"></script>
 <script src="armada-crew-new.js?v=action-interiors-1"></script>
-<script src="armada-battle-ai-new.js?v=active-search-1"></script>
-<script src="armada-post-new.js?v=tribute-polish-1"></script>
+<script src="armada-battle-ai-new.js?v=formation-release-2"></script>
+<script src="armada-post-new.js?v=adaptive-targets-2"></script>
 <script src="armada-broadcast-new.js?v=tribute-polish-1"></script>
 <script src="armada-replay-new.js?v=tribute-polish-1"></script>
 <script src="armada-audio-new.js?v=tribute-sfx-6"></script>
-<script src="armada-cosmos-new.js?v=cosmos-1"></script>
+<script src="armada-cosmos-new.js?v=city-districts-2"></script>
 <script>
 "use strict";
 /* ===================== vector ===================== */
@@ -13582,7 +13582,13 @@ function fieldContacts(){
 function planetContacts(){
   fieldContacts();
   if(!worldBodies.length)return;
+  // The fight is centred on the origin. Until a hull reaches the nearest
+  // planet's surface, every other world in the galaxy is out of reach too.
+  let clearRadius=Infinity;
+  for(const body of worldBodies)clearRadius=Math.min(clearRadius,Math.hypot(...body.center)-body.radius);
   for(const s of ships){if(s.dead||!s.arr||s.grace)continue;const margin=Math.max(s.nose||0,(s.slen||20)*.6)+4;
+    const safe=clearRadius-margin;
+    if(safe>0&&s.x*s.x+s.y*s.y+s.z*s.z<safe*safe)continue;
     for(const body of worldBodies){const r=body.radius+margin,dx=s.x-body.center[0];if(Math.abs(dx)>r)continue;const dy=s.y-body.center[1];if(Math.abs(dy)>r)continue;const dz=s.z-body.center[2];if(Math.abs(dz)>r||dx*dx+dy*dy+dz*dz>=r*r)continue;
       const p=[s.x,s.y,s.z],move=worldMove(p,p,margin);[s.x,s.y,s.z]=move.position;s.v=0;s.vy=0;if(s.id===pilotId){s.pilotThrottle=0;s.pilotCruise=false;}break;
     }
@@ -14027,6 +14033,7 @@ function xQAA(ax1,a1,ax2,a2){
   if(l<1e-6)return {ax:[0,1,0],ang:0};
   return {ax:[x/l,y/l,z/l],ang:2*Math.atan2(l,w)};
 }
+const levelPose={ax:[0,1,0],ang:0};
 function xPose(s,now){
   if(s.debris){const w=s.debris;return xQAA(w.bax||[0,1,0],w.bang||0,w.ax||[0,1,0],w.ang||0);}
   /* the roll is not a rite that must complete: a flick swings out and
@@ -14040,8 +14047,14 @@ function xPose(s,now){
   }
   const roll=(s.roll||0)+br;
   const pitch=s.pitch||0;
-  if(Math.abs(roll)<0.00001&&Math.abs(pitch)<0.00001)return {ax:[0,1,0],ang:0};
-  return xQAA([1,0,0],roll,[0,0,1],pitch);
+  if(Math.abs(roll)<0.00001&&Math.abs(pitch)<0.00001)return levelPose;
+  // Mounts, collision boxes and the renderer all read the same attitude.
+  // Key by the effective angles so interpolation or a mid-tick turn updates it immediately.
+  const previous=s.cachedAttitude;
+  if(previous&&previous.roll===roll&&previous.pitch===pitch)return previous;
+  const pose=xQAA([1,0,0],roll,[0,0,1],pitch);
+  pose.roll=roll;pose.pitch=pitch;s.cachedAttitude=pose;
+  return pose;
 }
 // Destruction budget includes queued meshes. Small fragments expire; hulks last longer.
 const DEBRIS_LIMIT=192,DEBRIS_UPLOADS=4,DEBRIS_BREAKUP=32;
@@ -14064,7 +14077,10 @@ function debrisHit(a,b,w,now,pad=0){
   // Conservative broad phase, followed by the rotating mesh's box envelope.
   const r=(w.rad||8)+pad;
   if(w.x<Math.min(a[0],b[0])-r||w.x>Math.max(a[0],b[0])+r||w.y<Math.min(a[1],b[1])-r||w.y>Math.max(a[1],b[1])+r||w.z<Math.min(a[2],b[2])-r||w.z>Math.max(a[2],b[2])+r)return null;
-  const p=weaponLocal(debrisProxy(w),a,now),q=weaponLocal(debrisProxy(w),b,now),e=w.extents||[r,r,r];
+  return debrisBoxHit(a,b,w,now,pad,r);
+}
+function debrisBoxHit(a,b,w,now,pad,r){
+  const proxy=debrisProxy(w),p=weaponLocal(proxy,a,now),q=weaponLocal(proxy,b,now),e=w.extents||[r,r,r];
   let lo=0,hi=1;
   for(let i=0;i<3;i++){
     const d=q[i]-p[i],h=e[i]+pad;
@@ -14075,7 +14091,15 @@ function debrisHit(a,b,w,now,pad=0){
 }
 function firstDebrisHit(a,b,now,pad=0,source){
   let w=null,u=Infinity;
-  for(const o of wrecks){if(o.src===source&&now-o.t0<1.8)continue;const h=debrisHit(a,b,o,now,pad);if(h!==null&&h<u){u=h;w=o;}}
+  if(!wrecks.length)return null;
+  // Segment bounds are identical for every fragment tested by this shot.
+  const x0=Math.min(a[0],b[0]),x1=Math.max(a[0],b[0]),y0=Math.min(a[1],b[1]),y1=Math.max(a[1],b[1]),z0=Math.min(a[2],b[2]),z1=Math.max(a[2],b[2]);
+  for(const o of wrecks){
+    if(o.gone||o.pending||o.dustT||o.shatter||(o.src===source&&now-o.t0<1.8))continue;
+    const r=(o.rad||8)+pad;
+    if(o.x<x0-r||o.x>x1+r||o.y<y0-r||o.y>y1+r||o.z<z0-r||o.z>z1+r)continue;
+    const h=debrisBoxHit(a,b,o,now,pad,r);if(h!==null&&h<u){u=h;w=o;}
+  }
   return w?{w,u}:null;
 }
 function fractureMesh(fr,target=DEBRIS_BREAKUP){
@@ -14333,7 +14357,7 @@ function resolveTraffic(a,b,now){
   }
   return true;
 }
-let trafficIndex=null,trafficBodies=new Map(),trafficSpeed=0,trafficObjects=[],ramHits=new Set();
+let trafficIndex=null,entryIndexReady=false,trafficBodies=new Map(),trafficSpeed=0,trafficObjects=[],ramHits=new Set();
 // Broad phase for path prediction: every body's box swept along its velocity
 // over the look-ahead horizon, padded by its radius plus half the 20 m
 // prediction margin. Two paths whose swept boxes do not overlap cannot pass
@@ -14375,9 +14399,13 @@ function prepareTraffic(now){
   const objects=[];
   for(const s of ships)if(!s.dead&&s.vao&&!s.grace){s.trafficPrevious=[s.x,s.y,s.z];objects.push(s);}
   for(const w of wrecks)if(!w.pending&&!w.gone&&!w.dustT&&!w.shatter){w.trafficPrevious=[w.x-(w.vx||0)/30,w.y-(w.vy||0)/30,w.z-(w.vz||0)/30];objects.push(debrisProxy(w));}
-  trafficBodies=new Map(objects.map(o=>[o.id,trafficBox(o,now)]));trafficSpeed=0;
-  for(const o of objects)trafficSpeed=Math.max(trafficSpeed,V.len(trafficVelocity(o.debris||o)));
-  if(!trafficIndex)trafficIndex=new WeaponSpatialIndex();trafficIndex.build(objects,o=>Math.hypot(...weaponExtents(o)));
+  trafficBodies.clear();trafficSpeed=0;
+  for(const o of objects){
+    const box=trafficBox(o,now);
+    trafficBodies.set(o.id,box);trafficSpeed=Math.max(trafficSpeed,V.len(box.velocity));
+  }
+  if(!trafficIndex)trafficIndex=new WeaponSpatialIndex();
+  entryIndexReady=false;
   trafficObjects=objects;sweptBuilt[5]=sweptBuilt[16]=-1;
 }
 function trafficPilot(s,now){
@@ -14392,8 +14420,12 @@ function trafficPilot(s,now){
     /* two squadmates in formation: the junior gives way, the senior holds the line (both yielding locked pairs into a crawl) */
     if(s.form&&t.form&&s.squad>=0&&t.squad===s.squad&&s.id<t.id)continue;
     const other=trafficBodies.get(t.id)||trafficBox(t,now),ov=other.velocity||trafficVelocity(other.o);
-    const relative=V.sub(vel,ov),delta=V.sub(start,[other.o.x,other.o.y,other.o.z]),vv=V.dot(relative,relative),time=vv?Math.max(0,Math.min(horizon,-V.dot(delta,relative)/vv)):0;
-    if(V.len(V.add(delta,V.mul(relative,time)))>own.radius+other.radius+20)continue;
+    const vx=vel[0]-ov[0],vy=vel[1]-ov[1],vz=vel[2]-ov[2];
+    const dx=start[0]-other.o.x,dy=start[1]-other.o.y,dz=start[2]-other.o.z;
+    const vv=vx*vx+vy*vy+vz*vz;
+    const time=vv?Math.max(0,Math.min(horizon,-(dx*vx+dy*vy+dz*vz)/vv)):0;
+    const px=dx+vx*time,py=dy+vy*time,pz=dz+vz*time,clearance=own.radius+other.radius+20;
+    if(px*px+py*py+pz*pz>clearance*clearance)continue;
     const future={...other,o:{x:other.o.x+ov[0]*horizon,y:other.o.y+ov[1]*horizon,z:other.o.z+ov[2]*horizon}};
     const projected={...own,o:{x:end[0],y:end[1],z:end[2]}},hit=trafficContact(projected,future,V.mul(vel,horizon),V.mul(ov,horizon),20);
     if(hit&&hit.enter<soon){soon=hit.enter;threat=other;}
@@ -14439,18 +14471,23 @@ function collide(now){
   const wgrid=new Map();
   for(const w of wrecks)if(!w.pending&&!w.gone){const key=gkey(Math.floor(w.x/COLC),Math.floor(w.y/COLC),Math.floor(w.z/COLC));if(!wgrid.has(key))wgrid.set(key,[]);wgrid.get(key).push(w);}
   const live=ships.filter(s=>!s.dead&&s.vao&&!s.grace),objects=[...live,...wrecks.filter(w=>!w.pending&&!w.gone&&!w.dustT&&!w.shatter&&now-w.t0>=.6).map(debrisProxy)];
-  const boxes=new Map(objects.map(o=>[o.id,trafficBox(o,now)]));
-  const index=new WeaponSpatialIndex();index.build(objects,o=>trafficBounds(boxes.get(o.id)));
+  const boxes=new Map();
+  for(const o of objects){
+    const box=trafficBox(o,now);box.bounds=trafficBounds(box);boxes.set(o.id,box);
+  }
+  const boundsFor=o=>boxes.get(o.id).bounds;
+  const index=new WeaponSpatialIndex();index.build(objects,boundsFor);
   let travel=0;for(const o of objects){const raw=o.debris||o,prev=raw.trafficPrevious;if(prev)travel=Math.max(travel,Math.hypot(o.x-prev[0],o.y-prev[1],o.z-prev[2]));}
   // Two bounded solver passes resolve stacked contacts, including coincident centres.
   let moved=true;
   for(let pass=0;pass<2&&moved;pass++){
-    if(pass){for(const o of objects)if(o.debris){o.x=o.debris.x;o.y=o.debris.y;o.z=o.debris.z;}index.build(objects,o=>trafficBounds(boxes.get(o.id)));}
+    if(pass){for(const o of objects)if(o.debris){o.x=o.debris.x;o.y=o.debris.y;o.z=o.debris.z;}index.build(objects,boundsFor);}
     moved=false;
     for(const s of live){
     if(s.dead)continue;
     const box=boxes.get(s.id),prev=s.trafficPrevious||[s.x,s.y,s.z],end=[s.x,s.y,s.z];
-    for(const t of index.query(prev,end,trafficBounds(box).map(v=>v+travel+(isStarDestroyer(s)?42:2)))){
+    const pad=travel+(isStarDestroyer(s)?42:2),bounds=box.bounds;
+    for(const t of index.query(prev,end,[bounds[0]+pad,bounds[1]+pad,bounds[2]+pad])){
       if(t.id===s.id||(!t.debris&&t.id<s.id)||t.dead)continue;
       const other=boxes.get(t.id),raw=t.debris||t,tp=raw.trafficPrevious||[t.x,t.y,t.z];
       const dx=s.x-t.x,dy=s.y-t.y,dz=s.z-t.z,reach=box.radius+other.radius+Math.hypot(s.x-prev[0],s.y-prev[1],s.z-prev[2])+Math.hypot(t.x-tp[0],t.y-tp[1],t.z-tp[2])+44;
@@ -15043,7 +15080,7 @@ function throttle(s,now,want,prefer,mood,slotted,fullBurn=0){
   // their fleet's handling (depth and frequency drawn per pilot).
   const hand=battleAI.rhythm(s,now);
   // Held under full burn by the rhythm's own depth, so the hand never flattens against the stop.
-  return Math.min(dash,Math.max(cruise*.3,Math.min(dash*(.62+.38*hp)*.88,want))*hand);
+  return Math.min(dash,Math.max(cruise*(slotted?.25:.30),Math.min(dash*(.62+.38*hp)*.88,want))*hand);
 }
 /* Engines have limits: a fighter reaches full burn in about 1.5 s, a frigate
    in about 4 s, and braking is a little quicker than accelerating. */
@@ -15062,7 +15099,7 @@ function skinOf(t){
 }
 function gapTo(s,t){
   /* metres of air between you and her skin */
-  const d=Math.hypot(s.x-t.x,s.y-t.y,s.z-t.z);
+  const dx=s.x-t.x,dy=s.y-t.y,dz=s.z-t.z,d=Math.sqrt(dx*dx+dy*dy+dz*dz);
   return Math.max(0,d-skinOf(t)*0.88-(fightsAsCrown(s)?skinOf(s)*.80:0));
 }
 function aimSkin(s,t){
@@ -15154,34 +15191,64 @@ function parkTheCrowns(){
    escorts one per berth, 560 m apart and often a rank apart, so a squadron of frigates could
    start a kilometre and more wide and spend the whole approach assembling at frigate speed.
    Each escort squadron is laid out round its leader in the shape and spacing the helm flies
-   (a column for frigates), facing the enemy. The muster's own spacing checks run after. */
+   (a column for frigates), facing the enemy, with a clear jump lane for each hull. */
 function formTheSquadrons(){
+  // Reserve jump lanes in the cross-section perpendicular to the approach. A
+  // blocked berth may move sideways or up, but never stays on a remote flank.
+  const cellSize=400,lanes=[new Map(),new Map()],radii=new Map();
+  const cells=(y,z,r,visit)=>{
+    for(let iy=Math.floor((y-r)/cellSize);iy<=Math.floor((y+r)/cellSize);iy++)
+      for(let iz=Math.floor((z-r)/cellSize);iz<=Math.floor((z+r)/cellSize);iz++)if(visit(iy+','+iz))return true;
+    return false;
+  };
+  const reserve=(s,add)=>cells(s.y,s.z,radii.get(s),key=>{
+    const map=lanes[s.side];let bin=map.get(key);
+    if(add){if(!bin)map.set(key,bin=new Set());bin.add(s);}else bin?.delete(s);
+  });
+  for(const s of ships)if(s.vao&&!s.dead){
+    radii.set(s,Math.hypot(s.exY||5,s.exZ||5)+(s.exL||10)*.15+24);reserve(s,true);
+  }
+  const blocked=(s,y,z)=>cells(y,z,radii.get(s),key=>{
+    const bin=lanes[s.side].get(key);if(!bin)return false;
+    for(const o of bin){const safe=radii.get(o)+radii.get(s);if((o.y-y)**2+(o.z-z)**2<safe*safe)return true;}
+    return false;
+  });
+  function nearestClear(step,obstructed,verticalLimit=Infinity){
+    if(!obstructed(0,0))return [0,0];
+    // All occupied lanes are finite. The outer rings eventually clear the fleet.
+    for(let ring=1;;ring++)for(let j=0;j<16;j++){
+      const theta=(j+(ring%2)*.5)*Math.PI/8;
+      const y=Math.sin(theta)*Math.min(verticalLimit,ring*step),z=Math.cos(theta)*ring*step;
+      if(!obstructed(y,z))return [y,z];
+    }
+  }
   for(const q of squads){
-    const mem=q.mem.map(id=>ships[id]).filter(s=>s&&!s.dead&&s.vao);
-    if(mem.length<2||q.hero||mem.some(s=>s.band!==1))continue;
-    const lead=mem[0],h=battleAI.hand(lead),lens=mem.map(s=>s.slen||20).sort((a,b)=>a-b),L=lens[lens.length>>1];
-    const crown=fightsAsCrown(lead),gun=isGunboat(lead)&&!crown,shape=gun||crown?"column":h.shape;
-    const d=ArmadaBattleAI.formationSpacing(shape,mem.length-1,L,mem.reduce((a,s)=>a+(s.slen||20),0)/mem.length,crown,h.tight);
-    const yaw=lead.side?Math.PI:0,c=Math.cos(yaw),sn=Math.sin(yaw);
-    /* ...but every hull keeps a clear jump corridor: a wingman moves to its formation spot (or the
-       spot at a wider spacing) only if its lane along the jump axis stays clear of every other lane */
-    const lane=q=>Math.hypot(q.exY||5,q.exZ||5)+(q.exL||10)*.15+24;
-    const clear=(s,y,z)=>ships.every(o=>o===s||o.dead||!o.vao||o.side!==s.side||Math.hypot(o.y-y,o.z-z)+.001>=lane(o)+lane(s));
-    mem.slice(1).forEach((s,i)=>{
-      const o=ArmadaBattleAI.slotOffset(shape,i,mem.length-1);
-      // A blocked lane is cleared by stepping the wingman up or down the stack before widening the spacing.
-      const step=lane(s)*2;let placed=false;
-      for(const k of [1,1.3,1.6]){
-        for(const up of [0,1,-1,2,-2]){
-          const x=o[0]*d*k,z=o[2]*d*k,ny=lead.y+o[1]*d*k+up*step,nz=lead.z+sn*x+c*z;
-          if(!clear(s,ny,nz))continue;
-          s.x=lead.x+c*x-sn*z;s.y=ny;s.z=nz;s.yaw=lead.yaw;
-          if(s.stn){s.stn[0]=s.x;s.stn[1]=s.y;s.stn[2]=s.z;}
-          placed=true;break;
-        }
-        if(placed)break;
-      }
-    });
+    const members=q.mem.map(id=>ships[id]).filter(s=>s&&!s.dead&&s.vao);
+    if(members.length<2||q.hero||members.some(s=>s.band!==1))continue;
+    const {lead,ranked}=ArmadaBattleAI.formationRoster(members);
+    if(ranked.length<2)continue;
+    const h=battleAI.hand(lead),lens=ranked.map(s=>s.slen||20).sort((a,b)=>a-b),L=lens[lens.length>>1];
+    const crown=fightsAsCrown(lead),shape=crown||lead.gunboat?"column":h.shape;
+    const n=ranked.length-1,d=ArmadaBattleAI.formationSpacing(shape,n,L,lens.reduce((a,b)=>a+b)/ranked.length,crown,h.tight);
+    const yaw=lead.side?Math.PI:0,c=Math.cos(yaw),sn=Math.sin(yaw),berths=[];
+    for(const s of ranked)reserve(s,false);
+    for(let i=0;i<ranked.length;i++){
+      const s=ranked[i],o=i?ArmadaBattleAI.slotOffset(shape,i-1,n):[0,0,0];
+      const x=lead.x+(c*o[0]-sn*o[2])*d,y=lead.y+o[1]*d,z=lead.z+(sn*o[0]+c*o[2])*d;
+      const r=radii.get(s),offset=nearestClear(Math.max(35,r*.6),(dy,dz)=>
+        berths.some(b=>(b.y-y-dy)**2+(b.z-z-dz)**2<(r+b.r)**2));
+      berths.push({s,r,x,y:y+offset[0],z:z+offset[1]});
+    }
+    // Move the whole flight past an obstructing capital. Moving wingmen one at
+    // a time can strand them on opposite sides of a kilometre-wide jump lane.
+    // Keep the assigned altitude layer when a capital blocks the jump corridor.
+    // A flight can move out on the flank without putting its screen kilometres overhead.
+    const [dy,dz]=nearestClear(Math.max(70,d*.45),(y,z)=>berths.some(b=>blocked(b.s,b.y+y,b.z+z)),d*.5);
+    for(const b of berths){
+      const s=b.s;s.x=b.x;s.y=b.y+dy;s.z=b.z+dz;s.yaw=lead.yaw;
+      if(s.stn){s.stn[0]=s.x;s.stn[1]=s.y;s.stn[2]=s.z;}
+      reserve(s,true);
+    }
   }
 }
 function clearTheCrownBows(){
@@ -18567,6 +18634,11 @@ function clearReliefEntry(s,now){
   if(s.reliefBatch==null)return true;
   const batch=reliefBatches[s.reliefBatch];reliefFrontiers(batch,now);
   const box=s.reliefEnvelope||reliefEnvelope(s,now,null,true),p=[box.o.x,box.o.y,box.o.z];
+  // Most ticks contain no relief entry. Build this separate berth index on first use.
+  if(trafficIndex&&!entryIndexReady){
+    trafficIndex.build(trafficObjects,o=>trafficBodies.get(o.id).radius);
+    entryIndexReady=true;
+  }
   const near=trafficIndex?trafficIndex.query(p,p,box.bounds):[];
   const blocked=!reliefBeyondFrontier(box,batch.picture.orders[s.reliefRole])||!reliefWorldClear(box)||near.some(t=>t.id!==s.id&&!t.dead&&reliefOverlap(box,reliefEnvelope(t,now)));
   if(!blocked)return true;
@@ -18788,9 +18860,15 @@ function simStep(now,dt){
       const dist=Math.hypot(dx,dy,dz),dash=s.spdMax||s.spd*1.3;
       // Relief has kilometres to cross before its combat engines are useful.
       // Carry that approach drive through the throttle and spool, then brake on contact.
-      const transit=!!s.reliefGoal&&plan.mode==='SEARCH'&&!plan.slot&&dist>(s.reliefReach||650)+200;
-      const burn=transit?Math.max(dash,Math.min(180,Math.max(s.spd*3.2,(dist-(s.reliefReach||650))/25))):dash;
-      let want=transit?burn:craftWant(s,now,sq,mood,dist,boost);
+      // A local avoidance waypoint can be close while the enemy is still kilometres away.
+      const inbound=s.reliefGoal&&plan.mode==='SEARCH'&&!plan.slot;
+      const remaining=inbound?Math.max(0,Math.hypot(plan.goal[0]-s.x,plan.goal[1]-s.y,plan.goal[2]-s.z)-(s.reliefReach||650)):0;
+      const transit=remaining>100;
+      const burn=transit?Math.max(dash,Math.min(180,Math.max(s.spd*3.2,remaining/9))):dash;
+      // Open the transit drive along the course and ease back to combat dash while turning.
+      const aligned=transit?Math.max(0,Math.cos(dyaw)):0;
+      const approachPace=dash+(burn-dash)*aligned*aligned;
+      let want=transit?approachPace:craftWant(s,now,sq,mood,dist,boost);
       /* a station is loitered lazily; an attack orbit is flown at the pilot's own pace, carrying
          momentum round the circle, never matched down to a slow target into a pirouette */
       /* a formation leader loiters at 0.8 of cruise: a squadron needs way on to hold its shape round the circle */
@@ -18800,13 +18878,15 @@ function simStep(now,dt){
         /* holding station: match the leader, close the gap along the heading */
         want=plan.slot.want;
       }
-      const lead=battleAI.leadCap(s,now);if(lead<want)want=lead;
       if(hurt)want=Math.min(s.spdMax||s.spd*1.3,want*1.22+5);
       if(debris)want*=s.debrisBrake;
       want*=s.avBrake??1;
       if(now<(s.trafficBrakeUntil||0))want*=.65;
       if(stunned)want*=0.36;
       want=throttle(s,now,want,prefer,mood,!!plan.slot||!!(loiter&&plan.orbit),burn);
+      // The chase throttle can demand dash. Keep a flight leader inside the pace
+      // its wingmen can actually fly even when it first sees a distant target.
+      want=Math.min(want,transit?approachPace:Infinity,battleAI.leadCap(s,now));
       s.throttleWant=want;
       s.fullBurn=transit||s.v>dash*1.02?Math.max(burn,s.fullBurn||dash):dash;
       s.v=approachSpeed(s,want,dt,s.hero?1.5:1,s.fullBurn);
@@ -18869,7 +18949,8 @@ function simStep(now,dt){
       }
     }
   }
-  for(let side=0;side<2;side++)projectileIndex[side].build(foeCache[side]);
+  if(plasmas.length||tracers.length)
+    for(let side=0;side<2;side++)projectileIndex[side].build(foeCache[side]);
   // Plasma retains splash damage, with a swept direct hit on the actual
   // hull envelope rather than a sphere as wide as a capital is long.
   for(const pl of plasmas){
@@ -20080,6 +20161,7 @@ function finishQualityProbe(wall){
 /* the image pipeline is created on first draw; a failure falls back to the
    old direct-to-canvas path instead of a black page */
 const postParam=typeof location!=="undefined"?new URLSearchParams(location.search):null;
+let denseSingleSample=false;
 let image=null,imageFailed=!PX||postParam?.get("post")==="0",renderScale=1,scaleRaiseAt=0,rtH=1;
 function imagePipeline(){
   if(image||imageFailed)return image;
@@ -20106,6 +20188,11 @@ function adjustRenderScale(wall){
   const next=PX.nextScale(renderScale,ms,budget,quality.minScale,wall>=scaleRaiseAt);
   if(next<renderScale)scaleRaiseAt=wall+8;
   renderScale=next;
+  // After a dense battle has exhausted its resolution budget, use the tier's
+  // existing FXAA alone until there is enough headroom for multisampling again.
+  const dense=ships.length>500&&Number.isFinite(warT0);
+  if(!dense||(next>=.95&&wall>=scaleRaiseAt&&ms<budget*1.05))denseSingleSample=false;
+  else if(next<=quality.minScale&&ms>budget*2)denseSingleSample=true;
 }
 
 /* ?perf=1: where the frame goes */
@@ -21252,8 +21339,9 @@ function frame(nowMs){
   // A full-screen menu over an idle war only needs half the frames.
   if((frameCount++&1)&&(document.getElementById("pick").classList.contains("on")||document.body.classList.contains("ending")))return;
   const wall=nowMs/1000;
-  const elapsed=Math.min(.15,lastT?wall-lastT:1/60);lastT=wall;
-  fpsA+=((elapsed>0?1/elapsed:60)-fpsA)*.05;
+  const frameElapsed=lastT?Math.max(0,wall-lastT):1/60;
+  const elapsed=Math.min(.15,frameElapsed);lastT=wall;
+  if(frameElapsed>0)fpsA+=(1/frameElapsed-fpsA)*(1-Math.exp(-frameElapsed*1.5));
   if(qualityProbe&&Number.isFinite(warT0)){qualityProbe.frames.push(elapsed*1000);finishQualityProbe(wall);}
   // Geometry loading must not choose the starting phase of a seeded battle.
   const simElapsed=replayFrame(elapsed)?0:warClock.advance(elapsed);
@@ -21345,7 +21433,7 @@ function frame(nowMs){
   const FRP=frustumPlanes(m);
   const submitStarted=performance.now();perfFrameStart();
   const post=imagePipeline();
-  if(post){post.resize(renderScale,qualityTier);post.begin();rtH=post.height;}else rtH=cvs.height;
+  if(post){post.resize(renderScale,qualityTier,!denseSingleSample);post.begin();rtH=post.height;}else rtH=cvs.height;
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);
   if(post&&palI===2)post.drawSky(invert4(mSky));
@@ -21817,13 +21905,13 @@ function frame(nowMs){
   if(perf.on)perf.acc.submit+=performance.now()-submitStarted;
   perfFrameEnd(wall);afterFrame(wall,elapsed);
   updateCrewPortrait(now);drawFlightHUD(now);
+  // Use wall time even during a slow or paused battle. HUD updates follow simulation time.
+  if(image)adjustRenderScale(wall);
+  else if(wall-resolutionCheck>4){resolutionCheck=wall;if(fpsA<48&&dpr>.65){dpr=Math.max(.65,dpr*.85);resize();}}
   if(now-statT>0.25){
     statT=now;
     if(rosterDirty)rosterDraw();
     if(pilotId!=null&&ships[pilotId])document.getElementById('flightStatus').textContent=ships[pilotId].meta.desig+' · '+Math.round(ships[pilotId].v||0)+' m/s · '+Math.round(ships[pilotId].hp/ships[pilotId].hpMax*100)+'% hull';
-    // Hold the frame budget with the 3D render scale (HUD stays sharp).
-    if(image)adjustRenderScale(wall);
-    else if(wall-resolutionCheck>4){resolutionCheck=wall;if(fpsA<48&&dpr>.65){dpr=Math.max(.65,dpr*.85);resize();}}
     const st=document.getElementById("stat");
     document.body.classList.toggle("forging",forged<total&&warT0===Infinity);
     if(forged<total&&warT0===Infinity)st.textContent="FORGING THE FLEETS · "+forged+" / "+total;

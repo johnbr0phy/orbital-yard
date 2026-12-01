@@ -145,7 +145,11 @@
       // A city-sized sensor sphere can cover thousands of empty cells. In a
       // sparse battlefield a bounded pass over occupants is cheaper.
       if(Math.pow(2*n+1,3)>this.grid.size*6)
-        return this.ships.filter(t=>t!==s&&alive(t)&&surface(s,t)<=range+110);
+        return this.ships.filter(t=>{
+          if(t===s||!alive(t))return false;
+          const dx=t.x-s.x,dy=t.y-s.y,dz=t.z-s.z,reach=range+110+radius(t);
+          return dx*dx+dy*dy+dz*dz<=reach*reach;
+        });
       for(let ix=-n;ix<=n;ix++)for(let iy=-n;iy<=n;iy++)for(let iz=-n;iz<=n;iz++){
         const cell=this.grid.get(this.hash(x+ix,y+iy,z+iz));
         if(cell)for(const t of cell)if(t!==s&&!seen.has(t.id)){seen.add(t.id);out.push(t);}
@@ -298,7 +302,12 @@
         let score=2.2/(1+surface(s,c)/650)+(1-c.hp/Math.max(1,c.hpMax))*.48+c.confidence*.35;
         if(c.hulls)score+=s.hulls?.52:-.25;
         if(!capital(s)&&(s.slen||0)<120&&!c.hulls&&c.slen<120)score+=.65;
-        const sq=this.squads[s.squad];if(sq&&sq.tgt===c.id)score+=a.traits.cooperation*.28;
+        const sq=this.squads[s.squad];
+        if(sq&&sq.tgt===c.id&&now-c.seen<5){
+          // A formed flight converges on its shared mark. An immediate local threat can still win.
+          const inFlight=sq.fm?.lead===s.id||sq.fm?.rank?.has(s.id);
+          score+=a.traits.cooperation*(inFlight ? .8 : .28);
+        }
         score+=((Math.imul(s.seed^c.id,2654435761)>>>0)%100)/500;
         if(c.id===a.target)score+=.18;
         if(st)score+=st.targetBonus(s,a,c);
@@ -430,6 +439,13 @@
         if(goal&&(!capital||sq)&&FORMATION_ORDERS.has(kind)&&this.formed(s,now)){slot=this.slotFor(s,sq,now);if(slot)goal=slot.goal;}
         if(goal){a.plan={goal:slot?this.slotAround(s,slot,goal):this.avoidField(s,goal),boost,mode,target:a.target,reason:a.reason,slot,orbit:slot?null:orbit,station:!slot&&kind!=='ROUT'&&kind!=='PANIC'&&kind!=='RAM'&&kind!=='STRIKE'&&kind!=='BERSERK'};return a.plan;}
       }
+      // After a long gap without a hostile hit, uncommitted pilots close
+      // the occupied sector. Orders, emergency responses, and firing locks still apply normally.
+      const pursue=st?.stalled&&!warning&&!order&&!a.response&&!s.routing&&
+        !['EVADE','RETREAT'].includes(mode)&&(!c||now-c.seen>3||s.hp>=s.hpMax*.45);
+      if(pursue&&['ESCORT','REGROUP'].includes(mode)){
+        mode=c?'ATTACK':'SEARCH';a.reason='Rejoining the fight after a lull';
+      }
       if(warning){
         let dx=s.x-warning.point[0],dy=s.y-warning.point[1],dz=s.z-warning.point[2];
         if(length(dx,dy,dz)<5){dx=-Math.sin(s.yaw)*a.orbit;dy=a.vertical*.5;dz=Math.cos(s.yaw)*a.orbit;}
@@ -460,6 +476,7 @@
         if(capital&&['pounce','swarm'].includes(a.profile.style))range*=.48;
         if(capital&&['siege','support','ancient'].includes(a.profile.style))range*=1.35;
         if(capital&&st&&st.sides[s.side].plan&&st.sides[s.side].plan.kind==='SIEGE'&&st.sides[s.side].plan.state!=='done')range*=1.6;
+        if(pursue&&capital)range=Math.min(range,280);
         const berth=radius(c)+radius(s)*.65+range;
         const tangent=capital?berth*.62:45+speed*.7;
         const sweep=now*(capital?.055:.20)+(s.seed%97);
@@ -487,7 +504,7 @@
         const sector=this.searchPoint(s);
         goal=sector?[sector.x,sector.y+a.vertical*100,sector.z+a.lane*150]:sq&&sq.wp?sq.wp.slice():[front,Math.sin(phase)*280,Math.sin(phase*.8+a.orbit)*900];
         if(sector)a.reason='Closing on the enemy fleet sector';
-        if(capital){goal[1]+=a.vertical*330;goal[2]+=a.lane*500;}
+        if(capital&&!pursue){goal[1]+=a.vertical*330;goal[2]+=a.lane*500;}
         if(distance(s,{x:goal[0],y:goal[1],z:goal[2]})<100)goal=[s.x+Math.cos(bearing+phase)*500,s.y+a.vertical*180,s.z+Math.sin(bearing+phase)*500];
         boost=.98;
       }
@@ -545,7 +562,7 @@
       // Ahead of its slot, a wingman drops right back and lets the formation come to it.
       // A big hull (80 m or more) turns only with way on, so it never eases off below four-fifths of the formation's pace.
       const big=(s.slen||20)>=80;
-      const floor=along<0?Math.max(spd*(big?.45:.3),sv*(big?.8:.5)):off<p[3]*1.2?Math.max(spd*.35,sv*(big?.8:.55)):Math.max(spd*.6,sv*.8);
+      const floor=along<0?Math.max(spd*.25,sv*(big?.8:.5)):off<p[3]*1.2?Math.max(spd*.25,sv*(big?.8:.55)):Math.max(spd*.6,sv*.8);
       // Sideways correction scales with forward pace: at a crawl a small error must not swing the nose.
       // Near the slot a pilot closes gently: never more than 30% off the formation's pace.
       const corr=off<p[3]*2?clamp(along*k,-.3*Math.max(sv,spd*.5),.3*Math.max(sv,spd*.5)):along*k;
@@ -622,7 +639,7 @@
       if(p.mode==='RAM'&&s.v!==0){velocity=Math.max(dash*1.25,Math.min(90,Math.max(40,(s.slen||300)*.06)));}
       if(p.mode==='DRIFT')velocity=0;
       // A cruiser in a squadron holds its station: the slot's pace, inside its own engines.
-      if(p.slot)velocity=clamp(p.slot.want,s.spd*.35,dash);
+      if(p.slot)velocity=clamp(p.slot.want,s.spd*.25,dash);
       velocity=Math.min(velocity,this.leadCap(s,now));
       if(debris){velocity*=s.debrisBrake;a.reason="Avoiding debris corridor";}
       velocity*=s.avBrake??1;
@@ -671,10 +688,10 @@
       for(const sq of squads){
         sq.mem=sq.mem.filter(id=>this.byId.get(id)&&!this.byId.get(id).dead);if(!sq.mem.length)continue;
         if(sq.aiUntil&&sq.aiUntil>now)continue;
-        const lead=this.byId.get(sq.mem[0]);if(!lead||!alive(lead))continue;
+        const lead=this.byId.get(sq.fm?.lead) || this.byId.get(sq.mem[0]);if(!lead||!alive(lead))continue;
         const a=this.seedShip(lead),intel=new Map();
         for(const id of sq.mem){const member=this.byId.get(id);if(!member)continue;this.scan(member,now);for(const c of member.ai.contacts.values())if(now-c.seen<5)intel.set(c.id,c);}
-        if(!intel.size){sq.tac='ADVANCE';sq.adv=true;const sector=this.searchPoint(lead);sq.wp=sector?[sector.x,sector.y+a.vertical*100,sector.z+a.lane*150]:[(sq.side?-1:1)*600,a.vertical*280,a.lane*700];sq.aiUntil=now+1;continue;}
+        if(!intel.size){sq.tac='ADVANCE';sq.adv=true;sq.tgt=-1;const sector=this.searchPoint(lead);sq.wp=sector?[sector.x,sector.y+a.vertical*100,sector.z+a.lane*150]:[(sq.side?-1:1)*600,a.vertical*280,a.lane*700];sq.aiUntil=now+1;continue;}
         sq.adv=false;
         let tgt=null,score=-Infinity;
         for(const c of intel.values()){const v=1/(1+surface(lead,c)/900)+(1-c.hp/Math.max(1,c.hpMax))*.25+a.rng()*.18;if(v>score){score=v;tgt=c;}}
@@ -718,6 +735,7 @@
       if(t.hero)amount*=.88;
       // A hull committed to a ram has diverted everything to its forward shields.
       if(t.ramming!=null)amount*=.4;
+      if(amount>0&&source&&source.side!==t.side&&this.story.ready)this.story.lastExchangeAt=now;
       if(source&&source.ai){const a=source.ai;a.confidence=clamp(a.confidence+.009);}
       const ai=t.ai;if(ai)ai.fear=clamp(ai.fear+Math.min(.18,amount/Math.max(1,t.hpMax)*.6));
       return amount;
@@ -798,7 +816,7 @@
     reset(seed){
       this.seed=seed;this.rng=random((seed^0x57a3f1)>>>0);this.events=[];this.now=0;this.ready=false;
       this.sides=[0,1].map(side=>({side,race:0,flag:-1,flagHistory:[],leaderless:false,successorAt:0,plan:null,center:null,lostCaps:0,alive0:0}));
-      this.objective=null;this.field=null;this.aceUsed=0;this.rescues=[];this.stands=0;this.nextSecond=0;this.start=null;this.duels=null;this.contact=false;
+      this.objective=null;this.field=null;this.aceUsed=0;this.rescues=[];this.stands=0;this.nextSecond=0;this.start=null;this.duels=null;this.contact=false;this.lastExchangeAt=null;this.stalled=false;
     }
     doctrine(s){return DOCTRINE[s&&s.race!=null?s.race:0]||DOCTRINE[0];}
     emit(ev){ev.t=ev.t==null?this.now:ev.t;this.events.push(ev);if(this.events.length>512)this.events.splice(0,this.events.length-512);return ev;}
@@ -1075,7 +1093,7 @@
       // Witnesses: allies near the loss take it to heart, weighted by what was lost.
       const weight=t.hulls>=50?2.2:(t.hulls||t.slen>=180)?1.4:t.hero?1.2:.5;
       const hostile=killer&&killer.side!==t.side&&this.live(killer);
-      if(killer&&killer.side!==t.side)st.lossAt=now;
+      if(killer&&killer.side!==t.side){st.lossAt=now;this.lastExchangeAt=now;}
       for(const s of this.minds.nearby(t,1400))if(s.side===t.side&&s.ai&&distance(s,t)<1400){
         s.ai.witness=Math.min(4,(s.ai.witness||0)+weight);
         s.ai.shock=Math.min(5,(s.ai.shock||0)+weight);
@@ -1135,6 +1153,10 @@
     declare(side,reason,now){if(this.host&&this.host.declare)this.host.declare(side,reason,now);}
     // ---- battle plans ----
     planStep(now,squads){
+      const lastExchange=this.lastExchangeAt??this.start;
+      const seekBattle=this.objective?.kind==='ANNIHILATE'||this.objective?.kind==='FLAGSHIP';
+      this.stalled=seekBattle&&!this.objective.done&&lastExchange!=null&&
+        now-lastExchange>=45&&this.sides.every(side=>side.center);
       for(const side of [0,1]){
         const st=this.sides[side],p=st.plan;if(!p||p.state==='done')continue;
         const foe=this.sides[1-side].center,own=st.center;if(!foe||!own)continue;
@@ -1142,9 +1164,25 @@
         const roleLoss=role=>{let size=0,lost=0;for(const q of mine)if(q.role===role){const was=q.roleSize||q.mem.length;size+=was;lost+=Math.max(0,was-q.mem.filter(id=>{const s=this.ship(id);return s&&!s.dead;}).length);}return size?lost/size:0;};
         const dir=side?-1:1,age=now-p.since;
         // A plan gets a fair chance before it can fail, and a fleet changes plan at most twice.
-        const fail=(why)=>{if(age<18)return;const from=p.kind;p.state='done';if(p.switches>=2){this.emit({type:'planSwitch',side,from,to:'CHARGE',why,x:own.x,y:own.y,z:own.z});for(const q of mine)q.role='main';return;}
-          const to=this.choosePlan(side,null,false,[from]);this.emit({type:'planSwitch',side,from,to,why,x:own.x,y:own.y,z:own.z});this.applyPlan(side,now,squads);};
-        const win=(what)=>{p.state='done';this.emit({type:'planWorked',side,plan:p.kind,what,x:foe.x,y:foe.y,z:foe.z});for(const q of mine)if(q.role!=='main'){q.role='main';}};
+        const endPlan=()=>{
+          p.state='done';
+          for(const q of mine){q.role='main';q.aiUntil=0;}
+          // Clear plan stations on the same tick, including unsquadded capitals.
+          // A station objective or a rescue owns its own orders.
+          for(const s of this.ships())if(s.side===side&&s.ai?.order?.posture){
+            s.ai.order=null;s.ai.until=0;s.ai.nextThink=0;s.lurk=false;
+          }
+        };
+        const fail=why=>{
+          if(age<18)return;
+          endPlan();
+          const to=p.switches>=2?'CHARGE':this.choosePlan(side,null,false,[p.kind]);
+          this.emit({type:'planSwitch',side,from:p.kind,to,why,x:own.x,y:own.y,z:own.z});
+        };
+        const win=what=>{
+          endPlan();
+          this.emit({type:'planWorked',side,plan:p.kind,what,x:foe.x,y:foe.y,z:foe.z});
+        };
         if(p.kind==='PINCER'){
           if(p.state==='forming'){
             // A wing has closed when it sits on the enemy's flank, off their centre line and in range.
@@ -1165,7 +1203,14 @@
             else if(found&&!p.hyper){for(const q of hidden){q.role='main';for(const id of q.mem){const s=this.ship(id);if(s){s.lurk=false;if(s.ai&&s.ai.order&&s.ai.order.kind==='HIDE')s.ai.order=null;}}}fail('the ambush was found');}
           }
         }else if(p.kind==='HOLD'||p.kind==='SIEGE'){
-          if(p.released==='waited'&&!p.said){p.said=true;this.emit({type:'planSwitch',side,from:p.kind,to:'CHARGE',why:'they would not come to the line',x:own.x,y:own.y,z:own.z});p.state='done';for(const q of mine)q.role='main';continue;}
+          const engaged=this.lastExchangeAt!=null&&this.lastExchangeAt>=p.since&&now-this.lastExchangeAt<2;
+          const waited=now-Math.max(p.since,this.start??now)>=(p.kind==='HOLD'?35:40);
+          if(engaged||waited){
+            p.released=engaged?'under fire':'waited';
+            endPlan();
+            this.emit({type:'planSwitch',side,from:p.kind,to:'CHARGE',why:engaged?'the fleets exchanged fire':'they would not come to the line',x:own.x,y:own.y,z:own.z});
+            continue;
+          }
           const share=this.shares()[side];
           if(st.lostCaps-p.caps0>=Math.max(2,Math.ceil(this.capitals(side,true)*.4))||share<.36)fail(p.kind==='HOLD'?'the line broke':'the siege line was overrun');
           else if(share>.72&&age>40)win('held');
@@ -1195,17 +1240,17 @@
           if(!members.length)continue;
           if(p.state==='forming'&&(q.role==='left'||q.role==='right')){
             const lat=q.role==='left'?-1:1,point=[foe.x-dir*500,foe.y,foe.z+lat*3400];
-            for(const m of members)if(length(m.x-point[0],m.z-point[2])>900)this.setOrder(m,'MANEUVER',{point,until,spread:220});
+            for(const m of members)if(length(m.x-point[0],m.z-point[2])>900)this.setOrder(m,'MANEUVER',{point,until,spread:220,posture:true});
           }else if(p.kind==='AMBUSH'&&p.state==='forming'&&q.role==='ambush'&&p.cover){
             const point=[p.cover.x,p.cover.y,p.cover.z];
-            for(const m of members){this.setOrder(m,'HIDE',{point,until,spread:160});m.lurk=true;}
-          }else if((p.kind==='HOLD'||p.kind==='SIEGE')&&p.state!=='done'&&q.role==='screen'){
+            for(const m of members){this.setOrder(m,'HIDE',{point,until,spread:160,posture:true});m.lurk=true;}
+          }else if((p.kind==='HOLD'||p.kind==='SIEGE')&&posturePoint&&q.role==='screen'){
             let best=null,bd=Infinity;for(const c of this.ships())if(c.side===side&&this.live(c)&&(c.hulls||c.slen>=180)){const d=q.cx!=null?length(c.x-q.cx,c.z-q.cz):0;if(d<bd){bd=d;best=c;}}
-            if(best)for(const m of members)this.setOrder(m,'GUARD',{anchor:best.id,until});
+            if(best)for(const m of members)this.setOrder(m,'GUARD',{anchor:best.id,until,posture:true});
           }else if(q.role==='main'&&posturePoint){
             // The rest of the fleet keeps the plan's posture: on the line, in reserve, or waiting for the wings.
             const point=posturePoint;
-            for(const m of members)this.setOrder(m,'HOLD',{point,until,spread:420});
+            for(const m of members)this.setOrder(m,'HOLD',{point,until,spread:420,posture:true});
           }else if(p.kind==='DECAPITATE'&&p.state!=='done'&&q.role==='strike'){
             const flag=this.ship(this.sides[1-side].flag);
             if(this.live(flag))for(const m of members){const seen=m.ai.contacts.has(flag.id)&&distance(m,flag)<1600;if(!seen)this.setOrder(m,'STRIKE',{target:flag.id,until});}
@@ -1217,7 +1262,7 @@
         for(const c of this.ships()){
           if(c.side!==side||!this.live(c)||!c.arr||!c.ai||c.reliefGoal||!(c.hulls||c.slen>=180)||(c.ai.order&&['RAM','DRIFT'].includes(c.ai.order.kind))||this.doctrine(c).hunts)continue;
           if(o&&o.kind==='STATION'&&!o.done&&(c.hulls||0)<50)this.setOrder(c,'HOLD',{point:o.point,until,spread:400});
-          else if(holdLine&&(c.hulls||0)<50)this.setOrder(c,'HOLD',{point:p.line,until,spread:500});
+          else if(holdLine&&(c.hulls||0)<50)this.setOrder(c,'HOLD',{point:p.line,until,spread:500,posture:true});
         }
       }
       // The convoy waits for its escorts to reach the fight, then runs.
@@ -1234,17 +1279,15 @@
       const d=length(foe.x-home.x,foe.z-home.z),age=now-p.since;
       if(p.released)return null;
       const release=why=>{p.released=why;return null;};
+      // The whole defensive formation releases together in planStep.
+      if(p.kind==='HOLD')return [home.x+dir*1400,home.y,home.z];
+      if(p.kind==='SIEGE')return [home.x+dir*500,home.y,home.z];
       // Ships are dying: whatever the plan said about waiting, the fight is here.
       if(this.sides[side].lossAt!=null&&now-this.sides[side].lossAt<20)return release('under fire');
-      // Release passive plans sooner when enemy formations enter tactical range. Retain a bounded
-      // waiting period so defensive fleets still have time to establish their positions.
-      if(p.kind==='HOLD'){if(d<4400)return release('contact');if(age>35)return release('waited');return [home.x+dir*1400,home.y,home.z];}
-      if(p.kind==='SIEGE'){if(d<4800)return release('contact');if(age>40)return release('waited');return [home.x+dir*500,home.y,home.z];}
       if(p.kind==='PINCER'){if(p.state!=='forming'||d<2400)return release('closed');return [home.x+dir*1800,home.y,home.z];}
       if(p.kind==='RAID'){if(p.cycles>=1||d<2600||age>70)return release('raided');return [home.x+dir*900,home.y,home.z];}
       return null;
     }
-    applyPlan(side,now,squads){for(const q of squads)if(q.side===side){q.aiUntil=0;for(const id of q.mem){const s=this.ship(id);if(s&&s.ai&&s.ai.order&&['HIDE','MANEUVER','HOLD'].includes(s.ai.order.kind))s.ai.order=null;}}}
     raidStep(side,now,mine,foe){
       const p=this.sides[side].plan;if(!this.host||!this.host.rejump)return;
       for(const q of mine){
@@ -1358,10 +1401,27 @@
   // Attack geometry: orbit radius, extend after a pass, climb before a run.
   const GEOMETRY={slash:{r:1.25,extend:1.45,climb:0},joust:{r:.8,extend:1,climb:0},orbit:{r:1.4,extend:.8,climb:0},
     dive:{r:1,extend:1.25,climb:.6},stalk:{r:.9,extend:1.1,climb:0},swarm:{r:1.05,extend:1,climb:.2}};
+  // The jump berths and the airborne helm use the same leader and slot order.
+  function formationRoster(members){
+    const kind=m=>capital(m)?2:m.gunboat?1:0,count=[0,0,0];
+    for(const m of members)count[kind(m)]++;
+    let major=kind(members[0]);for(let k=0;k<3;k++)if(count[k]>count[major])major=k;
+    const lead=members.find(m=>kind(m)===major),ranked=[lead];
+    const cruise=m=>m.spd||20,dash=m=>m.spdMax||cruise(m)*1.3;
+    let floor=cruise(lead)*.25,ceiling=dash(lead)*.86;
+    // A slow escort can join if its dash overlaps the other ships' throttle range.
+    for(const m of members){
+      if(m===lead)continue;
+      const low=Math.max(floor,cruise(m)*.25),high=Math.min(ceiling,dash(m)*.86);
+      if(low>high)continue;
+      floor=low;ceiling=high;ranked.push(m);
+    }
+    return {lead,ranked,floor,ceiling};
+  }
   // Slot offsets in units of spacing: x forward, y up, z right. i is the wingman's rank (0 first).
   function slotOffset(shape,i,n){
     // Line ahead with a stagger that grows down the line, so no two ships sit on the same offset.
-    if(shape==='column'){const sd=i&1?1:-1;return [-(i+1),.08*sd,(.12+.1*(i>>1))*sd];}
+    if(shape==='column'){const sd=i&1?1:-1;return [-(i+1),.16*sd,(.45+.14*(i>>1))*sd];}
     if(shape==='wedge'){const r=(i>>1)+1,sd=i&1?1:-1;return [-r*.9,.14*r*sd,sd*r*.95];}
     if(shape==='line abreast'){const r=(i>>1)+1,sd=i&1?1:-1;return [-.16*r,.12*sd*r,sd*r*1.25];}
     if(shape==='swarm'){const a=i*2.399+.7,rr=.9+.5*Math.sqrt(i+1);return [-.45-rr*.75*Math.abs(Math.cos(a)),Math.sin(a*1.7)*.85,Math.sin(a)*rr*1.1];}
@@ -1373,7 +1433,7 @@
   }
   /* Spacing by hull: fighters a few lengths apart, frigates 1.7 lengths, cruisers 1.4 lengths (L is the
      squadron's median hull). Then held to a squadron that reads as one: its radius (RMS distance of the
-     hulls from their centre, for this shape with n wingmen) at least 1.9 to 2.6 mean hull lengths (Lm), so
+     hulls from their centre, for this shape with n wingmen) at least 1.55 to 2.6 mean hull lengths (Lm), so
      hulls never stack, and at most 560 m, so a column of big frigates is one squadron, not a kilometre-long
      string. When the two bounds cross (hulls over about 300 m), the hulls win. */
   function formationSpacing(shape,n,L,Lm,capital,tight){
@@ -1383,7 +1443,7 @@
     const c=[0,1,2].map(j=>P.reduce((a,p)=>a+p[j],0)/P.length);
     const r1=Math.sqrt(P.reduce((a,p)=>a+(p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2,0)/P.length)||1;
     // Aim for the middle of that range, not its edge: a squadron loitering at a crawl draws in on itself.
-    const lo=Math.max(1.9*Lm,Math.min(2.6*Lm,.75*Lm+350)),hi=Math.max(560,lo);
+    const lo=Math.max(1.55*Lm,Math.min(2.6*Lm,560)),hi=Math.max(560,lo);
     return Math.max(lo/r1,Math.min(d,hi/r1));
   }
   // Orders a pilot carries out alone: they free that pilot from the formation, not the squadron.
@@ -1429,32 +1489,36 @@
         const members=[];for(const id of sq.mem){const m=this.byId.get(id);if(m&&alive(m)&&m.arr)members.push(m);}
         const fm=sq.fm||(sq.fm={phase:'FORM',since:now,calm:now,lead:-1,hdg:null});
         if(!members.length){fm.lead=-1;continue;}
-        // The leader is the first member not busy with an order of their own.
-        const busy=m=>m.ai&&m.ai.order&&now<m.ai.order.until&&SOLO_ORDERS.has(m.ai.order.kind);
-        // A mixed squadron (a crown and its fighters) is led from its largest kind: eight fighters are
-        // not slotted behind a hull that crawls at a tenth of their pace.
-        const kind=m=>capital(m)?2:m.gunboat?1:0,count=[0,0,0];for(const m of members)count[kind(m)]++;
-        let major=kind(members[0]);for(let k=0;k<3;k++)if(count[k]>count[major])major=k;
-        const cur=members.find(m=>m.id===fm.lead);
-        if(!cur||busy(cur)||kind(cur)!==major){const next=members.find(m=>!busy(m)&&kind(m)===major)||members.find(m=>!busy(m))||members[0];if(next.id!==fm.lead){fm.lead=next.id;fm.trail=null;if(fm.phase==='CRUISE')fm.phase='FORM',fm.since=now;}}
-        const lead=this.byId.get(fm.lead),h=this.hand(lead);
-        // Shape and spacing: frigates fly a line-ahead column (they commit to a line and hold it);
-        // everyone else flies their fleet's shape. Ranks follow the squadron's own order.
-        // Spacing comes from the typical hull, not the biggest: a hero leading fighters must not spread them a kilometre apart.
-        // Who holds a slot: members whose pace is within reach of the leader's. The rest fly free.
-        const pace=m=>(m.spd||20)/Math.max(1,lead.spd||20),ranked=members.filter(m=>m===lead||pace(m)>=.55&&pace(m)<=2.5);
-        let slow=Infinity;for(const m of ranked)slow=Math.min(slow,m.spd||20);
-        const lens=ranked.map(m=>m.slen||20).sort((x,y)=>x-y),L=lens[lens.length>>1];
-        // Frigates and cruisers fly a line-ahead column (a battle line); everyone else their fleet's shape.
-        fm.shape=lead.gunboat||capital(lead)?'column':h.shape;
-        fm.rank=new Map();let n=0;for(const m of ranked)if(m.id!==fm.lead)fm.rank.set(m.id,n++);fm.n=n;
-        // Slot geometry is static for this formation. Reuse it across every pilot update.
-        fm.offsets=Array.from({length:n},(_,i)=>slotOffset(fm.shape,i,n));
-        fm.d=formationSpacing(fm.shape,n,L,ranked.reduce((a,m)=>a+(m.slen||20),0)/ranked.length,capital(lead),h.tight);
-        let lat=0,back=0;for(let i=0;i<n;i++){const o=fm.offsets[i];lat=Math.max(lat,Math.abs(o[2])*fm.d);back=Math.max(back,-o[0]*fm.d);}
-        fm.back=back;
-        // How fast the formation may turn: the outside lane never needs more than 35% more speed.
-        fm.turnCap=clamp(.35*slow*.9/Math.max(40,lat),.05,.35);
+        const busy=m=>m.reliefGoal||m.ai?.order&&now<m.ai.order.until&&SOLO_ORDERS.has(m.ai.order.kind);
+        const available=members.filter(m=>!busy(m));
+        if(!available.length){
+          const phase=sq.state==='routing'?'BREAK':'REFORM';
+          if(fm.phase!==phase){fm.phase=phase;fm.since=now;}
+          fm.lead=-1;fm.calm=now;continue;
+        }
+        // Elect in roster order on each muster. A ship that jumped in early should
+        // yield to its designated flight leader once that leader reaches the line.
+        const {lead,ranked,floor,ceiling}=formationRoster(available),h=this.hand(lead);
+        const newLeader=lead.id!==fm.lead;
+        if(newLeader){
+          fm.lead=lead.id;fm.trail=null;fm.trailAt=null;fm.hdg=lead.yaw;fm.hdgAt=now;fm.scatteredAt=null;
+          if(fm.phase==='CRUISE'){fm.phase='REFORM';fm.since=now;}
+        }
+        const n=ranked.length-1,slow=Math.min(...ranked.map(m=>m.spd||20));
+        fm.cruise=Math.min(ceiling,Math.max(floor,slow));
+        fm.gather=Math.min(ceiling,Math.max(floor,slow*.78));
+        if(newLeader||!fm.rank||fm.n!==n||ranked.some((m,i)=>i&&fm.rank.get(m.id)!==i-1)){
+          const lens=ranked.map(m=>m.slen||20).sort((x,y)=>x-y),L=lens[lens.length>>1];
+          fm.shape=lead.gunboat||capital(lead)?'column':h.shape;
+          fm.rank=new Map(ranked.slice(1).map((m,i)=>[m.id,i]));fm.n=n;
+          fm.offsets=Array.from({length:n},(_,i)=>slotOffset(fm.shape,i,n));
+          fm.d=formationSpacing(fm.shape,n,L,ranked.reduce((a,m)=>a+(m.slen||20),0)/ranked.length,capital(lead),h.tight);
+          let lat=0,back=0;
+          for(const o of fm.offsets){lat=Math.max(lat,Math.abs(o[2])*fm.d);back=Math.max(back,-o[0]*fm.d);}
+          fm.back=back;
+          fm.turnCap=clamp(.35*slow*.9/Math.max(40,lat),.05,.35);
+          fm.span=Math.max(Math.max(42,lens[lens.length-1]*3)*(1+.5*ranked.length),back/1.2);
+        }
         // Only a fight at close quarters breaks a formation (or a rout): about half the squadron within
         // fighting range of its targets (the leader counts one and a half). Frigates fight as a line and do not break at all. A formation under long-range
         // fire keeps its shape; the pilot who is hit evades on their own and comes back.
@@ -1463,21 +1527,42 @@
           // Close quarters means a dogfight: small craft within about 1.4 km of their marks. Frigates and
           // cruisers in a mixed squadron hold their line and do not count.
           const r=600*GEOMETRY[h.geometry].r;let k=0;
-          for(const m of members){const a=m.ai;if(!a||m.gunboat||capital(m))continue;const c=a.contacts.get(a.target);if(c&&now-c.seen<2&&surface(m,c)<r)k+=m===lead?1.5:1;}
-          engaged=k>=Math.max(1,members.length/2);
+          for(const m of ranked){
+            const a=m.ai;if(!a||m.gunboat||capital(m)||!['ATTACK','FLANK','STRIKE','EVADE'].includes(a.plan?.mode))continue;
+            const c=a.contacts.get(a.target);if(c&&now-c.seen<2&&surface(m,c)<r)k++;
+          }
+          engaged=k>=Math.ceil(ranked.length/2);
         }
         if(routing||engaged){if(fm.phase!=='BREAK'){fm.phase='BREAK';fm.since=now;}fm.calm=now;continue;}
         if(fm.phase==='BREAK'&&now-fm.calm>.8+1.6*(1-h.reform)){fm.phase='REFORM';fm.since=now;}
-        if(fm.phase==='FORM'||fm.phase==='REFORM'){
-          let near=0;for(const m of members){if(m.id===fm.lead)continue;const p=this.slotPoint(m,sq,now);if(p&&length(p[0]-m.x,p[1]-m.y,p[2]-m.z)<p[3]*1.2)near++;}
-          if(n&&(near>=Math.ceil(n*.75)||now-fm.since>12)){fm.phase='CRUISE';fm.since=now;}
+        if(fm.phase==='BREAK')continue;
+        if(!n){fm.phase='FORM';fm.scatteredAt=null;continue;}
+        let near=0;
+        for(const m of ranked.slice(1)){
+          const p=this.slotPoint(m,sq,now);
+          if(p&&length(p[0]-m.x,p[1]-m.y,p[2]-m.z)<p[3]*1.2)near++;
         }
+        if(near>=Math.ceil(n*.8)){
+          if(fm.phase!=='CRUISE'){fm.phase='CRUISE';fm.since=now;}
+          fm.scatteredAt=null;
+        }else if(fm.phase==='CRUISE'&&near*2<n){
+          fm.scatteredAt??=now;
+          if(now-fm.scatteredAt>=2){fm.phase='REFORM';fm.since=now;}
+        }else fm.scatteredAt=null;
       }
     },
     formed(s,now){
       if(s.reliefGoal)return false;
       const sq=this.squads[s.squad],fm=sq&&sq.fm;
-      return !!(fm&&fm.phase!=='BREAK'&&fm.d&&fm.lead>=0&&fm.lead!==s.id&&fm.rank&&fm.rank.has(s.id)&&this.byId.get(fm.lead)&&alive(this.byId.get(fm.lead)));
+      if(!fm||!fm.rank?.has(s.id)||!fm.d||sq.state==='routing')return false;
+      const lead=this.byId.get(fm.lead);if(!lead||!alive(lead))return false;
+      // A flight may be fighting at the front while its tail is still arriving.
+      // Pilots on a gun pass have their own course. The others keep closing on the flight.
+      if(fm.phase==='BREAK'){
+        const a=s.ai,c=a?.contacts.get(a.target);
+        if(c&&now-c.seen<2&&surface(s,c)<1250)return false;
+      }
+      return true;
     },
     // The leader's recent track, kept as breadcrumbs: slots are laid along it, not on a rigid plank.
     trail(fm,lead,now){
@@ -1723,19 +1808,14 @@
       if(s.reliefGoal)return null;
       const sq=this.squads[s.squad],fm=sq&&sq.fm;
       if(!fm||fm.phase==='BREAK'||fm.lead!==s.id)return null;
-      let n=0,L=0;for(const id of sq.mem){const m=this.byId.get(id);if(m&&alive(m)&&m.arr){n++;L=Math.max(L,m.slen||20);}}
-      // The circle must be big enough that the squadron's depth wraps no more than 1.2 rad of it.
-      return n>1?{n,span:Math.max(Math.max(42,L*3)*(1+.5*n),(fm.back||0)/1.2),turnCap:fm.turnCap||.35,lat:(fm.turnCap?.35*20/fm.turnCap:0)}:null;
+      return fm.n>0?fm:null;
     },
     // A formation leader flies slow enough for the slowest wingman to hold station.
     leadCap(s,now){
       if(s.reliefGoal)return Infinity;
       const sq=this.squads[s.squad],fm=sq&&sq.fm;
       if(!fm||fm.phase==='BREAK'||fm.lead!==s.id)return Infinity;
-      // Formed, it flies at its slowest wingman's cruise (5% over at most, never past 0.8 of that wingman's
-      // full burn), which leaves every wingman room to hold its slot; forming up, at 0.8 of that cruise.
-      let slow=Infinity,dash=Infinity;for(const id of (fm.rank?fm.rank.keys():[])){const m=this.byId.get(id);if(m&&alive(m)&&m.arr){slow=Math.min(slow,m.spd||20);dash=Math.min(dash,m.spdMax||(m.spd||20)*1.3);}}
-      return slow===Infinity?Infinity:fm.phase==='CRUISE'?Math.min(dash*.8,slow*1.05):slow*.8;
+      return fm.n ? (fm.phase==='CRUISE'?fm.cruise:fm.gather) : Infinity;
     },
     // How long a fixed-gun pilot extends past the target after a pass, by attack geometry.
     extendK(s){return (GEOMETRY[this.hand(s).geometry]||GEOMETRY.slash).extend;},
@@ -1769,5 +1849,5 @@
     return cycles/Math.max(1,now()-start);
   }
 
-  return {FleetMinds,WarStory,PROFILES,TRAITS,DOCTRINE,PLANS,HANDLING,GEOMETRY,slotOffset,formationSpacing,random,probe};
+  return {FleetMinds,WarStory,PROFILES,TRAITS,DOCTRINE,PLANS,HANDLING,GEOMETRY,slotOffset,formationSpacing,formationRoster,random,probe};
 });

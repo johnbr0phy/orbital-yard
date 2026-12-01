@@ -165,41 +165,74 @@
  }
  function conquer(owners,world,race){const next=owners.slice();next[world]=race;return next;}
  function holdings(owners){const n=WORLDS.map(()=>0);for(const o of owners)n[o]++;return n;}
- /* A city's skyline: megastructures on a street grid, tallest at the centre.
-    Rows of nine floats (x, y, width, depth, height, turn, taper, seed, kind),
-    tallest first so a far camera can draw only the giants. */
+ /* A planted transit corridor splits the old town from a newer, angled grid.
+    The terrain shader uses the same centreline and street coordinates. */
+ function transitOffset(x,core){return core*(-.18+.13*Math.sin(x/core*4.8+.4))+.17*x;}
  function skyline(city,arch,max=16000){
-  const R=random(city.seed),B=500,core=city.core,n=Math.ceil(core/B),list=[];
-  const big=city.capital?1:.42,st=arch.style;
-  const one=(x,y,w,d,h,kind)=>list.push([x,y,w,d,h,st===5||st===4?R()*6.283:(R()<.5?0:Math.PI/2),
-    st===2?.05+R()*.35:st===1?.12+R()*.3:st===3?1:st===4?.02+R()*.2:st===5?R()*.25:.72+R()*.28,R()*100,kind]);
-  /* A tower is a stack: each tier is a narrower, taller box on the same
-     footing, so it shows as a setback where it clears the one below. */
-  const tower=(x,y,w,d,h,kind)=>{
-   if(st===2){one(x,y,w*1.9,d*1.9,h*.34,kind);one(x,y,w*1.35,d*1.35,h*.68,kind);one(x,y,w*.8,d*.8,h,kind);return;}
-   if(st===3){one(x,y,w,d,h,kind);return;}
-   if(st===4){one(x,y,w,d,h,kind);if(h>500){one(x+w*.5,y-d*.3,w*.5,d*.5,h*.6,kind);one(x-w*.4,y+d*.4,w*.4,d*.4,h*.4,kind);}return;}
-   if(st===5){one(x,y,w,d,h,kind);if(h>400){one(x+w*.45,y,w*.55,d*.55,h*.62,kind);one(x-w*.3,y+d*.4,w*.45,d*.45,h*.4,kind);}return;}
-   one(x,y,w,d,h>700?h*.72:h,kind);
-   if(h>700)one(x,y,w*.66,d*.66,h*.92,kind);
-   if(h>1500)one(x,y,w*.2,d*.2,h*1.14,kind);
-  };
-  // The seat of power: one tower you can see from orbit.
-  {const w=st===3?2600:1500*big+500,h=(st===3?2600:9500*arch.h)*big+800;
-   if(st!==3&&st!==2){one(B*.5,B*.5,w*2.1,w*2.1,h*.10,1);one(B*.5,B*.5,w*1.45,w*1.45,h*.42,1);}
-   tower(B*.5,B*.5,w,w,h,1);}
-  for(let bx=-n;bx<n;bx++)for(let by=-n;by<n;by++){
-   const cx=(bx+.5)*B,cy=(by+.5)*B,rr=Math.hypot(cx,cy)/core;
-   if(rr>1||(bx>=-3&&bx<=3&&by>=-3&&by<=3))continue;
-   const u=R();if(u<.08+rr*rr*.5)continue;                        // plazas, parks, the thinning edge
-   const tall=Math.exp(-rr*3.4),lots=rr<.3?1:R()<.6?2:1;
-   for(let k=0;k<lots;k++){
-    const w=st===3?150+R()*230:110+R()*230,d=st===3?w:110+R()*230,jit=lots>1?(k?-1:1)*110:0;
-    let h=(240+R()*R()*5200*tall+R()*700*(1-rr))*arch.h*big;
-    if(st===3)h=w*(R()<.2?2:1);
-    if(st===2)h*=.6;
-    tower(cx+jit+(R()-.5)*60,cy+(R()-.5)*120,w,d,Math.max(60,h),0);
+  const R=random(city.seed),core=city.core,block=500,n=Math.ceil(core/block),list=[];
+  const size=city.capital?1:.50,style=arch.style;
+  function part(x,y,width,depth,height,angle,taper,seed,landmark=0){
+   list.push([x,y,width,depth,Math.max(20,height),angle,taper,seed,landmark]);
+  }
+  // Each tier shares the footprint, bearing and finish of its building.
+  function building(x,y,w,d,h,angle,seed,landmark=0){
+   const tier=(scale,top,taper,dx=0,dy=0)=>part(x+dx,y+dy,w*scale,d*scale,h*top,angle,taper,seed,landmark);
+   switch(style){
+    case 2: // Stepped masonry terraces with a flat temple on the summit.
+     tier(1,.32,.88);tier(.73,.66,.82);tier(.47,1,.73);break;
+    case 3: // Stacked machine blocks.
+     tier(1,1,1);if(landmark)tier(1.45,.39,1);break;
+    case 4: case 5: // Growing spines and crystal blades keep their own bearings.
+     tier(1,1,style===4?.14:.07);
+     if(h>850){tier(.57,.60,.12,w*.35,d*.28);tier(.49,.47,.08,-w*.38,-d*.24);}break;
+    default:
+     if(h<350){tier(1,1,.98);break;}
+     if(seed<22&&!landmark){tier(.92,1,.93);break;}
+     tier(1,seed<48?.18:.29,.98);
+     tier(.71,h>1000?.78:1,style===1?.68:.93);
+     if(h>1000)tier(.47,1,style===1?.22:.87);
+     if(seed>80&&h>600)tier(.085,1.12,.7,w*.09,d*.05);
    }
+  }
+  const seatWidth=(style===3?1900:1350)*size,seatHeight=(style===3?3400:4900*arch.h)*size;
+  if(style===0){
+   // Dock halls and an asymmetric pair of control towers.
+   part(0,0,seatWidth*2.8,seatWidth*.72,seatHeight*.15,0,.95,15,1);
+   building(-seatWidth*.62,0,seatWidth*.68,seatWidth*.81,seatHeight,0,71,1);
+   building(seatWidth*.81,0,seatWidth*.55,seatWidth*.8,seatHeight*.59,0,31,1);
+  }else if(style===1){
+   // A faceted central spire, broad buttresses and four lower pinnacles.
+   part(0,0,seatWidth*1.8,seatWidth*1.8,seatHeight*.18,Math.PI/4,.68,65,1);
+   part(0,0,seatWidth*.95,seatWidth*.95,seatHeight*.80,Math.PI/4,.50,65,1);
+   part(0,0,seatWidth*.52,seatWidth*.52,seatHeight,Math.PI/4,.06,65,1);
+   for(const x of [-1,1])for(const y of [-1,1]){
+    part(x*seatWidth*.52,y*seatWidth*.52,seatWidth*.39,seatWidth*.39,seatHeight*.55,Math.PI/4,.06,71,1);
+   }
+  }else building(0,0,seatWidth*1.35,seatWidth,seatHeight,0,79,1);
+  const rotated=Math.atan(.5),cs=Math.cos(rotated),sn=Math.sin(rotated);
+  // Keep the grid on each bank continuous. Towers cluster at the centre and
+  // at two secondary centres; the outer districts have lower, wider roofs.
+  for(let bank=0;bank<2;bank++)for(let bx=-n;bx<n;bx++)for(let by=-n;by<n;by++){
+   const gx=(bx+.5)*block,gy=(by+.5)*block,x=bank?cs*gx-sn*gy:gx,y=bank?sn*gx+cs*gy:gy;
+   const u=x/core,v=y/core,r=Math.hypot(u,v),offset=y-transitOffset(x,core);
+   if(r>1||(bank?offset>=-core*.038:offset<=core*.038))continue;
+   if(Math.abs(x)<seatWidth*1.45&&Math.abs(y)<seatWidth*.95)continue;
+   const centre=Math.max(0,1-Math.hypot(u*1.8,v*2.3));
+   const secondary=Math.max(0,1-Math.hypot((u+.47)*3.8,(v-.25)*4.7),1-Math.hypot((u-.40)*3.3,(v+.36)*4.5));
+   const waterside=Math.max(0,1-Math.abs(Math.abs(offset/core)-.085)*11);
+   const hub=Math.max(centre,.89*secondary,waterside*(.37+.22*Math.cos(u*8))),district=Math.max(hub,1-r);
+   if(R()>.46+.45*district)continue;
+   const angle=bank*rotated,seed=R()*100;
+   const w=72+R()*228,d=125+R()*245;
+   let h=(55+R()*R()*490+hub*hub*(600+R()*2250))*arch.h*size;
+   if(style===3)h=w*(1+Math.floor(hub*2));
+   if(style===2)h*=.68;
+   const jitterX=(R()-.5)*70,jitterY=(R()-.5)*70;
+   building(x+jitterX,y+jitterY,w,d,Math.max(44,h),style>=4?angle+R()*.65:angle,seed);
+   if(h>650||Math.min(w,d)>255)continue;
+   // Narrow wings and terraces fill the same block without crossing a street.
+   const shift=w*.5+42;
+   part(x+jitterX+Math.cos(angle)*shift,y+jitterY+Math.sin(angle)*shift,66,d*.70,Math.max(32,h*.48),angle,.95,seed,0);
   }
   list.sort((a,b)=>b[4]-a[4]);if(list.length>max)list.length=max;
   const out=new Float32Array(list.length*9);list.forEach((r,i)=>out.set(r,i*9));

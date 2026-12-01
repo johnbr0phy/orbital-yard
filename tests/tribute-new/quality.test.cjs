@@ -52,3 +52,16 @@ test('the weapons pass streams through one reused buffer and cleared scratch arr
   assert.ok(b.run('scratchArrays.size')<=12);
   assert.ok(b.run('flashes.length')<=b.run('MAX_FLASHES'));
 });
+
+test('a dense battle restores multisampling after frame time recovers',()=>{
+  const battle=loadBattle({modules:true});
+  battle.run(`image={};qualityTier='medium';quality=PX.TIERS.medium;
+    ships.length=600;warT0=0;fpsA=3;renderScale=1;
+    for(let wall=1;wall<=10;wall++)adjustRenderScale(wall);`);
+  assert.equal(battle.run('renderScale'),PX.TIERS.medium.minScale);
+  assert.equal(battle.run('denseSingleSample'),true);
+  battle.run('fpsA=60;for(let wall=11;wall<=40;wall++)adjustRenderScale(wall);');
+  assert.equal(battle.run('renderScale'),1);
+  assert.equal(battle.run('denseSingleSample'),false);
+  assert.equal(battle.run('qualityTier'),'medium');
+});

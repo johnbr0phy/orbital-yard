@@ -22,16 +22,19 @@ test('the Empire screen is not mustered inside the Executor, and does not flatte
 });
 
 test('when the First Ones start unmaking a holding line, it breaks: pilots charge or run',()=>{
-  const b=loadBattle();b.start(5,17,42,48);b.step(29.5);
-  const before=b.run(`ships.filter(s=>s.side===0&&!s.dead&&s.arr&&s.ai&&!s.hulls&&s.slen<120&&s.ai.action==='HOLD').length`);
-  assert.ok(before>0,'the fixture holds a line before the first strike');
-  // The motion pass: the First Ones' drives now spool (16-28 s for their hulls), so the first strike lands
-  // a few seconds later than it used to (about 38 s, not 31). Wait for it, then give the line 4 s.
-  for(let t=0;t<30&&!b.run('ships.some(s=>s.side===0&&s.dead)');t++)b.step(1);
+  const b=loadBattle();b.start(5,17,42,48);
+  // Drives and formation changes can move the first strike. Observe the line
+  // before the first casualty and check the response from that actual strike.
+  let formed=false;
+  for(let t=0;t<240&&!b.run('battleAI.story.sides[0].lossAt!=null');t++){
+    formed ||= b.run("ships.some(s=>s.side===0&&s.arr&&!s.dead&&!s.hulls&&s.slen<120&&s.ai?.action==='HOLD')");
+    b.step(.25);
+  }
+  assert.ok(formed,'the fixture holds a line before the first strike');
   // Over the next 4 s: who chose to charge or run (a later strike can kill those who chose first).
   let chose=0,r;
   for(let t=0;t<4;t++){b.step(1);r=b.run(`(()=>{const f=ships.filter(s=>s.side===0&&!s.dead&&s.arr&&s.ai&&!s.hulls&&s.slen<120);
-    return {n:f.length,hold:f.filter(s=>s.ai.action==='HOLD').length,charge:f.filter(s=>s.ai.response==='CHARGE').length,
+    return {n:f.length,hold:f.filter(s=>s.ai.action==='HOLD'||s.ai.order?.kind==='GUARD').length,charge:f.filter(s=>s.ai.response==='CHARGE').length,
       flee:f.filter(s=>s.ai.response==='FLEE').length,lost:ships.filter(s=>s.side===0&&s.dead).length,released:battleAI.story.sides[0].lossAt!=null};})()`);chose=Math.max(chose,r.charge+r.flee);}
   r.chose=chose;
   assert.ok(r.lost>0,'the ancients struck');
@@ -49,4 +52,66 @@ test('a doctrine that forbids retreat answers a massacre by charging',()=>{
   s.ai.shock=4;s.ai.dread=2;s.ai.contacts.set(2,{...b.snapshot(foe,1,false),confidence:.8});
   b.think(s,1);
   assert.equal(s.ai.response,'CHARGE');assert.equal(s.ai.action,'ATTACK');assert.equal(s.ai.target,2);
+});
+
+function defensiveLine(plan='HOLD'){
+  const minds=new AI.FleetMinds(definitions),story=minds.story;
+  const ships=Array.from({length:5},(_,id)=>({
+    id,side:id===4?1:0,race:0,seed:200+id,x:id===4?6000:0,y:0,z:0,yaw:0,
+    hp:10,hpMax:10,slen:id===2?400:30,rad:15,spd:50,spdMax:80,
+    hulls:id===2?10:0,arr:true,dead:false,squad:id<2?id:-1
+  }));
+  const squads=[{side:0,role:'screen',state:'steady',mem:[0,3]},{side:0,role:'main',state:'steady',mem:[1]}];
+  for(const s of ships)minds.equip(s);
+  minds.index(ships,5,squads);
+  story.ready=true;story.start=1;story.now=5;story.objective={kind:'ANNIHILATE'};
+  story.sides[0].plan={kind:plan,state:'forming',since:0,caps0:0};
+  story.sides[0].center={x:0,y:0,z:0};
+  story.sides[1].center={x:6000,y:0,z:0};
+  story.setOrder(ships[3],'RESCUE',{anchor:2,until:70});
+  return {minds,story,ships,squads};
+}
+
+test('a hostile hit releases the screen, line and capitals together and preserves the rescue',()=>{
+  const {minds,story,ships,squads}=defensiveLine();
+  story.planOrders(5,squads);
+  assert.deepEqual(ships.slice(0,4).map(s=>s.ai.order?.kind),['GUARD','HOLD','HOLD','RESCUE']);
+  minds.damage(ships[1],1,ships[0],5.5);
+  story.planStep(6,squads);
+  assert.equal(story.sides[0].plan.state,'forming','friendly damage does not break the line');
+  minds.damage(ships[1],1,ships[4],6.5);
+  story.planStep(7,squads);
+  story.planOrders(7,squads);
+  assert.equal(story.sides[0].plan.released,'under fire');
+  assert.deepEqual(ships.slice(0,4).map(s=>s.ai.order?.kind),[undefined,undefined,undefined,'RESCUE']);
+  assert.ok(squads.every(q=>q.role==='main'));
+  assert.equal(story.events.filter(e=>e.type==='planSwitch').length,1);
+});
+
+test('an unopposed siege leaves its screen and takes up pursuit only in a stalled annihilation',()=>{
+  const {minds,story,ships,squads}=defensiveLine('SIEGE');
+  story.planOrders(5,squads);
+  story.planStep(40,squads);
+  assert.equal(story.sides[0].plan.state,'forming');
+  story.planStep(41,squads);
+  story.planOrders(41,squads);
+  assert.equal(story.sides[0].plan.released,'waited');
+  assert.equal(ships[0].ai.order,null);
+  assert.equal(story.stalled,false);
+  const cap=ships[2];
+  Object.assign(cap.ai,{action:'ESCORT',nextThink:60,nextScan:60,friends:[ships[1]]});
+  const before=minds.destination(cap,41,true);
+  assert.equal(before.mode,'ESCORT');
+  story.planStep(46,squads);
+  assert.equal(story.stalled,true);
+  const after=minds.destination(cap,46,true);
+  assert.equal(after.mode,'SEARCH');
+  assert.ok(after.goal[0]>5000,'the capital closes the occupied enemy sector');
+  assert.equal(minds.fireable(cap,ships[4],46),false,'a search sector gives no firing lock');
+  minds.damage(ships[0],1,ships[4],47);
+  story.planStep(47,squads);
+  assert.equal(story.stalled,false);
+  story.objective={kind:'STATION'};
+  story.planStep(100,squads);
+  assert.equal(story.stalled,false);
 });

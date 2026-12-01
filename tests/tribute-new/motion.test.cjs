@@ -30,6 +30,48 @@ function war(a, b, seed, size, seconds, setup) {
   return {bt, rec, A: M.analyse(rec), phases};
 }
 
+test('a blocked Minbari jump lane keeps its escort within reach of its flight', () => {
+  const battle = loadBattle();
+  battle.start(7, 5, 3303, 60);
+  const gaps = battle.run(`squads.filter(q => q.race === 7 && ships[q.mem[0]].band === 1).flatMap(q => {
+    const {ranked} = ArmadaBattleAI.formationRoster(q.mem.map(id => ships[id]));
+    if (ranked.length < 2) return [];
+    return ranked.map(s => Math.min(...ranked.filter(other => other !== s).map(other =>
+      Math.hypot(s.x - other.x, s.y - other.y, s.z - other.z))));
+  })`);
+  assert.ok(gaps.length >= 8);
+  assert.ok(Math.max(...gaps) < 2000, `nearest squadmate at jump-in was ${Math.round(Math.max(...gaps))} m away`);
+});
+
+test('a mixed-speed flight must reach its slots to cruise and reforms after persistent separation', () => {
+  const m = minds(), lead = ship({squad: 0, spd: 60, spdMax: 80});
+  const wing = [1, 2, 3].map(id => ship({id, squad: 0, seed: 100 + id, x: -3000, spd: 16 + id, spdMax: 22}));
+  const detached = ship({id: 4, squad: 0, spd: 300, spdMax: 400});
+  const members = [lead, ...wing, detached];
+  const q = {id: 0, side: 0, mem: members.map(s => s.id)};
+  const update = t => { m.index(members, t, [q], []); m.formations([q], t); };
+  update(0); update(20);
+  assert.equal(q.fm.phase, 'FORM', 'elapsed time cannot certify a scattered flight');
+  assert.ok(q.fm.rank.has(1), 'the slow escort can hold a common throttle with the leader');
+  assert.ok(!q.fm.rank.has(detached.id), 'a hull unable to match the flight keeps its own course');
+  assert.ok(m.leadCap(lead, 20) <= wing[0].spd);
+  for (const s of wing) [s.x, s.y, s.z] = m.slotPoint(s, q, 20);
+  update(20.5);
+  assert.equal(q.fm.phase, 'CRUISE');
+  for (const s of wing) s.x -= 3000;
+  update(21);
+  assert.equal(q.fm.phase, 'CRUISE', 'a brief displacement does not flip the flight state');
+  update(23);
+  assert.equal(q.fm.phase, 'REFORM');
+  for (const s of wing) [s.x, s.y, s.z] = m.slotPoint(s, q, 23);
+  update(23.5);
+  assert.equal(q.fm.phase, 'CRUISE');
+  lead.dead = true;
+  update(24);
+  assert.equal(q.fm.lead, 1);
+  assert.equal(q.fm.trailLead, 1, 'a new leader starts a fresh track');
+});
+
 test('every fleet has a handling row, and each pilot draws their own hands from their own stream', () => {
   assert.equal(AI.HANDLING.length, AI.PROFILES.length);
   for (const row of AI.HANDLING) {

@@ -142,16 +142,14 @@ Each pilot then gets their own hand around the row, from a random stream seeded 
 
 ### Living formations
 
-- **Every squadron has a leader and a shape**: its fleet's for fighters, a line-ahead column for frigates and cruisers, with a stagger that grows down the line. A mixed squadron is led from its largest kind (eight fighters form on a fighter, not on the battle barge they came with), and only members within 0.55–2.5× the leader's cruise hold slots; the rest fly free.
-- **Spacing is solved from the squadron's radius.** The fleet's spacing (a few lengths for fighters, 1.7 for frigates, 1.4 for cruisers, by the median hull) is held so that the squadron's RMS radius, for its shape and member count, lands between about 1.9 and 2.6 mean hull lengths and at most 560 m. When those bounds cross (hulls over about 300 m), the hulls win. The muster lays squadrons out with the same function.
+- **Squadron leaders** come from the most common available hull class, in roster order. Fighters use their fleet's shape. Frigates and cruisers use a staggered column. Each member needs a common flight speed within 25% of its cruise speed and 86% of its dash speed. Ships with independent orders or incompatible speeds fly separately.
+- **Escort jump lanes** use the same leader, slot order and spacing as the flight AI. The muster reserves a clear lane for every hull and moves the entire escort group past other ships. The nominal formation radius depends on the hulls and the shape. It aims for 1.55 to 2.6 mean hull lengths and allows large ships to exceed 560 m.
 - **Slots sit on the leader's own recent track**, set back by the slot's depth and out to the side of the track's direction there. In a turn the squadron flows round the curve like lanes on a road, instead of pivoting like a plank. A slot more than 6 s behind the leader in time blends toward the straight line from the leader (fully by 16 s), so a slow column's tail follows where the leader is going, not where it was. Each pilot's slot carries its own offset and a slow breathing, and each wingman wanders a few degrees on the line.
 - **The formation's turn rate is capped by its width**, so the outside lane never needs more than 35% more speed. The leader flies no faster than the slowest wingman allows.
-- **Phases:**
-  - FORM: after the jump.
-  - CRUISE: at least three quarters of the wingmen are in their slots.
-  - BREAK: a furball. Half the squadron's small craft (the leader counts one and a half) are within 0.5–0.85 km of their marks, by attack geometry. Until then the squadron attacks in formation.
-  - REFORM: after 0.8–2.4 s of calm, by the fleet's re-form value.
-  - Frigate and cruiser columns never break: they fight as a line, and frigates in a mixed squadron don't count toward breaking.
+- **FORM** begins after the jump. The leader adjusts its approach speed to let its wingmen catch up.
+- **CRUISE** begins when at least 80% of assigned wingmen are within 1.2 slot spacings of their stations. An elapsed timer cannot release the flight.
+- **BREAK** begins on a rout or when half the flight is on a close combat pass. Stragglers can still close on the group while pilots in range fight independently.
+- **REFORM** begins after a break once the flight has 0.8 to 2.4 seconds of calm, depending on the fleet. It also begins when fewer than half the wingmen hold station for two seconds. The same 80% readiness check releases it.
 - **Wingmen keep station on the slot's velocity**, corrected toward the slot. A wingman ahead of its slot eases off and never turns round for it; a hull of 80 m or more never eases below 0.8 of the formation's pace, because it turns only with way on. Near the slot a wingman flies at most 1.45× the formation's pace; one far off flies an intercept that slows as it arrives, at most 1.6× the formation's pace. A formation leader loiters at 0.8 of cruise on a circle at least the squadron's depth / 1.2 rad.
 - **A pilot hit, evading an ion lock, on its own order** (a ram, a tow, a rescue of pods), on a vendetta, in its own fight or flight, or breaking away to cover a damaged friend leaves the formation. It rejoins afterwards.
 

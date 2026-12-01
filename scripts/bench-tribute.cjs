@@ -4,6 +4,9 @@
           [--url http://localhost:8790/armada-war-tribute-new.html] [--out file.json]
           [--matchup 5,6] [--seed 1234] [--tier medium] [--label before]
 
+   --planetary requires the full homeworld renderer and reports its CPU submission time.
+   --from 38 advances the real simulation to mid-battle before timing the camera path.
+
    Fixed seed, fixed fleets (default Empire vs Rebels), battle size = total
    ships requested (perFleet = size/2, the report shows the real count), and a
    scripted camera path relative to the battle's own bounds. Frame times come
@@ -29,6 +32,7 @@ const seconds = +arg('seconds', 30);
 const matchup = arg('matchup', '5,6').split(',').map(Number);
 const seed = +arg('seed', 1234);
 const label = arg('label', 'run');
+const planetary = process.argv.includes('--planetary'), from = +arg('from', 0);
 const tier = arg('tier', '');
 const root = path.resolve(__dirname, '..');
 
@@ -57,25 +61,34 @@ async function runOne(browser, base, size) {
   const q = new URLSearchParams({bench: '1', ...(tier ? {quality: tier} : {})});
   await page.goto(base + '?' + q.toString());
   await page.waitForFunction(() => typeof startWar === 'function' && typeof simStep === 'function');
-  const info = await page.evaluate(({a, b, per, seed}) => {
+  const info = await page.evaluate(({a, b, per, seed, planetary}) => {
     const gl = document.getElementById('gl').getContext('webgl2');
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     const B = window.__bench = {t0: performance.now(), frames: [], firstShip: null, playable: null, longTasks: [],
-      split: {frameJs: 0, sim: 0, collide: 0, traffic: 0, ai: 0, worker: 0}, splitFrames: 0, heap: [], camPhase: ''};
+      split: {frameJs: 0, sim: 0, collide: 0, traffic: 0, ai: 0, worker: 0, planetary: 0, targeting: 0, projectile: 0}, planetDraws: 0, splitFrames: 0, heap: [], camPhase: ''};
     try { new PerformanceObserver(l => { for (const e of l.getEntries()) B.longTasks.push({t: e.startTime - B.t0, d: e.duration}); }).observe({type: 'longtask', buffered: false}); } catch (e) {}
     const wrap = (name, key) => {
       const f = window[name]; if (typeof f !== 'function') return;
-      window[name] = function () { const t = performance.now(); try { return f.apply(this, arguments); } finally { B.split[key] += performance.now() - t; } };
+      window[name] = function () { if(!B.sampling)return f.apply(this,arguments);const t = performance.now(); try { return f.apply(this, arguments); } finally { B.split[key] += performance.now() - t; } };
     };
     wrap('simStep', 'sim'); wrap('collide', 'collide'); wrap('trafficPilot', 'traffic'); wrap('prepareTraffic', 'traffic'); wrap('debrisPilot', 'traffic');
+    wrap('fighterFireTarget','targeting'); wrap('weaponSegmentHit','projectile');
+    if(planetary){
+      if(!COSMOS)throw new Error('Planetary rendering is disabled');
+      for(const key of ['drawSky','drawOpaque','drawTransparent']){
+        const draw=COSMOS[key];
+        COSMOS[key]=function(...args){if(!B.sampling)return draw.apply(this,args);const t=performance.now();try{return draw.apply(this,args);}
+          finally{B.split.planetary+=performance.now()-t;if(key==='drawOpaque')B.planetDraws++;}};
+      }
+    }
     wrap('squadThink', 'ai'); wrap('frame', 'frameJs'); wrap('onWorkerMsg', 'worker');
-    if (typeof battleAI === 'object') for (const k of ['index', 'destination']) { const f = battleAI[k].bind(battleAI); battleAI[k] = function () { const t = performance.now(); try { return f.apply(null, arguments); } finally { B.split.ai += performance.now() - t; } }; }
+    if (typeof battleAI === 'object') for (const k of ['index', 'destination']) { const f = battleAI[k].bind(battleAI); battleAI[k] = function () { if(!B.sampling)return f.apply(null,arguments);const t = performance.now(); try { return f.apply(null, arguments); } finally { B.split.ai += performance.now() - t; } }; }
     // Workers were created with onWorkerMsg captured; route through the wrapper.
     // Scripted camera: wide orbit, medium pass, close hold on the largest live ship.
     const camFn = (now) => {
       if (!Number.isFinite(warT0)) return;
-      const bt = now - warT0, t = B.warStart != null ? (performance.now() - B.t0 - B.warStart) / 1000 : 0, live = ships.filter(s => !s.dead && s.vao && bt - s.delay >= 0);
+      const bt = now - warT0, t = B.sampleStart != null ? (performance.now() - B.t0 - B.sampleStart) / 1000 : 0, live = ships.filter(s => !s.dead && s.vao && bt - s.delay >= 0);
       if (!live.length) return;
       let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
       for (const s of live) { const p = [s.x, s.y, s.z]; for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); } }
@@ -108,29 +121,47 @@ async function runOne(browser, base, size) {
     document.getElementById('pick').classList.remove('on');
     startWar(false);
     return {renderer, timer: !!gl.getExtension('EXT_disjoint_timer_query_webgl2'), dpr: devicePixelRatio, w: innerWidth, h: innerHeight};
-  }, {a: matchup[0], b: matchup[1], per: Math.round(size / 2), seed});
+  }, {a: matchup[0], b: matchup[1], per: Math.round(size / 2), seed, planetary});
   // Worker messages captured the original onWorkerMsg reference; re-point them.
   await page.evaluate(() => { for (const w of (window.workers || (typeof workers !== 'undefined' ? workers : []))) w.onmessage = e => onWorkerMsg(e); });
   await page.waitForFunction(() => Number.isFinite(warT0), null, {timeout: 600000, polling: 250});
-  await page.evaluate(() => { const B = window.__bench; B.warStart = performance.now() - B.t0; B.split = {frameJs: 0, sim: 0, collide: 0, traffic: 0, ai: 0, worker: B.split.worker}; B.battleStartFrame = B.frames.length; B.bt0 = battleTime; });
+  await page.evaluate(()=>{const B=window.__bench;B.warStart=performance.now()-B.t0;});
+  // Fast-forward simulation ticks in batches, allowing forge workers to deliver reinforcements.
+  if(from>0){
+    while(await page.evaluate(t=>battleTime-warT0<t&&winner==null,from)){
+      await page.evaluate(t=>{for(let i=0;i<90&&battleTime-warT0<t&&winner==null;i++){
+        capturePrevious();battleTime+=1/30;simStep(battleTime,1/30);introStep(battleTime,1/30);
+      }},from);
+    }
+  }
+  await page.evaluate(() => {
+    const B=window.__bench;B.sampleStart=performance.now()-B.t0;B.sampling=true;B.planetDraws=0;
+    B.startHomeworldDraws=typeof COSMOS==='object'&&COSMOS?COSMOS.debug().homeworldDraws:undefined;
+    for(const k of Object.keys(B.split))B.split[k]=0;
+    B.battleStartFrame=B.frames.length;B.bt0=battleTime;
+    B.startAlive=ships.filter(s=>s.arr&&!s.dead&&!s.jumped).length;
+  });
   await page.waitForTimeout(seconds * 1000);
   const r = await page.evaluate(() => {
-    const B = window.__bench, f = B.frames.slice(B.battleStartFrame);
-    return {frames: f, split: B.split, firstShip: B.firstShip, playable: B.playable, warStart: B.warStart,
+    const B = window.__bench, f = B.frames.slice(B.battleStartFrame).filter(frame=>frame.t-frame.d>=B.sampleStart);
+    const planet=typeof COSMOS==='object'&&COSMOS?COSMOS.debug():null;
+    return {planet, homeworldDraws:planet?.homeworldDraws!=null?planet.homeworldDraws-B.startHomeworldDraws:null, planetDraws:B.planetDraws, startAlive:B.startAlive, warTimeStart:B.bt0-warT0, frames: f, split: B.split, firstShip: B.firstShip, playable: B.playable, warStart: B.warStart,
       longTasks: B.longTasks, heap: B.heap, ships: ships.length, alive: ships.filter(s => !s.dead).length,
       simSeconds: battleTime - B.bt0, stats: typeof perfStats === 'function' ? perfStats() : null};
   });
   await page.close();
+  if(planetary && (!r.planet?.ok || r.planet.broken || r.planet.site==null || !r.planet.near || !r.planetDraws || r.homeworldDraws===0))
+    throw new Error('Planetary renderer did not complete the run');
   const d = r.frames.map(x => x.d), byPhase = {};
   for (const ph of ['wide', 'medium', 'close']) { const a = r.frames.filter(x => x.phase === ph).map(x => x.d); byPhase[ph] = {n: a.length, p50: pct(a, .5), p95: pct(a, .95), p99: pct(a, .99)}; }
   const wall = d.reduce((a, b) => a + b, 0);
   const arrivalsLong = r.longTasks.filter(x => x.t >= r.warStart && x.t < r.warStart + 15000);
-  return {size, ships: r.ships, alive: r.alive, frames: d.length, fps: d.length / (wall / 1000),
+  return {size, ships: r.ships, alive: r.alive, arrivedAtStart:r.startAlive, warTimeStart:r.warTimeStart, planet:planetary?r.planet.near:null, planetaryPasses:r.planetDraws, homeworldDraws:r.homeworldDraws, frames: d.length, fps: d.length / (wall / 1000),
     p50: pct(d, .5), p95: pct(d, .95), p99: pct(d, .99), byPhase,
     simSecondsPerWallSecond: r.simSeconds / (wall / 1000),
     splitMsPerFrame: Object.fromEntries(Object.entries(r.split).map(([k, v]) => [k, v / Math.max(1, d.length)])),
     firstShipMs: r.firstShip, playableMs: r.playable, warStartMs: r.warStart,
-    longTasks: r.longTasks.length, longTasksDuringArrivals: arrivalsLong.length, maxLongTaskMs: Math.max(0, ...r.longTasks.map(x => x.d)),
+    longTasks: r.longTasks.length, longTasksDuringArrivals: from>0 ? null : arrivalsLong.length, maxLongTaskMs: Math.max(0, ...r.longTasks.map(x => x.d)),
     heapStartMB: r.heap.length ? r.heap[0] / 1048576 : null, heapEndMB: r.heap.length ? r.heap[r.heap.length - 1] / 1048576 : null,
     pageStats: r.stats, errors, viewport: arg('viewport', '1280x720')};
 }
@@ -166,7 +197,6 @@ async function heapWars(browser, base, wars, per, secs) {
       console.error(`[${label}] ${size}: ${r.ships} ships, ${r.fps.toFixed(1)} fps, p50 ${r.p50.toFixed(1)} p95 ${r.p95.toFixed(1)} p99 ${r.p99.toFixed(1)} ms, first ship ${Math.round(r.firstShipMs)} ms, errors ${r.errors.length}`);
     }
     const page = await browser.newPage();
-    await page.goto(base);
     out.renderer = await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); const d = gl && gl.getExtension('WEBGL_debug_renderer_info'); return gl ? (d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : 'none'; });
     out.software = /swiftshader|llvmpipe|software/i.test(out.renderer);
   } finally { await browser.close(); server.close(); }
