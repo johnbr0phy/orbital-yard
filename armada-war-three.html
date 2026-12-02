@@ -512,9 +512,11 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
 @media(max-width:560px){#quickBar{gap:2px;padding:5px;bottom:calc(12px + env(safe-area-inset-bottom))}#quickBar>button,#quickBar>details>summary{font-size:12px;padding:0 10px}#quickBar>#bCurate{padding:0 14px}#battleOptions #bar{position:fixed;right:0;max-width:calc(100vw - 24px)}#bcTop{top:calc(12px + env(safe-area-inset-top));padding:9px 11px;gap:8px;grid-template-columns:1fr 40px 1fr}.bcSide b{font-size:11px}.bcCount{font-size:14px}#pick{padding:12px}#pick .panel{padding:22px;max-height:calc(100dvh - 24px);border-radius:14px}#pick .cols{gap:12px}#pick .fleetInfo{min-height:54px}#pick h1{font-size:27px}#pick select{font-size:13px}#pick .sub{margin-bottom:22px}}
 @media(max-width:360px){#pick .cols{grid-template-columns:1fr}#pick .fleetInfo{min-height:0}#quickBar>button,#quickBar>details>summary{padding:0 8px}#quickBar>#bCurate{padding:0 10px}}
 </style>
+<link rel="stylesheet" href="armada-mobile-ui.css?v=mobile-menus-1">
 </head>
 <body class="menu-start">
 <canvas id="gl"></canvas>
+<div id="menuBackdrop" hidden aria-hidden="true"></div>
 <div class="hud" id="brand">
   <div class="t">ORBITAL YARD — THREE.JS</div>
   <div class="s"><a href="index.html">&larr; the yard</a> · <a href="armada-war-tribute-new.html">original battle ↗</a> · <a href="tribute-new-models.html">ship study</a> · <a href="tribute-new-crew.html">captains</a> · <a href="https://github.com/johnbr0phy/orbital-yard" target="_blank" rel="noopener">GitHub</a> · <a href="https://x.com/JohnBr0" target="_blank" rel="noopener">@JohnBr0</a></div>
@@ -527,7 +529,8 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
   <button id="bCurate" type="button" title="Choose fleets (N)">Curate War</button>
   <button id="quickPause" type="button" title="Pause or resume (Space)" aria-label="Pause battle" aria-pressed="false">Pause</button>
   <button id="quickMute" type="button" title="Toggle sound (M)" aria-label="Mute sound" aria-pressed="false">Sound on</button>
-  <details id="battleOptions"><summary>Options</summary><div id="bar">
+  <details id="battleOptions"><summary aria-controls="bar">Options</summary><div id="bar" aria-label="Battle options">
+    <div class="dialogHeader"><h2>Options</h2><button id="optionsClose" type="button">Close</button></div><div class="optionsBody">
     <h2>Camera</h2><nav id="watchDock" aria-label="Battle cameras"><div id="watchLabel">Watch the battle</div><div class="watchButtons"><button data-view="action">Action</button><button data-view="broadcast">Broadcast</button><button data-view="all">All ships</button><button data-view="top">Top down</button><button data-view="hero">Hero</button><button data-view="follow">Follow</button><button data-view="bridge">Crew</button><button data-view="fly">Take control</button></div></nav>
     <h2>Playback</h2><div id="bcSpeed" role="group" aria-label="Time controls"><button type="button" data-rate="0" title="Pause (Space)" aria-label="Pause">⏸</button><button type="button" data-rate="0.25" title="0.25x (1)">¼</button><button type="button" data-rate="0.5" title="0.5x (2)">½</button><button type="button" data-rate="1" title="1x (3)">1×</button><button type="button" data-rate="2" title="2x (4)">2×</button><button type="button" data-rate="4" title="4x (5)">4×</button><span id="bcClock">0:00</span><button type="button" id="bcReplayBtn" title="Instant replay (R)">↺</button><button type="button" id="bcHelpBtn" title="Shortcuts (?)" aria-label="Keyboard shortcuts">?</button><button type="button" id="uiHide" title="Hide all UI (U)" aria-label="Hide all UI" aria-pressed="false">⛶</button></div>
     <h2>Sound &amp; display</h2>
@@ -539,7 +542,7 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
     <label id="camCtl" for="camLook">Zoom sensitivity<input id="camLook" type="range" min="1" max="7" value="2"></label>
     <label class="bcSetting" for="showBattleDetails">Battle details<input id="showBattleDetails" type="checkbox"></label>
     <div class="optionActions"><button id="bRand" type="button" title="New random war (G)">Random war</button><button id="bPal" type="button">Palette</button></div>
-  </div></details>
+  </div></div></details>
 </nav>
 <div id="ionFlash" aria-hidden="true"></div>
 
@@ -558,8 +561,8 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
 <button type="button" id="bcReplayChip" hidden></button>
 <div id="bcReplayBar" hidden><b>Replay</b><div><i></i></div></div>
 <div id="bcHover" hidden></div>
-<section id="bcEnd" hidden aria-label="Battle result"></section>
-<section id="bcHelp" hidden aria-label="Keyboard shortcuts"><div class="panel"><h2>SHORTCUTS</h2><div class="cols"><div><kbd>B</kbd>Broadcast camera<br><kbd>U</kbd>Hide / show all UI<br><kbd>Space</kbd>Pause / resume<br><kbd>1</kbd>–<kbd>5</kbd>¼× ½× 1× 2× 4×<br><kbd>R</kbd>Instant replay<br><kbd>H</kbd>Follow a hero<br><kbd>M</kbd>Sound on / off</div><div><kbd>N</kbd>Choose fleets<br><kbd>G</kbd>New random war<br><kbd>P</kbd>Ink palette<br><kbd>Esc</kbd>Close / back<br>Click a ship to follow<br>Drag to orbit · wheel or pinch to zoom</div></div><p style="opacity:.7;margin:10px 0 0">Press <kbd>?</kbd> or Esc to close</p></div></section>
+<section id="bcEnd" hidden role="dialog" aria-modal="true" aria-label="Battle result"></section>
+<section id="bcHelp" hidden role="dialog" aria-modal="true" aria-labelledby="bcHelpTitle"><div class="panel"><div class="dialogHeader"><h2 id="bcHelpTitle">Controls</h2><button id="bcHelpClose" type="button">Close</button></div><div class="dialogBody"><p class="touchHelp">Tap a ship to follow it. Drag to orbit. Pinch to zoom.</p><div class="cols"><div><kbd>B</kbd>Broadcast camera<br><kbd>U</kbd>Hide / show all UI<br><kbd>Space</kbd>Pause / resume<br><kbd>1</kbd>–<kbd>5</kbd>¼× ½× 1× 2× 4×<br><kbd>R</kbd>Instant replay<br><kbd>H</kbd>Follow a hero<br><kbd>M</kbd>Sound on / off</div><div><kbd>N</kbd>Choose fleets<br><kbd>G</kbd>New random war<br><kbd>P</kbd>Ink palette<br><kbd>Esc</kbd>Close / back<br>Click a ship to follow<br>Drag to orbit · wheel or pinch to zoom</div></div><p style="opacity:.7;margin:10px 0 0">Press <kbd>?</kbd> or Esc to close</p></div></div></section>
 <div id="win"></div>
 <div id="toast"></div>
 <section id="warMenu" aria-labelledby="warMenuTitle"><div class="warMenuPanel">
@@ -568,8 +571,8 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
   <div class="warMenuChoices"><button id="menuCurate" type="button">Curate War</button></div>
 </div></section>
 <section id="pick" role="dialog" aria-modal="true" aria-labelledby="pickTitle"><div class="panel">
-  <button id="pickBack" type="button" aria-label="Close fleet selection">← Back</button>
-  <h1 id="pickTitle">Curate War</h1><p class="sub">Two fleets. One sky.</p>
+  <div class="dialogHeader"><h1 id="pickTitle">Curate War</h1><button id="pickBack" type="button" aria-label="Close fleet selection">Close</button></div>
+  <div class="dialogBody"><p class="sub">Two fleets. One sky.</p>
   <div class="cols">
     <div class="col"><label for="pickA">First fleet</label><select id="pickA"></select><p id="pickInfoA" class="fleetInfo"></p></div>
     <div class="col"><label for="pickB">Second fleet</label><select id="pickB"></select><p id="pickInfoB" class="fleetInfo"></p></div>
@@ -582,7 +585,7 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
     <div class="call" role="group" aria-label="Predict the winner"><span>Winner</span><button type="button" data-call="0">First</button><button type="button" data-call="1">Second</button><button type="button" data-call="-1" class="on">No prediction</button><span id="pickOdds"></span></div>
     <button id="pickFate" type="button">Surprise me</button>
   </details>
-  <div class="go"><button id="pickGo" type="button">Start war</button></div>
+  </div><div class="go"><button id="pickGo" type="button">Start war</button></div>
 </div></section>
 <script src="armada-systems-new.js?v=muted-worlds-1"></script>
 <script src="armada-crew-new.js?v=action-interiors-1"></script>

@@ -512,9 +512,11 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
 @media(max-width:560px){#quickBar{gap:2px;padding:5px;bottom:calc(12px + env(safe-area-inset-bottom))}#quickBar>button,#quickBar>details>summary{font-size:12px;padding:0 10px}#quickBar>#bCurate{padding:0 14px}#battleOptions #bar{position:fixed;right:0;max-width:calc(100vw - 24px)}#bcTop{top:calc(12px + env(safe-area-inset-top));padding:9px 11px;gap:8px;grid-template-columns:1fr 40px 1fr}.bcSide b{font-size:11px}.bcCount{font-size:14px}#pick{padding:12px}#pick .panel{padding:22px;max-height:calc(100dvh - 24px);border-radius:14px}#pick .cols{gap:12px}#pick .fleetInfo{min-height:54px}#pick h1{font-size:27px}#pick select{font-size:13px}#pick .sub{margin-bottom:22px}}
 @media(max-width:360px){#pick .cols{grid-template-columns:1fr}#pick .fleetInfo{min-height:0}#quickBar>button,#quickBar>details>summary{padding:0 8px}#quickBar>#bCurate{padding:0 10px}}
 </style>
+<link rel="stylesheet" href="armada-mobile-ui.css?v=mobile-menus-1">
 </head>
 <body class="menu-start">
 <canvas id="gl"></canvas>
+<div id="menuBackdrop" hidden aria-hidden="true"></div>
 <div class="hud" id="brand">
   <div class="t">ORBITAL YARD — THE TRIBUTE WAR</div>
   <div class="s"><a href="index.html">&larr; the yard</a> · every fleet we grew up with · <a href="tribute-new-models.html">ship study</a> · <a href="tribute-new-crew.html">captains</a> · <a href="https://github.com/johnbr0phy/orbital-yard" target="_blank" rel="noopener">GitHub</a> · <a href="https://x.com/JohnBr0" target="_blank" rel="noopener">@JohnBr0</a></div>
@@ -527,7 +529,8 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
   <button id="bCurate" type="button" title="Choose fleets (N)">Curate War</button>
   <button id="quickPause" type="button" title="Pause or resume (Space)" aria-label="Pause battle" aria-pressed="false">Pause</button>
   <button id="quickMute" type="button" title="Toggle sound (M)" aria-label="Mute sound" aria-pressed="false">Sound on</button>
-  <details id="battleOptions"><summary>Options</summary><div id="bar">
+  <details id="battleOptions"><summary aria-controls="bar">Options</summary><div id="bar" aria-label="Battle options">
+    <div class="dialogHeader"><h2>Options</h2><button id="optionsClose" type="button">Close</button></div><div class="optionsBody">
     <h2>Camera</h2><nav id="watchDock" aria-label="Battle cameras"><div id="watchLabel">Watch the battle</div><div class="watchButtons"><button data-view="action">Action</button><button data-view="broadcast">Broadcast</button><button data-view="all">All ships</button><button data-view="top">Top down</button><button data-view="hero">Hero</button><button data-view="follow">Follow</button><button data-view="bridge">Crew</button><button data-view="fly">Take control</button></div></nav>
     <h2>Playback</h2><div id="bcSpeed" role="group" aria-label="Time controls"><button type="button" data-rate="0" title="Pause (Space)" aria-label="Pause">⏸</button><button type="button" data-rate="0.25" title="0.25x (1)">¼</button><button type="button" data-rate="0.5" title="0.5x (2)">½</button><button type="button" data-rate="1" title="1x (3)">1×</button><button type="button" data-rate="2" title="2x (4)">2×</button><button type="button" data-rate="4" title="4x (5)">4×</button><span id="bcClock">0:00</span><button type="button" id="bcReplayBtn" title="Instant replay (R)">↺</button><button type="button" id="bcHelpBtn" title="Shortcuts (?)" aria-label="Keyboard shortcuts">?</button><button type="button" id="uiHide" title="Hide all UI (U)" aria-label="Hide all UI" aria-pressed="false">⛶</button></div>
     <h2>Sound &amp; display</h2>
@@ -539,7 +542,7 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
     <label id="camCtl" for="camLook">Zoom sensitivity<input id="camLook" type="range" min="1" max="7" value="2"></label>
     <label class="bcSetting" for="showBattleDetails">Battle details<input id="showBattleDetails" type="checkbox"></label>
     <div class="optionActions"><button id="menuCosmos" type="button">Explore galaxy</button><button id="bRand" type="button" title="New random war (G)">Random war</button><button id="bPal" type="button">Palette</button></div>
-  </div></details>
+  </div></div></details>
 </nav>
 <div id="ionFlash" aria-hidden="true"></div>
 
@@ -558,8 +561,8 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
 <button type="button" id="bcReplayChip" hidden></button>
 <div id="bcReplayBar" hidden><b>Replay</b><div><i></i></div></div>
 <div id="bcHover" hidden></div>
-<section id="bcEnd" hidden aria-label="Battle result"></section>
-<section id="bcHelp" hidden aria-label="Keyboard shortcuts"><div class="panel"><h2>SHORTCUTS</h2><div class="cols"><div><kbd>B</kbd>Broadcast camera<br><kbd>U</kbd>Hide / show all UI<br><kbd>Space</kbd>Pause / resume<br><kbd>1</kbd>–<kbd>5</kbd>¼× ½× 1× 2× 4×<br><kbd>R</kbd>Instant replay<br><kbd>H</kbd>Follow a hero<br><kbd>M</kbd>Sound on / off<br><kbd>Tab</kbd>The whole galaxy<br><kbd>,</kbd> <kbd>.</kbd>Jump to the next homeworld<br><kbd>L</kbd>Fly down to the capital</div><div><kbd>N</kbd>Choose fleets<br><kbd>G</kbd>New random war<br><kbd>P</kbd>Ink palette<br><kbd>Esc</kbd>Close / back<br>Click a ship to follow<br>Drag to orbit · wheel or pinch to zoom</div></div><p style="opacity:.7;margin:10px 0 0">Press <kbd>?</kbd> or Esc to close</p></div></section>
+<section id="bcEnd" hidden role="dialog" aria-modal="true" aria-label="Battle result"></section>
+<section id="bcHelp" hidden role="dialog" aria-modal="true" aria-labelledby="bcHelpTitle"><div class="panel"><div class="dialogHeader"><h2 id="bcHelpTitle">Controls</h2><button id="bcHelpClose" type="button">Close</button></div><div class="dialogBody"><p class="touchHelp">Tap a ship to follow it. Drag to orbit. Pinch to zoom.</p><div class="cols"><div><kbd>B</kbd>Broadcast camera<br><kbd>U</kbd>Hide / show all UI<br><kbd>Space</kbd>Pause / resume<br><kbd>1</kbd>–<kbd>5</kbd>¼× ½× 1× 2× 4×<br><kbd>R</kbd>Instant replay<br><kbd>H</kbd>Follow a hero<br><kbd>M</kbd>Sound on / off<br><kbd>Tab</kbd>The whole galaxy<br><kbd>,</kbd> <kbd>.</kbd>Jump to the next homeworld<br><kbd>L</kbd>Fly down to the capital</div><div><kbd>N</kbd>Choose fleets<br><kbd>G</kbd>New random war<br><kbd>P</kbd>Ink palette<br><kbd>Esc</kbd>Close / back<br>Click a ship to follow<br>Drag to orbit · wheel or pinch to zoom</div></div><p style="opacity:.7;margin:10px 0 0">Press <kbd>?</kbd> or Esc to close</p></div></div></section>
 <div id="win"></div>
 <div id="toast"></div>
 <section id="warMenu" aria-labelledby="warMenuTitle"><div class="warMenuPanel">
@@ -568,8 +571,8 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
   <div class="warMenuChoices"><button id="menuCurate" type="button">Curate War</button></div>
 </div></section>
 <section id="pick" role="dialog" aria-modal="true" aria-labelledby="pickTitle"><div class="panel">
-  <button id="pickBack" type="button" aria-label="Close fleet selection">← Back</button>
-  <h1 id="pickTitle">Curate War</h1><p class="sub">Two fleets. One sky.</p>
+  <div class="dialogHeader"><h1 id="pickTitle">Curate War</h1><button id="pickBack" type="button" aria-label="Close fleet selection">Close</button></div>
+  <div class="dialogBody"><p class="sub">Two fleets. One sky.</p>
   <div class="cols">
     <div class="col"><label for="pickA">First fleet</label><select id="pickA"></select><p id="pickInfoA" class="fleetInfo"></p></div>
     <div class="col"><label for="pickB">Second fleet</label><select id="pickB"></select><p id="pickInfoB" class="fleetInfo"></p></div>
@@ -582,7 +585,7 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
     <div class="call" role="group" aria-label="Predict the winner"><span>Winner</span><button type="button" data-call="0">First</button><button type="button" data-call="1">Second</button><button type="button" data-call="-1" class="on">No prediction</button><span id="pickOdds"></span></div>
     <button id="pickFate" type="button">Surprise me</button>
   </details>
-  <div class="go"><button id="pickGo" type="button">Start war</button></div>
+  </div><div class="go"><button id="pickGo" type="button">Start war</button></div>
 </div></section>
 <script src="armada-systems-new.js?v=muted-worlds-1"></script>
 <script src="armada-universe-new.js?v=city-blocks-3"></script>
@@ -592,7 +595,7 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
 <script src="armada-broadcast-new.js?v=tribute-polish-1"></script>
 <script src="armada-replay-new.js?v=inertial-replay-1"></script>
 <script src="armada-audio-new.js?v=battle-sound-7"></script>
-<script src="armada-cosmos-new.js?v=city-blocks-3"></script>
+<script src="armada-cosmos-new.js?v=mobile-menus-1"></script>
 <script>
 "use strict";
 /* ===================== vector ===================== */
@@ -16356,7 +16359,7 @@ function yardTrack(path,isEvent){
 })();
 let keepTitle=false;
 function startWar(fresh){
-  document.getElementById("battleOptions").open=false;
+  closeOptions();closeHelp();dismissWorldPanel();cancelBattleInput();
   if(!keepTitle){document.getElementById("warMenu").hidden=true;document.body.classList.remove("menu-start");}
   // A war the viewer starts opens on the battle alone: U, Esc or the corner chip bring the UI back.
   if(fresh&&!keepTitle)setNoUi(false);
@@ -19969,14 +19972,14 @@ function drawFlightHUD(now){
    const x=Math.max(w*.12,Math.min(w*.88,w/2+px*w/2)),y=Math.max(h*.2,Math.min(h*.75,h/2-py*h/2));c.strokeStyle=aim?'#f3cb87':'#9fb4c6';c.strokeRect(x-13,y-13,26,26);if(cw<0)c.fillText('BEHIND',x-22,y+29);
   }c.globalAlpha=1;
 }
-cvs.addEventListener('pointerdown',e=>{if(pilotId==null)return;helmPointer.id=e.pointerId;helmPointer.ox=e.clientX;helmPointer.oy=e.clientY;cvs.setPointerCapture(e.pointerId);});
-cvs.addEventListener('pointermove',e=>{if(pilotId==null||helmPointer.id!==e.pointerId)return;helmPointer.x=Math.max(-1,Math.min(1,(e.clientX-helmPointer.ox)/100));helmPointer.y=Math.max(-1,Math.min(1,(helmPointer.oy-e.clientY)/100));});
+cvs.addEventListener('pointerdown',e=>{if(pilotId==null||battleMenuOpen())return;helmPointer.id=e.pointerId;helmPointer.ox=e.clientX;helmPointer.oy=e.clientY;cvs.setPointerCapture(e.pointerId);});
+cvs.addEventListener('pointermove',e=>{if(pilotId==null||battleMenuOpen()||helmPointer.id!==e.pointerId)return;helmPointer.x=Math.max(-1,Math.min(1,(e.clientX-helmPointer.ox)/100));helmPointer.y=Math.max(-1,Math.min(1,(helmPointer.oy-e.clientY)/100));});
 function releaseHelmPointer(){helmPointer.id=null;helmPointer.x=helmPointer.y=0;}
 cvs.addEventListener('pointerup',releaseHelmPointer);cvs.addEventListener('pointercancel',releaseHelmPointer);cvs.addEventListener('lostpointercapture',releaseHelmPointer);
 document.getElementById('flightCruise').onclick=()=>{if(pilotId!=null){const s=ships[pilotId];s.pilotCruise=!s.pilotCruise;s.pilotThrottle=1;}};
 document.getElementById('flightNext').onclick=()=>{if(pilotId!=null)pilotTarget(ships[pilotId],true);};document.getElementById('flightExit').onclick=leaveHelm;document.getElementById('helmLeave').onclick=leaveHelm;
 addEventListener('blur',()=>{keys.clear();releaseHelmPointer();});
-for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>setWatchView(b.dataset.view);
+for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{closeOptions();dismissWorldPanel();setWatchView(b.dataset.view);};
 for(const b of document.querySelectorAll('[data-flight]')){b.onpointerdown=e=>{e.preventDefault();keys.add(b.dataset.flight);b.setPointerCapture(e.pointerId);};b.onpointerup=b.onpointercancel=()=>keys.delete(b.dataset.flight);}
 addEventListener('blur',()=>keys.clear());
 /* pointer + pinch */
@@ -19984,7 +19987,7 @@ let pdown=null,pmoved=false;
 const ptrs=new Map();
 let pinch0=null;
 cvs.addEventListener("pointerdown",e=>{
-  if(pilotId!=null)return;watchMode="free";
+  if(pilotId!=null||battleMenuOpen())return;
   ptrs.set(e.pointerId,[e.clientX,e.clientY]);
   cvs.setPointerCapture(e.pointerId);
   if(ptrs.size===1){pdown=[e.clientX,e.clientY];pmoved=false;pinch0=null;}
@@ -19995,9 +19998,10 @@ cvs.addEventListener("pointerdown",e=>{
   }
 });
 cvs.addEventListener("pointermove",e=>{
-  if(!ptrs.has(e.pointerId))return;
+  if(battleMenuOpen()||!ptrs.has(e.pointerId))return;
   ptrs.set(e.pointerId,[e.clientX,e.clientY]);
   if(ptrs.size===2&&pinch0){
+    watchMode="free";
     const p=[...ptrs.values()];
     const d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])||1;
     const ratio=d/pinch0;pinch0=d;
@@ -20011,7 +20015,7 @@ cvs.addEventListener("pointermove",e=>{
   if(!pdown)return;
   const dx=e.clientX-pdown[0],dy=e.clientY-pdown[1];
   if(Math.abs(dx)+Math.abs(dy)>4)pmoved=true;
-  if(!pmoved)return;
+  if(!pmoved)return;watchMode="free";
   if(intro&&!intro.done)endIntro();
   if(sel!=null&&orb){
     if(orb.chase){orb.chase=false;orb.yaw=cam.yaw+Math.PI;orb.pitch=0.28;}
@@ -20021,16 +20025,20 @@ cvs.addEventListener("pointermove",e=>{
   pdown=[e.clientX,e.clientY];
 });
 cvs.addEventListener("pointerup",e=>{
+  if(!ptrs.has(e.pointerId))return;
+  if(battleMenuOpen()){cancelBattleInput();return;}
   ptrs.delete(e.pointerId);
   if(ptrs.size<2)pinch0=null;
   if(ptrs.size===1)pdown=[...ptrs.values()][0];
-  if(pdown&&!pmoved&&ptrs.size===0)(()=>{const id=pickShip(e.clientX,e.clientY);select(id);})();
+  if(pdown&&!pmoved&&ptrs.size===0)(()=>{const id=pickShip(e.clientX,e.clientY);if(id!=null||sel!=null)select(id);})();
   if(ptrs.size===0)pdown=null;
 });
 cvs.addEventListener("pointercancel",e=>{
   ptrs.delete(e.pointerId);if(ptrs.size===0)pdown=null;pinch0=null;
 });
+cvs.addEventListener("lostpointercapture",e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);pdown=null;pinch0=null;pmoved=true;});
 cvs.addEventListener("wheel",e=>{
+  if(battleMenuOpen())return;
   e.preventDefault();watchMode="free";
   if(intro&&!intro.done)endIntro();
   if(sel!=null&&orb)orb.dist=Math.max(12,Math.min(sceneR*2,orb.dist*Math.exp(e.deltaY*0.0012*camLook)));
@@ -20040,11 +20048,14 @@ cvs.addEventListener("wheel",e=>{
   }
 },{passive:false});
 addEventListener("keydown",e=>{
-  if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
   const k=e.code==='Space'?' ':e.key.toLowerCase();
+  if(k==='escape'&&dismissTopMenu()){e.preventDefault();return;}
+  if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
   // Focused controls keep native keyboard activation and navigation.
   if(e.target&&/^(BUTTON|SUMMARY|A)$/.test(e.target.tagName)&&(k===' '||k==='enter'))return;
-  if(k==='tab'&&(document.getElementById('pick').classList.contains('on')||document.getElementById('battleOptions').open||e.target?.closest?.('#quickBar,#pick,#warMenu,#bcHelp,#bcEnd')))return;
+  if((k==='?'||(e.key==='/'&&e.shiftKey))&&!e.repeat&&document.getElementById('bcHelp').hidden===false){closeHelp(true);e.preventDefault();return;}
+  if(battleMenuOpen())return;
+  if(k==='tab'&&e.target?.closest?.('#quickBar,#pick,#warMenu,#bcHelp,#bcEnd'))return;
   if(pilotId!=null&&[' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
   if(COSMOS&&!e.repeat&&COSMOS.key(k,e))return;
   keys.add(k);
@@ -20056,7 +20067,7 @@ addEventListener("keydown",e=>{
   if(k==="r"&&pilotId==null&&!e.repeat)instantReplay();
   if(k==="b"&&pilotId==null)setWatchView(watchMode==="broadcast"?"action":"broadcast");
   if(k==="m"&&!e.repeat)toggleSound();
-  if((k==="?"||(e.key==="/"&&e.shiftKey))&&!e.repeat){const h=document.getElementById("bcHelp");h.hidden=!h.hidden;}
+  if((k==="?"||(e.key==="/"&&e.shiftKey))&&!e.repeat){openHelp();}
   if(pilotId==null&&!e.repeat){
     if(k===" "||k==="0"){e.preventDefault();togglePause();}
     const rates={"1":.25,"2":.5,"3":1,"4":2,"5":4};if(rates[k]!=null){bc.lastRate=rates[k];setRate(rates[k]);}
@@ -20247,12 +20258,48 @@ function buildPicker(){
   }
   updatePickOdds();
 }
-function showWarMenu(){setNoUi(false);document.getElementById("pick").classList.remove("on");document.getElementById("warMenu").hidden=false;document.body.classList.add("menu-start");document.getElementById("menuCurate").focus?.();}
+function battleMenuOpen(){
+  return document.body.classList.contains("menu-start")||document.getElementById("pick").classList.contains("on")||document.getElementById("battleOptions").open===true||document.getElementById("bcHelp").hidden===false||document.getElementById("bcEnd").hidden===false;
+}
+function dismissWorldPanel(){return typeof COSMOS!=="undefined"&&COSMOS?.dismissPanel?.()||false;}
+function cancelBattleInput(){
+  keys.clear();
+  const helmId=helmPointer.id;releaseHelmPointer();
+  if(helmId!=null)try{cvs.releasePointerCapture(helmId);}catch(e){}
+  for(const id of ptrs.keys())try{cvs.releasePointerCapture(id);}catch(e){}
+  ptrs.clear();pdown=null;pinch0=null;pmoved=false;
+}
+function closeOptions(focus=false){
+  document.getElementById("battleOptions").open=false;document.getElementById("menuBackdrop").hidden=true;
+  if(focus)document.getElementById("battleOptions").querySelector("summary")?.focus?.();
+}
+function syncOptions(){
+  const open=document.getElementById("battleOptions").open;
+  document.getElementById("menuBackdrop").hidden=!open;
+  if(open){cancelBattleInput();dismissWorldPanel();card(null);document.getElementById("bcHelp").hidden=true;hideEndCard();}
+}
+function closeHelp(focus=false){
+  document.getElementById("bcHelp").hidden=true;
+  if(focus)document.getElementById("battleOptions").querySelector("summary")?.focus?.();
+}
+function openHelp(){
+  closeOptions();hideEndCard();dismissWorldPanel();cancelBattleInput();
+  document.getElementById("bcHelp").hidden=false;document.getElementById("bcHelpClose").focus?.();
+}
+function dismissTopMenu(){
+  if(document.getElementById("bcHelp").hidden===false){closeHelp(true);return true;}
+  if(document.getElementById("bcEnd").hidden===false){hideEndCard();document.getElementById("bCurate").focus?.();return true;}
+  if(document.getElementById("pick").classList.contains("on")){closePicker();return true;}
+  if(document.getElementById("battleOptions").open){closeOptions(true);return true;}
+  return dismissWorldPanel();
+}
+function showWarMenu(){closeOptions();closeHelp();hideEndCard();dismissWorldPanel();cancelBattleInput();setNoUi(false);document.getElementById("pick").classList.remove("on");document.getElementById("warMenu").hidden=false;document.body.classList.add("menu-start");document.getElementById("menuCurate").focus?.();}
 function closePicker(){document.getElementById("pick").classList.remove("on");if(!ships.length)showWarMenu();else document.getElementById("bCurate").focus?.();}
-function openPicker(){setNoUi(false);document.getElementById("battleOptions").open=false;document.getElementById("warMenu").hidden=true;document.getElementById("pick").classList.add("on");document.getElementById("pickBack").focus?.();}
+function openPicker(){setNoUi(false);closeOptions();closeHelp();hideEndCard();dismissWorldPanel();cancelBattleInput();document.getElementById("warMenu").hidden=true;document.getElementById("pick").classList.add("on");document.getElementById("pickBack").focus?.();}
 document.getElementById("menuCurate").addEventListener("click",()=>openPicker());
 document.getElementById("menuCosmos").addEventListener("click",()=>{
   if(!COSMOS){toast("THE GALAXY DID NOT LOAD");return;}
+  closeOptions();closeHelp();dismissWorldPanel();cancelBattleInput();
   if(!ships.length)spectacleWar(false);
   document.getElementById("warMenu").hidden=true;document.body.classList.remove("menu-start");ui("confirm");setNoUi(false);
   COSMOS.showGalaxy();
@@ -20260,6 +20307,7 @@ document.getElementById("menuCosmos").addEventListener("click",()=>{
 });
 
 document.getElementById("pickBack").addEventListener("click",()=>closePicker());
+document.getElementById("pick").addEventListener("click",e=>{if(e.target.id==="pick")closePicker();});
 let pickCall=-1;
 for(const b of document.querySelectorAll("#pick [data-call]"))b.addEventListener("click",()=>{pickCall=+b.dataset.call;for(const x of document.querySelectorAll("#pick [data-call]"))x.classList.toggle("on",x===b);});
 document.getElementById("pickGo").addEventListener("click",()=>{
@@ -21192,23 +21240,28 @@ function battleSummary(){
 function hideEndCard(){const el=document.getElementById("bcEnd");if(el)el.hidden=true;document.body.classList.remove("ending");}
 function showEndCard(){
   const el=document.getElementById("bcEnd");if(!el||winner==null||!bc.log)return;
+  if(!el.hidden)return;
+  if(battleMenuOpen()){bc.afterReplayCard=true;return;}
+  closeOptions();closeHelp();dismissWorldPanel();cancelBattleInput();
   const S=battleSummary();bc.summary=S;
   const lines=BC.story(bc.log,S,bc.momentum);
   const called=bc.prediction==null?"":bc.prediction===winner?"<p class=\"bcCall ok\">You called it.</p>":"<p class=\"bcCall\">You called "+escapeHtml(S.names[bc.prediction])+". Not this time.</p>";
   const mvp=S.mvp,crew=mvp&&window.ArmadaCrew?.profile(mvp.seed??mvp.id,mvp.race,mvp.meta?.klass||"");
-  el.innerHTML="<div class=\"bcEndPanel\"><div class=\"eyebrow\">"+BC.fmt(S.duration)+(S.place?" · "+escapeHtml(S.place):"")+"</div><h2>"+escapeHtml(S.names[winner])+" "+escapeHtml((VICTORY_LINE[S.reason]||VICTORY_LINE.annihilation).toLowerCase())+"</h2>"+called+
+  el.innerHTML="<div class=\"bcEndPanel\"><div class=\"dialogHeader\"><h2>Battle result</h2><button type=\"button\" data-end=\"close\">Close</button></div><div class=\"dialogBody\"><div class=\"eyebrow\">"+BC.fmt(S.duration)+(S.place?" · "+escapeHtml(S.place):"")+"</div><h2>"+escapeHtml(S.names[winner])+" "+escapeHtml((VICTORY_LINE[S.reason]||VICTORY_LINE.annihilation).toLowerCase())+"</h2>"+called+
     "<div class=\"bcLosses\"><span>"+SIDE_SHAPE[0]+" "+escapeHtml(S.names[0])+" lost "+S.lost[0]+" of "+S.spawned[0]+(S.escaped[0]?", "+S.escaped[0]+" withdrew":"")+"</span><span>"+SIDE_SHAPE[1]+" "+escapeHtml(S.names[1])+" lost "+S.lost[1]+" of "+S.spawned[1]+(S.escaped[1]?", "+S.escaped[1]+" withdrew":"")+"</span></div>"+
     (mvp?"<div class=\"bcMvp\"><canvas id=\"bcMvpPortrait\" width=\"260\" height=\"150\" aria-label=\"MVP captain\"></canvas><div><div class=\"eyebrow\">MVP"+(S.mvpAce?" · ace":"")+"</div><b>"+escapeHtml(S.mvpName+(S.mvpAce?" “"+S.mvpAce+"”":""))+"</b><div>"+escapeHtml(shipClass(mvp))+" · "+S.mvpKills+" kill"+(S.mvpKills===1?"":"s")+"</div>"+(crew?"<div>"+escapeHtml(crew.role+" "+crew.name)+"</div>":"")+"<div class=\"bcRecord\">"+escapeHtml(BC.serviceRecord(mvp.seed??mvp.id,mvp.meta?.klass))+"</div></div></div>":"")+
     "<ol class=\"bcStory\">"+lines.map(l=>"<li>"+escapeHtml(l)+"</li>").join("")+"</ol>"+
     "<div class=\"bcEndButtons\"><button type=\"button\" data-end=\"highlights\">▶ Highlights</button><button type=\"button\" data-end=\"replay\">↺ Last moment</button><button type=\"button\" data-end=\"png\">Save card</button>"+(typeof MediaRecorder!=="undefined"?"<button type=\"button\" data-end=\"webm\">Record clip</button>":"")+
-    "<button type=\"button\" data-end=\"next\" class=\"primary\">Next war</button><button type=\"button\" data-end=\"choose\">Choose fleets</button></div></div>";
-  el.hidden=false;document.body.classList.add("ending");
+    "<button type=\"button\" data-end=\"next\" class=\"primary\">Next war</button><button type=\"button\" data-end=\"choose\">Choose fleets</button></div></div></div>";
+  bc.endDone=true;bc.afterReplayCard=false;el.hidden=false;document.body.classList.add("ending");
+  el.querySelector('[data-end="close"]')?.focus?.();
   if(crew)try{window.ArmadaCrew.draw(document.getElementById("bcMvpPortrait"),crew,{fear:0,hull:mvp.hp/Math.max(1,mvp.hpMax),hit:0,firing:false},0);}catch(e){}
 }
 document.addEventListener?.("click",e=>{
   const b=e.target.closest&&e.target.closest("[data-end]");if(!b)return;
   const k=b.dataset.end;ui("click");
-  if(k==="highlights")playHighlights(false);
+  if(k==="close"){hideEndCard();document.getElementById("bCurate").focus?.();}
+  else if(k==="highlights")playHighlights(false);
   else if(k==="replay"){hideEndCard();instantReplay();bc.afterReplayCard=true;}
   else if(k==="png")saveCard();
   else if(k==="webm")recordHighlights();
@@ -21421,8 +21474,8 @@ function afterFrame(wall,dt){
   updateTags(battleTime);
   updateAudio(wall,dt);
   if(winner!=null&&bc.endShownAt==null){bc.endShownAt=wall+4.5;}
-  if(bc.endShownAt!=null&&wall>=bc.endShownAt&&!replayState&&document.getElementById("bcEnd").hidden&&!bc.endDone){bc.endDone=true;showEndCard();}
-  if(bc.afterReplayCard&&!replayState&&winner!=null){bc.afterReplayCard=false;showEndCard();}
+  if(bc.endShownAt!=null&&wall>=bc.endShownAt&&!replayState&&!battleMenuOpen()&&document.getElementById("bcEnd").hidden&&!bc.endDone){bc.endDone=true;showEndCard();}
+  if(bc.afterReplayCard&&!replayState&&winner!=null&&!battleMenuOpen()){bc.afterReplayCard=false;showEndCard();}
   document.body.classList.toggle("idle",wall-bc.idleAt>3.5&&!document.getElementById("pick").classList.contains("on"));
 }
 addEventListener("pointermove",e=>{bc.idleAt=performance.now()/1000;hoverLabel(e);},{passive:true});
@@ -21445,7 +21498,7 @@ function setRate(r){warClock.setRate(r);syncPauseButton();ui("tick");updateHud(0
 function bcReset(){
   if(!bc.log)return;
   bc.log.clear();bc.feed.clear();bc.momentum.reset();bc.director.reset();bc.ticker.length=0;bc.shownFeed="";bc.duelSeen.clear();bc.cloakSeen.clear();
-  bc.lastBigEvent=null;bc.pendingClips.length=0;bc.caption=null;bc.captionQueue=[];bc.captionSeen=new Map();bc.plan=null;bc.flashLog.length=0;bc.endShownAt=null;bc.endDone=false;bc.summary=null;bc.combat=0;
+  bc.lastBigEvent=null;bc.pendingClips.length=0;bc.caption=null;bc.captionQueue=[];bc.captionSeen=new Map();bc.plan=null;bc.flashLog.length=0;bc.endShownAt=null;bc.endDone=false;bc.afterReplayCard=false;bc.summary=null;bc.combat=0;
   if(bc.reel)bc.reel.clear();retireMeshes(0,true);
   if(RP){bc.ring=RP.createRing({seconds:20,hz:10,maxShips:Math.max(64,ships.length+64)});}
   if(replayState){replayRestore();replayState=null;document.body.classList.remove("replaying");}
@@ -22236,6 +22289,7 @@ function rosterDraw(){
 // Hide all UI: the battle alone. U, Esc or the corner chip bring it back.
 let uiPeekTimer=0;
 function setNoUi(on){
+  if(on)closeOptions();
   document.body.classList.toggle("noui",!!on);document.body.classList.remove("uiPeek");
   const b=document.getElementById("uiHide");if(b)b.setAttribute("aria-pressed",String(!!on));
   if(!on)document.getElementById("uiHide")?.blur?.();
@@ -22244,10 +22298,15 @@ document.getElementById("uiHide")?.addEventListener("click",()=>setNoUi(true));
 document.getElementById("uiBack")?.addEventListener("click",()=>setNoUi(false));
 addEventListener("pointermove",()=>{if(!document.body.classList.contains("noui"))return;document.body.classList.add("uiPeek");clearTimeout(uiPeekTimer);uiPeekTimer=setTimeout(()=>document.body.classList.remove("uiPeek"),1800);});
 for(const b of document.querySelectorAll("#bcSpeed [data-rate]"))b.addEventListener("click",()=>{const r=+b.dataset.rate;if(r)bc.lastRate=r;setRate(r===0&&warClock.rate===0?(bc.lastRate||1):r);});
-document.getElementById("bcReplayBtn").addEventListener("click",()=>instantReplay());
+document.getElementById("bcReplayBtn").addEventListener("click",()=>{closeOptions();instantReplay();});
 document.getElementById("bcReplayChip").addEventListener("click",()=>instantReplay());
-document.getElementById("bcHelpBtn").addEventListener("click",()=>{const h=document.getElementById("bcHelp");h.hidden=!h.hidden;});
-document.getElementById("bcHelp").addEventListener("click",e=>{if(e.target.id==="bcHelp")e.currentTarget.hidden=true;});
+document.getElementById("battleOptions").addEventListener("toggle",syncOptions);
+document.getElementById("optionsClose").addEventListener("click",()=>closeOptions(true));
+document.getElementById("menuBackdrop").addEventListener("click",()=>closeOptions(true));
+document.getElementById("bcHelpBtn").addEventListener("click",openHelp);
+document.getElementById("bcHelpClose").addEventListener("click",()=>closeHelp(true));
+document.getElementById("bcHelp").addEventListener("click",e=>{if(e.target.id==="bcHelp")closeHelp(true);});
+document.getElementById("bcEnd").addEventListener("click",e=>{if(e.target.id==="bcEnd"){hideEndCard();document.getElementById("bCurate").focus?.();}});
 document.getElementById("bcTop").addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-hid]");if(!b)return;const id=+b.dataset.hid;if(ships[id]&&!ships[id].dead){select(id,false);ui("click");}});
 document.getElementById("quickPause").addEventListener("click",togglePause);
 document.getElementById("quickMute").addEventListener("click",toggleSound);
@@ -22264,7 +22323,7 @@ document.addEventListener?.("click",e=>{if(e.target.closest&&e.target.closest("b
 // The galaxy: every war gets a homeworld under it. ?cosmos=0 turns it off.
 if(window.ArmadaCosmos&&!/[?&]cosmos=0/.test(location.search))COSMOS=window.ArmadaCosmos.init({
   gl,compile,cvs,cam,keys,sceneR,RACE_DEFS,camBasis,fleetEmblem,fleetTitle,toast,
-  state:()=>({ships,counts,spawned,sideRace,winner,warT0,pilotId,sel,watchMode,rtH,rtW:image?image.width:cvs.width,quality:qualityTier}),
+  state:()=>({ships,counts,spawned,sideRace,winner,warT0,pilotId,sel,watchMode,menuOpen:battleMenuOpen(),rtH,rtW:image?image.width:cvs.width,quality:qualityTier}),
   setFrame:F=>{camFrame=F;},
   skySun:(dir,col)=>{if(image&&palI===2){image.sky.sun=dir;image.sky.sunCol=col;}},
   freeCam:()=>{if(replayState)endReplay();if(pilotId!=null)leaveHelm();hideEndCard();select(null);watchMode="free";updateWatchDock();},

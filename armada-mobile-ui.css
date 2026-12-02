@@ -1,0 +1,91 @@
+/* Shared menu surfaces for the native and Three battle pages. */
+:root{color-scheme:dark}
+#menuBackdrop{position:fixed;inset:0;z-index:14;background:#02060a80;touch-action:manipulation}
+#menuBackdrop[hidden]{display:none}
+#quickBar{left:12px;right:12px;transform:none;width:max-content;margin:0 auto}
+#quickBar>details{min-width:0}
+#quickBar #battleOptions>summary::after{content:none}
+#quickBar summary::-webkit-details-marker,#pickMore summary::-webkit-details-marker{display:none}
+#battleOptions #bar{display:flex;flex-flow:column nowrap;align-items:stretch;justify-content:flex-start;gap:0;padding:0;overflow:hidden}
+.dialogHeader{display:flex;align-items:center;justify-content:space-between;gap:16px;flex:0 0 auto;box-sizing:border-box;padding:14px 20px;border-bottom:1px solid #35414e;background:#111923;color:#eaf0f5}
+.dialogHeader h1,.dialogHeader h2,.dialogHeader b{min-width:0;margin:0;font:600 22px/1.25 system-ui;letter-spacing:0;text-transform:none}
+.dialogHeader button,#pick #pickBack{flex:0 0 auto;align-self:center;min-width:64px;min-height:44px;margin:0;padding:8px 12px;border:1px solid #475867;border-radius:8px;background:#1b2734;color:#eaf0f5;font:500 14px system-ui;cursor:pointer}
+.dialogBody,.optionsBody{min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;box-sizing:border-box;padding:20px;touch-action:auto}
+.optionsBody{display:grid;gap:14px;padding:18px}
+#bar .dialogHeader h2{margin:0;font:600 20px system-ui;letter-spacing:0;text-transform:none;color:#eaf0f5}
+#bar .dialogHeader button{min-height:44px;font-size:14px}
+#bar .bcSetting select{max-width:56%;min-width:0;font-size:16px;min-height:44px}
+#bar #camCtl input,#bar .bcSetting input[type=range]{min-width:0;flex:0 1 140px;max-width:50%}
+#bar #watchDock{min-width:0}
+#pick,#bcHelp,#bcEnd{box-sizing:border-box;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overflow:hidden}
+#pick .panel,#bcHelp .panel,.bcEndPanel{box-sizing:border-box;display:flex;flex-direction:column;min-width:0;min-height:0;max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:0;margin:auto;overflow:hidden;border:1px solid #35414e;border-radius:14px;background:#111923}
+#pick .panel{width:min(600px,100%)}
+#pick .dialogHeader h1{font:600 26px/1.2 system-ui;margin:0;letter-spacing:-.025em}
+#pick .dialogBody{padding:20px 24px}
+#pick .sub{margin:0 0 20px;font-size:16px}
+#pick label,#pick legend{font-size:14px}
+#pick .fleetInfo{font-size:14px;min-height:42px}
+#pick .go{flex:0 0 auto;margin:0;padding:16px 24px;border-top:1px solid #35414e;background:#111923}
+#pick .go #pickGo{min-height:48px;font-size:16px}
+#pick select,#pickMore .ally select,#bar select{font-size:16px;min-height:44px}
+#pickMore .ally select{font-family:system-ui;background:#1b2734;color:#eaf0f5;border:1px solid #475867;border-radius:8px;box-sizing:border-box;padding:10px}
+#pickMore>summary,#pick .sizes button,#pick .call button,#pickFate{min-height:44px;font-size:14px}
+#pickMore .ally{font-size:14px}
+#pick .sizes{gap:6px}
+#pick .sizes button{min-width:40px;padding:8px 4px}
+#pick .call{font-size:14px}
+#pickOdds{font-size:12px}
+#bcHelp .panel{width:min(620px,100%);max-width:100%;font:15px/1.7 system-ui}
+#bcHelp .dialogHeader h2{font:600 22px system-ui;margin:0;letter-spacing:0}
+#bcHelp .touchHelp{margin:0 0 18px;color:#c7d4df}
+#bcHelp .cols{min-width:0;gap:16px 24px;overflow-wrap:anywhere}
+#bcHelp kbd{font-size:12px}
+.bcEndPanel{width:min(640px,100%);max-width:100%}
+.bcEndPanel .dialogHeader h2{font:600 22px system-ui;text-transform:none;letter-spacing:0;margin:0}
+.bcEndPanel .dialogBody{overflow-wrap:anywhere}
+.bcMvp>div{min-width:0}
+.bcEndButtons button{min-height:44px;font-size:14px}
+#warMenu{display:flex;flex-direction:column;overflow:auto;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));overscroll-behavior:contain}
+.warMenuPanel{flex:0 0 auto;margin:auto}
+#card{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#cardX{position:sticky!important;top:0!important;float:right;z-index:1;min-width:44px;min-height:44px!important;background:#1b2734!important}
+.dialogHeader button:focus-visible,.optionsBody :focus-visible,#bcEnd :focus-visible{outline:2px solid #aad5ff;outline-offset:3px}
+@media(max-width:700px),(max-height:500px){
+ #quickBar{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));gap:3px;padding:5px;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));width:auto;max-width:420px;bottom:calc(12px + env(safe-area-inset-bottom));box-sizing:border-box}
+ #quickBar>button,#quickBar>details>summary,#quickBar>#bCurate{width:100%;min-width:0;min-height:44px;padding:0 5px;font-size:13px;box-sizing:border-box}
+ #battleOptions #bar{position:fixed;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:calc(78px + env(safe-area-inset-bottom));width:auto;max-width:460px;margin:0 auto;max-height:calc(100dvh - 94px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+ #bar #watchDock .watchButtons{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #bar #watchDock button,#bar #bcSpeed button,#bar .optionActions button,#bar .optionActions #bRand{min-height:44px;font-size:14px}
+ #bar #bcSpeed{gap:6px}
+ #bar #bcSpeed button{min-width:40px}
+ #bar .bcSetting,#bar #camCtl{font-size:14px;min-height:44px;gap:10px}
+ #bar .bcSetting input[type=range],#bar #camCtl input{min-height:44px}
+ #bar .bcSetting input[type=checkbox]{width:24px;height:24px;flex:0 0 auto}
+ .dialogHeader{padding:10px 16px;gap:12px}
+ .dialogBody,.optionsBody,#pick .dialogBody{padding:16px}
+ #pick .panel{padding:0;max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+ #pick .go{padding:12px 16px}
+ #pick .sizes{margin-top:20px}
+ #pick .fleetInfo{min-height:0;margin:6px 0 0}
+ #pickMore{margin-top:14px}
+ #pick .call{gap:6px}
+ #pick .call button{flex:1;padding:7px 8px}
+ #bcHelp .cols{grid-template-columns:1fr}
+ .bcEndPanel h2{font-size:30px}
+ .bcMvp{flex-direction:column;align-items:flex-start}
+ .bcMvp canvas{width:120px;max-width:100%}
+ .bcEndButtons{display:grid;grid-template-columns:1fr 1fr}
+ .bcEndButtons button{min-width:0;padding:8px}
+ body:not(.away) #card{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:calc(78px + env(safe-area-inset-bottom));width:auto;max-width:420px;margin:0 auto;max-height:calc(100dvh - 94px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+}
+@media(max-width:560px){
+ #pick .cols{grid-template-columns:1fr;gap:16px}
+ #pick select,#pickMore .ally select{font-size:16px}
+ #pick .sub{margin-bottom:18px}
+}
+@media(max-height:500px){
+ .warMenuPanel h1{font-size:32px;margin:12px 0}
+ .warMenuPanel p{margin-bottom:18px}
+ .bcMvp{flex-direction:row;align-items:flex-start}
+ .bcMvp canvas{width:110px}
+}
