@@ -37,7 +37,8 @@ labelled separately in [AUDIO.md](AUDIO.md). The complete release is described i
   -1.41 dBTP, -11.3 LUFS and zero clipped samples over 24 seconds, versus
   -0.30 dBTP, -8.4 LUFS and zero clipped samples for the baseline with music
   also forced off. This is a bounded comparison, not the historical 90-second
-  war test or a listening verdict. Final release regression results are pending.
+  war test or a listening verdict. The focused audio/UI run passed 47 checks;
+  [CURATED-WAR.md](CURATED-WAR.md) records the complete release verification.
 
 The older recorded effects remain part of the asset library. The score prompts,
 generation costs and measured tables below preserve their provenance; inclusion

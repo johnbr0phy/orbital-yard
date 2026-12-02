@@ -31,8 +31,9 @@ soft-clip ceiling was reduced from 0.89 to 0.84; the AudioWorklet limiter is unc
 
 These numbers apply to this dense 24-second capture. They are not a rerun of the
 historical 90-second war, do not establish a pass against that war's loudness
-target, and do not constitute a listening verdict. Final release regression
-results are pending.
+target, and do not constitute a listening verdict. The focused audio/UI run passed
+47 checks. The complete release verification is recorded in
+[CURATED-WAR.md](CURATED-WAR.md).
 
 ## Historical capture campaign
 

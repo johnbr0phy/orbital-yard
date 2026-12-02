@@ -19321,6 +19321,7 @@ function simStep(now,dt){
   if(showSensors&&sel!=null&&ships[sel]&&!ships[sel].dead)drawBattleSensors(ships[sel],now);
   beams=beams.filter(b2=>now-b2.t0<(b2.coherent?b2.life:b2.ion?(b2.fo?2.15:1.55):b2.fo?(b2.arc?1.4:1.8):b2.rail?0.38:b2.arc?0.22:b2.stun?0.45:b2.spark?0.42:b2.phaser?0.5:b2.cut?0.55:b2.turbo?0.38:b2.pulse?0.18:b2.heavy?0.62:0.16));
   if(flashes.length>MAX_FLASHES)flashes.length=MAX_FLASHES;
+  broadcastEvents(now,dt);
 }
 function stepBattleWrecks(now,dt){
   uploadDebris(now);
@@ -20670,26 +20671,29 @@ function maybeSlowMo(t,ev){
   if(warClock.slowMo(ev.type==="firstOneKill"?2.4:1.7)){bc.lastSlow=wall;bc.slowFor=ev;}
 }
 
-/* per sim step: momentum, duels, cloaks, replay ring, clips, audio shots */
+/* Observe encounters on fixed simulation ticks, including ticks between
+   rendered frames. Presentation work remains at the frame's cadence. */
+function broadcastEvents(now,dt){
+  if(!bc.log||warT0===Infinity||Math.round(now*30)%15!==0)return;
+  // Heroes meeting head to head.
+  const heroes=ships.filter(s=>s.hero&&!s.dead&&s.vao&&s.arr&&!s.grace);
+  for(const a of heroes)for(const b of heroes){
+    if(a.side!==0||b.side!==1)continue;
+    const key=a.id+":"+b.id,d=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+    if(d<1600&&now-(bc.duelSeen.get(key)??-99)>25){bc.duelSeen.set(key,now);bcEvent("heroDuel",{side:a.side,ship:a.id,partner:b.id,name:shipName(a),byName:shipName(b),x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2,size:Math.max(a.slen,b.slen),hero:true});}
+  }
+  for(const s of ships){
+    if(s.dead||!s.vao||!s.arr)continue;
+    if(s.wasCloaked&&!s.cloaked&&(s.slen>=60||s.hero)&&now-(bc.cloakSeen.get(s.id)??-99)>20){bc.cloakSeen.set(s.id,now);bcEvent("cloakReveal",{side:s.side,ship:s.id,name:shipName(s),x:s.x,y:s.y,z:s.z,size:s.slen});}
+    s.wasCloaked=s.cloaked;
+    if(s.foArrivalAt===now-dt||(s.foArrivalAt!=null&&Math.abs(s.foArrivalAt-now)<.5&&!s.bcArrived)){s.bcArrived=true;bcEvent("arrival",{side:s.side,ship:s.id,name:shipName(s),x:s.x,y:s.y,z:s.z,size:s.slen});}
+  }
+}
+/* Per rendered frame: momentum, replay ring, clips and audio shots. */
 function broadcastTick(now,dt){
   if(!bc.log||warT0===Infinity)return;
   const T=now-warT0;
   if(bc.momentum.sample(T,objectiveStrength(BC.strength(ships,s=>s.vao&&T-s.delay>=0))))drawMomentum();
-  // Heroes meeting head to head.
-  if(((now*30)|0)%15===0){
-    const heroes=ships.filter(s=>s.hero&&!s.dead&&s.vao&&s.arr&&!s.grace);
-    for(const a of heroes)for(const b of heroes){
-      if(a.side!==0||b.side!==1)continue;
-      const key=a.id+":"+b.id,d=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
-      if(d<1600&&now-(bc.duelSeen.get(key)??-99)>25){bc.duelSeen.set(key,now);bcEvent("heroDuel",{side:a.side,ship:a.id,partner:b.id,name:shipName(a),byName:shipName(b),x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2,size:Math.max(a.slen,b.slen),hero:true});}
-    }
-    for(const s of ships){
-      if(s.dead||!s.vao||!s.arr)continue;
-      if(s.wasCloaked&&!s.cloaked&&(s.slen>=60||s.hero)&&now-(bc.cloakSeen.get(s.id)??-99)>20){bc.cloakSeen.set(s.id,now);bcEvent("cloakReveal",{side:s.side,ship:s.id,name:shipName(s),x:s.x,y:s.y,z:s.z,size:s.slen});}
-      s.wasCloaked=s.cloaked;
-      if(s.foArrivalAt===now-dt||(s.foArrivalAt!=null&&Math.abs(s.foArrivalAt-now)<.5&&!s.bcArrived)){s.bcArrived=true;bcEvent("arrival",{side:s.side,ship:s.id,name:shipName(s),x:s.x,y:s.y,z:s.z,size:s.slen});}
-    }
-  }
   if(bc.ring){
     bc.ring.record(now,ships,s=>!s.dead&&!!s.vao&&T-s.delay>=0,replaySegments());
   }

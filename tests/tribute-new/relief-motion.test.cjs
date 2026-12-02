@@ -19,10 +19,14 @@ for (const [name, harness] of [['native', native], ['Three', three]]) {
       escort.ai.order={kind:'HOLD',point:[0,0,0],until:100};
       var combatDash=escort.spdMax,start=[escort.x,escort.y,escort.z];`);
     b.step(20);
-    const approach = b.run(`({travel:V.len(V.sub([escort.x,escort.y,escort.z],start)),speed:escort.v,dash:combatDash,mood:escort.mood})`);
+    const approach = b.run(`({travel:V.len(V.sub([escort.x,escort.y,escort.z],start)),speed:escort.v,dash:combatDash,burn:escort.fullBurn,mood:escort.mood})`);
     t.diagnostic(JSON.stringify(approach));
-    assert.ok(approach.travel > 1500, JSON.stringify(approach));
-    assert.ok(approach.speed > approach.dash * 2, JSON.stringify(approach));
+    // Combat engines are faster now; the unchanged 180 m/s transit ceiling no
+    // longer implies twice combat dash. The burn must still produce useful
+    // progress and carry the ship beyond its own combat envelope.
+    assert.ok(approach.travel > 2500, JSON.stringify(approach));
+    assert.ok(approach.speed > approach.dash, JSON.stringify(approach));
+    assert.ok(approach.burn > approach.dash, JSON.stringify(approach));
     assert.equal(approach.mood, 'SEARCH');
     // Bringing a real contact into range ends the approach and sheds the burn
     // through the normal helm, without changing the class's combat engines.
@@ -64,6 +68,12 @@ test('a full Tyranid relief wave brings its escort organisms into the fight', t 
     for(const s of ships.filter(s=>s.side===0).slice(0,-2)){s.dead=true;counts[0]--;}
     maybeCallAlly(30);`);
   b.flush();b.run(`for(let i=0;i<300&&reliefBatches[0].phase!=='launched';i++)advanceReliefPlans(30+i/30);`);
+  // This checks relief arrival, not which fleet wins. New long-range batteries
+  // can eliminate every opponent before a late escort has a target. Keep one
+  // real destroyer fighting and moving for the complete observation window.
+  b.run(`var reliefAnchor=ships.find(s=>s.side===1&&s.hulls===10);
+    var reliefDamage=battleAI.damage;
+    battleAI.damage=function(target,raw,from,now){const damage=reliefDamage.call(this,target,raw,from,now);return target===reliefAnchor?0:damage;};`);
   b.step(60);
   const score=()=>b.run(`(()=>{const wave=reliefBatches[0].ids.map(id=>ships[id]),escorts=wave.filter(s=>!s.hero&&!fightsAsCrown(s)&&s.slen>100);
     return {total:wave.length,arrived:wave.filter(s=>s.arr).length,fired:wave.filter(s=>s.lastFire>30).length,escorts:escorts.length,escortsFired:escorts.filter(s=>s.lastFire>30).length};})()`);

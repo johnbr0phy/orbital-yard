@@ -1,7 +1,7 @@
 # Curated War release
 
-This update changes the native Tribute New page and its Three port across the
-eight areas requested. Final full-suite and release checks are pending.
+This update covers the eight requested areas in Tribute New, with the shared
+battle changes integrated in its Three port.
 
 ## Eight changes
 
@@ -79,8 +79,34 @@ collision model in more detail.
 
 ## Verification and evidence
 
-**Final validation status: pending.** The final full-suite count and release
-result will be recorded after the remaining checks complete.
+**Validation complete: 433 unique regression checks passed across the integration
+campaign and final focused reruns.** The results are:
+
+| Coverage | Final result |
+|---|---:|
+| Final integration pass, excluding the separate groups below | 414 passed |
+| Its remaining 85-second story determinism check, rerun after the event-timing fix | 1 passed |
+| Relief-motion and Tyranid fixtures, preserving arrival and firing requirements | 7 passed |
+| Ship-variety campaign, with the ship-forge source confirmed unchanged | 9 passed |
+| New native and Three event-cadence regressions | 2 passed |
+
+The determinism failure exposed duel, cloak and arrival observations running only
+after rendered frames. They now run on simulation ticks in both engines. The
+original complete-story equality assertion passes unchanged. The final broadcast
+suite also passed 9/9 checks, including the two new cadence checks. Replay, audio
+and momentum work retain their existing frame cadence.
+
+The complete regression command is:
+
+```sh
+node --test --test-concurrency=2 tests/tribute-new/*.test.cjs \
+  tests/tribute-new/model-review/*.test.cjs \
+  tests/three/*.test.cjs tests/three/*.test.mjs
+```
+
+Both runtime sources parse, native/Three integration was independently reviewed,
+and `git diff --check` is clean. Release and deployment status is tracked in
+[pull request 26](https://github.com/johnbr0phy/orbital-yard/pull/26).
 
 Focused regression coverage exercises the real weapon, movement, contact,
 collision and replay entry points. New arsenal tests cover the 23 loadouts,

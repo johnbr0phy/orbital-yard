@@ -112,14 +112,23 @@ test('an ace earns a callsign (first ace of a side at two kills) and a vendetta 
   assert.ok(r.events.some(t=>/makes ace/.test(t))&&r.events.some(t=>/hunting the/.test(t)),JSON.stringify(r.events));
 });
 
-test('plans are drawn per side, shown on the title card, and a holding fleet waits on its line',()=>{
+test('plans are drawn per side, shown on the title card, and a holding fleet waits until contact',()=>{
   const w=war(5,6,1101,40,1,{plans:['HOLD','PINCER'],objective:'ANNIHILATE'});
   const card=w.run('bc.plan&&bc.plan.lines');
   assert.match(card[0],/Empire will hold the line\. The Rebels attempt a pincer\./);
-  w.step(20);
+  // Faster engines and artillery bring contact before the old 21-second
+  // snapshot. Inspect the formed line before that exchange, then its release.
+  w.step(9);
   const r=w.run(`(()=>{const own=ships.filter(s=>s.side===0&&!s.dead&&s.arr&&s.ai);return {hold:own.filter(s=>s.ai.action==='HOLD').length,n:own.length,wings:ships.filter(s=>s.side===1&&s.ai&&s.ai.action==='MANEUVER').length};})()`);
+  assert.equal(w.run('battleAI.story.lastExchangeAt'),null,'the line is still waiting for contact');
   assert.ok(r.hold>r.n*.3,'most of the holding fleet keeps the line '+JSON.stringify(r));
   assert.ok(r.wings>0,'the pincer wings swing wide '+JSON.stringify(r));
+  w.step(11);
+  const after=w.run(`({holding:battleAI.story.sides[0].plan.state,release:battleAI.story.sides[0].plan.released,pincer:battleAI.story.sides[1].plan.state,closed:bc.log.events.some(e=>e.type==='planWorked'&&e.side===1&&e.what==='closed')})`);
+  assert.equal(after.holding,'done','the line releases when the fleets exchange fire');
+  assert.equal(after.release,'under fire');
+  assert.equal(after.pincer,'done','the wings complete their pincer');
+  assert.ok(after.closed,'the pincer completes through its actual flank positions');
 });
 
 test('objectives decide wars: killing the flagship wins a flagship war',()=>{
