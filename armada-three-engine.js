@@ -15753,7 +15753,7 @@ function yardTrack(path,isEvent){
 })();
 let keepTitle=false;
 function startWar(fresh){
-  document.getElementById("battleOptions").open=false;
+  closeOptions();closeHelp();dismissWorldPanel();cancelBattleInput();
   if(!keepTitle){document.getElementById("warMenu").hidden=true;document.body.classList.remove("menu-start");}
   // A war the viewer starts opens on the battle alone: U, Esc or the corner chip bring the UI back.
   if(fresh&&!keepTitle)setNoUi(false);
@@ -19356,14 +19356,14 @@ function drawFlightHUD(now){
    const x=Math.max(w*.12,Math.min(w*.88,w/2+px*w/2)),y=Math.max(h*.2,Math.min(h*.75,h/2-py*h/2));c.strokeStyle=aim?'#f3cb87':'#9fb4c6';c.strokeRect(x-13,y-13,26,26);if(cw<0)c.fillText('BEHIND',x-22,y+29);
   }c.globalAlpha=1;
 }
-cvs.addEventListener('pointerdown',e=>{if(pilotId==null)return;helmPointer.id=e.pointerId;helmPointer.ox=e.clientX;helmPointer.oy=e.clientY;cvs.setPointerCapture(e.pointerId);});
-cvs.addEventListener('pointermove',e=>{if(pilotId==null||helmPointer.id!==e.pointerId)return;helmPointer.x=Math.max(-1,Math.min(1,(e.clientX-helmPointer.ox)/100));helmPointer.y=Math.max(-1,Math.min(1,(helmPointer.oy-e.clientY)/100));});
+cvs.addEventListener('pointerdown',e=>{if(pilotId==null||battleMenuOpen())return;helmPointer.id=e.pointerId;helmPointer.ox=e.clientX;helmPointer.oy=e.clientY;cvs.setPointerCapture(e.pointerId);});
+cvs.addEventListener('pointermove',e=>{if(pilotId==null||battleMenuOpen()||helmPointer.id!==e.pointerId)return;helmPointer.x=Math.max(-1,Math.min(1,(e.clientX-helmPointer.ox)/100));helmPointer.y=Math.max(-1,Math.min(1,(helmPointer.oy-e.clientY)/100));});
 function releaseHelmPointer(){helmPointer.id=null;helmPointer.x=helmPointer.y=0;}
 cvs.addEventListener('pointerup',releaseHelmPointer);cvs.addEventListener('pointercancel',releaseHelmPointer);cvs.addEventListener('lostpointercapture',releaseHelmPointer);
 document.getElementById('flightCruise').onclick=()=>{if(pilotId!=null){const s=ships[pilotId];s.pilotCruise=!s.pilotCruise;s.pilotThrottle=1;}};
 document.getElementById('flightNext').onclick=()=>{if(pilotId!=null)pilotTarget(ships[pilotId],true);};document.getElementById('flightExit').onclick=leaveHelm;document.getElementById('helmLeave').onclick=leaveHelm;
 addEventListener('blur',()=>{keys.clear();releaseHelmPointer();});
-for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>setWatchView(b.dataset.view);
+for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{closeOptions();dismissWorldPanel();setWatchView(b.dataset.view);};
 for(const b of document.querySelectorAll('[data-flight]')){b.onpointerdown=e=>{e.preventDefault();keys.add(b.dataset.flight);b.setPointerCapture(e.pointerId);};b.onpointerup=b.onpointercancel=()=>keys.delete(b.dataset.flight);}
 addEventListener('blur',()=>keys.clear());
 /* pointer + pinch */
@@ -19371,7 +19371,7 @@ let pdown=null,pmoved=false;
 const ptrs=new Map();
 let pinch0=null;
 cvs.addEventListener("pointerdown",e=>{
-  if(pilotId!=null)return;watchMode="free";
+  if(pilotId!=null||battleMenuOpen())return;
   ptrs.set(e.pointerId,[e.clientX,e.clientY]);
   cvs.setPointerCapture(e.pointerId);
   if(ptrs.size===1){pdown=[e.clientX,e.clientY];pmoved=false;pinch0=null;}
@@ -19382,9 +19382,10 @@ cvs.addEventListener("pointerdown",e=>{
   }
 });
 cvs.addEventListener("pointermove",e=>{
-  if(!ptrs.has(e.pointerId))return;
+  if(battleMenuOpen()||!ptrs.has(e.pointerId))return;
   ptrs.set(e.pointerId,[e.clientX,e.clientY]);
   if(ptrs.size===2&&pinch0){
+    watchMode="free";
     const p=[...ptrs.values()];
     const d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])||1;
     const ratio=d/pinch0;pinch0=d;
@@ -19398,7 +19399,7 @@ cvs.addEventListener("pointermove",e=>{
   if(!pdown)return;
   const dx=e.clientX-pdown[0],dy=e.clientY-pdown[1];
   if(Math.abs(dx)+Math.abs(dy)>4)pmoved=true;
-  if(!pmoved)return;
+  if(!pmoved)return;watchMode="free";
   if(intro&&!intro.done)endIntro();
   if(sel!=null&&orb){
     if(orb.chase){orb.chase=false;orb.yaw=cam.yaw+Math.PI;orb.pitch=0.28;}
@@ -19408,16 +19409,20 @@ cvs.addEventListener("pointermove",e=>{
   pdown=[e.clientX,e.clientY];
 });
 cvs.addEventListener("pointerup",e=>{
+  if(!ptrs.has(e.pointerId))return;
+  if(battleMenuOpen()){cancelBattleInput();return;}
   ptrs.delete(e.pointerId);
   if(ptrs.size<2)pinch0=null;
   if(ptrs.size===1)pdown=[...ptrs.values()][0];
-  if(pdown&&!pmoved&&ptrs.size===0)(()=>{const id=pickShip(e.clientX,e.clientY);select(id);})();
+  if(pdown&&!pmoved&&ptrs.size===0)(()=>{const id=pickShip(e.clientX,e.clientY);if(id!=null||sel!=null)select(id);})();
   if(ptrs.size===0)pdown=null;
 });
 cvs.addEventListener("pointercancel",e=>{
   ptrs.delete(e.pointerId);if(ptrs.size===0)pdown=null;pinch0=null;
 });
+cvs.addEventListener("lostpointercapture",e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);pdown=null;pinch0=null;pmoved=true;});
 cvs.addEventListener("wheel",e=>{
+  if(battleMenuOpen())return;
   e.preventDefault();watchMode="free";
   if(intro&&!intro.done)endIntro();
   if(sel!=null&&orb)orb.dist=Math.max(12,Math.min(sceneR*2,orb.dist*Math.exp(e.deltaY*0.0012*camLook)));
@@ -19427,11 +19432,14 @@ cvs.addEventListener("wheel",e=>{
   }
 },{passive:false});
 addEventListener("keydown",e=>{
-  if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
   const k=e.code==='Space'?' ':e.key.toLowerCase();
+  if(k==='escape'&&dismissTopMenu()){e.preventDefault();return;}
+  if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
   // Focused controls keep native keyboard activation and navigation.
   if(e.target&&/^(BUTTON|SUMMARY|A)$/.test(e.target.tagName)&&(k===' '||k==='enter'))return;
-  if(k==='tab'&&(document.getElementById('pick').classList.contains('on')||document.getElementById('battleOptions').open||e.target?.closest?.('#quickBar,#pick,#warMenu,#bcHelp,#bcEnd')))return;
+  if((k==='?'||(e.key==='/'&&e.shiftKey))&&!e.repeat&&document.getElementById('bcHelp').hidden===false){closeHelp(true);e.preventDefault();return;}
+  if(battleMenuOpen())return;
+  if(k==='tab'&&e.target?.closest?.('#quickBar,#pick,#warMenu,#bcHelp,#bcEnd'))return;
   if(pilotId!=null&&[' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
   keys.add(k);
   if(pilotId!=null&&k==='c'&&!e.repeat){const s=ships[pilotId];s.pilotCruise=!s.pilotCruise;s.pilotThrottle=1;}
@@ -19442,7 +19450,7 @@ addEventListener("keydown",e=>{
   if(k==="r"&&pilotId==null&&!e.repeat)instantReplay();
   if(k==="b"&&pilotId==null)setWatchView(watchMode==="broadcast"?"action":"broadcast");
   if(k==="m"&&!e.repeat)toggleSound();
-  if((k==="?"||(e.key==="/"&&e.shiftKey))&&!e.repeat){const h=document.getElementById("bcHelp");h.hidden=!h.hidden;}
+  if((k==="?"||(e.key==="/"&&e.shiftKey))&&!e.repeat){openHelp();}
   if(pilotId==null&&!e.repeat){
     if(k===" "||k==="0"){e.preventDefault();togglePause();}
     const rates={"1":.25,"2":.5,"3":1,"4":2,"5":4};if(rates[k]!=null){bc.lastRate=rates[k];setRate(rates[k]);}
@@ -19633,12 +19641,48 @@ function buildPicker(){
   }
   updatePickOdds();
 }
-function showWarMenu(){setNoUi(false);document.getElementById("pick").classList.remove("on");document.getElementById("warMenu").hidden=false;document.body.classList.add("menu-start");document.getElementById("menuCurate").focus?.();}
+function battleMenuOpen(){
+  return document.body.classList.contains("menu-start")||document.getElementById("pick").classList.contains("on")||document.getElementById("battleOptions").open===true||document.getElementById("bcHelp").hidden===false||document.getElementById("bcEnd").hidden===false;
+}
+function dismissWorldPanel(){return typeof COSMOS!=="undefined"&&COSMOS?.dismissPanel?.()||false;}
+function cancelBattleInput(){
+  keys.clear();
+  const helmId=helmPointer.id;releaseHelmPointer();
+  if(helmId!=null)try{cvs.releasePointerCapture(helmId);}catch(e){}
+  for(const id of ptrs.keys())try{cvs.releasePointerCapture(id);}catch(e){}
+  ptrs.clear();pdown=null;pinch0=null;pmoved=false;
+}
+function closeOptions(focus=false){
+  document.getElementById("battleOptions").open=false;document.getElementById("menuBackdrop").hidden=true;
+  if(focus)document.getElementById("battleOptions").querySelector("summary")?.focus?.();
+}
+function syncOptions(){
+  const open=document.getElementById("battleOptions").open;
+  document.getElementById("menuBackdrop").hidden=!open;
+  if(open){cancelBattleInput();dismissWorldPanel();card(null);document.getElementById("bcHelp").hidden=true;hideEndCard();}
+}
+function closeHelp(focus=false){
+  document.getElementById("bcHelp").hidden=true;
+  if(focus)document.getElementById("battleOptions").querySelector("summary")?.focus?.();
+}
+function openHelp(){
+  closeOptions();hideEndCard();dismissWorldPanel();cancelBattleInput();
+  document.getElementById("bcHelp").hidden=false;document.getElementById("bcHelpClose").focus?.();
+}
+function dismissTopMenu(){
+  if(document.getElementById("bcHelp").hidden===false){closeHelp(true);return true;}
+  if(document.getElementById("bcEnd").hidden===false){hideEndCard();document.getElementById("bCurate").focus?.();return true;}
+  if(document.getElementById("pick").classList.contains("on")){closePicker();return true;}
+  if(document.getElementById("battleOptions").open){closeOptions(true);return true;}
+  return dismissWorldPanel();
+}
+function showWarMenu(){closeOptions();closeHelp();hideEndCard();dismissWorldPanel();cancelBattleInput();setNoUi(false);document.getElementById("pick").classList.remove("on");document.getElementById("warMenu").hidden=false;document.body.classList.add("menu-start");document.getElementById("menuCurate").focus?.();}
 function closePicker(){document.getElementById("pick").classList.remove("on");if(!ships.length)showWarMenu();else document.getElementById("bCurate").focus?.();}
-function openPicker(){setNoUi(false);document.getElementById("battleOptions").open=false;document.getElementById("warMenu").hidden=true;document.getElementById("pick").classList.add("on");document.getElementById("pickBack").focus?.();}
+function openPicker(){setNoUi(false);closeOptions();closeHelp();hideEndCard();dismissWorldPanel();cancelBattleInput();document.getElementById("warMenu").hidden=true;document.getElementById("pick").classList.add("on");document.getElementById("pickBack").focus?.();}
 document.getElementById("menuCurate").addEventListener("click",()=>openPicker());
 
 document.getElementById("pickBack").addEventListener("click",()=>closePicker());
+document.getElementById("pick").addEventListener("click",e=>{if(e.target.id==="pick")closePicker();});
 let pickCall=-1;
 for(const b of document.querySelectorAll("#pick [data-call]"))b.addEventListener("click",()=>{pickCall=+b.dataset.call;for(const x of document.querySelectorAll("#pick [data-call]"))x.classList.toggle("on",x===b);});
 document.getElementById("pickGo").addEventListener("click",()=>{
@@ -20571,23 +20615,28 @@ function battleSummary(){
 function hideEndCard(){const el=document.getElementById("bcEnd");if(el)el.hidden=true;document.body.classList.remove("ending");}
 function showEndCard(){
   const el=document.getElementById("bcEnd");if(!el||winner==null||!bc.log)return;
+  if(!el.hidden)return;
+  if(battleMenuOpen()){bc.afterReplayCard=true;return;}
+  closeOptions();closeHelp();dismissWorldPanel();cancelBattleInput();
   const S=battleSummary();bc.summary=S;
   const lines=BC.story(bc.log,S,bc.momentum);
   const called=bc.prediction==null?"":bc.prediction===winner?"<p class=\"bcCall ok\">You called it.</p>":"<p class=\"bcCall\">You called "+escapeHtml(S.names[bc.prediction])+". Not this time.</p>";
   const mvp=S.mvp,crew=mvp&&window.ArmadaCrew?.profile(mvp.seed??mvp.id,mvp.race,mvp.meta?.klass||"");
-  el.innerHTML="<div class=\"bcEndPanel\"><div class=\"eyebrow\">"+BC.fmt(S.duration)+(S.place?" · "+escapeHtml(S.place):"")+"</div><h2>"+escapeHtml(S.names[winner])+" "+escapeHtml((VICTORY_LINE[S.reason]||VICTORY_LINE.annihilation).toLowerCase())+"</h2>"+called+
+  el.innerHTML="<div class=\"bcEndPanel\"><div class=\"dialogHeader\"><h2>Battle result</h2><button type=\"button\" data-end=\"close\">Close</button></div><div class=\"dialogBody\"><div class=\"eyebrow\">"+BC.fmt(S.duration)+(S.place?" · "+escapeHtml(S.place):"")+"</div><h2>"+escapeHtml(S.names[winner])+" "+escapeHtml((VICTORY_LINE[S.reason]||VICTORY_LINE.annihilation).toLowerCase())+"</h2>"+called+
     "<div class=\"bcLosses\"><span>"+SIDE_SHAPE[0]+" "+escapeHtml(S.names[0])+" lost "+S.lost[0]+" of "+S.spawned[0]+(S.escaped[0]?", "+S.escaped[0]+" withdrew":"")+"</span><span>"+SIDE_SHAPE[1]+" "+escapeHtml(S.names[1])+" lost "+S.lost[1]+" of "+S.spawned[1]+(S.escaped[1]?", "+S.escaped[1]+" withdrew":"")+"</span></div>"+
     (mvp?"<div class=\"bcMvp\"><canvas id=\"bcMvpPortrait\" width=\"260\" height=\"150\" aria-label=\"MVP captain\"></canvas><div><div class=\"eyebrow\">MVP"+(S.mvpAce?" · ace":"")+"</div><b>"+escapeHtml(S.mvpName+(S.mvpAce?" “"+S.mvpAce+"”":""))+"</b><div>"+escapeHtml(shipClass(mvp))+" · "+S.mvpKills+" kill"+(S.mvpKills===1?"":"s")+"</div>"+(crew?"<div>"+escapeHtml(crew.role+" "+crew.name)+"</div>":"")+"<div class=\"bcRecord\">"+escapeHtml(BC.serviceRecord(mvp.seed??mvp.id,mvp.meta?.klass))+"</div></div></div>":"")+
     "<ol class=\"bcStory\">"+lines.map(l=>"<li>"+escapeHtml(l)+"</li>").join("")+"</ol>"+
     "<div class=\"bcEndButtons\"><button type=\"button\" data-end=\"highlights\">▶ Highlights</button><button type=\"button\" data-end=\"replay\">↺ Last moment</button><button type=\"button\" data-end=\"png\">Save card</button>"+(typeof MediaRecorder!=="undefined"?"<button type=\"button\" data-end=\"webm\">Record clip</button>":"")+
-    "<button type=\"button\" data-end=\"next\" class=\"primary\">Next war</button><button type=\"button\" data-end=\"choose\">Choose fleets</button></div></div>";
-  el.hidden=false;document.body.classList.add("ending");
+    "<button type=\"button\" data-end=\"next\" class=\"primary\">Next war</button><button type=\"button\" data-end=\"choose\">Choose fleets</button></div></div></div>";
+  bc.endDone=true;bc.afterReplayCard=false;el.hidden=false;document.body.classList.add("ending");
+  el.querySelector('[data-end="close"]')?.focus?.();
   if(crew)try{window.ArmadaCrew.draw(document.getElementById("bcMvpPortrait"),crew,{fear:0,hull:mvp.hp/Math.max(1,mvp.hpMax),hit:0,firing:false},0);}catch(e){}
 }
 document.addEventListener?.("click",e=>{
   const b=e.target.closest&&e.target.closest("[data-end]");if(!b)return;
   const k=b.dataset.end;ui("click");
-  if(k==="highlights")playHighlights(false);
+  if(k==="close"){hideEndCard();document.getElementById("bCurate").focus?.();}
+  else if(k==="highlights")playHighlights(false);
   else if(k==="replay"){hideEndCard();instantReplay();bc.afterReplayCard=true;}
   else if(k==="png")saveCard();
   else if(k==="webm")recordHighlights();
@@ -20800,8 +20849,8 @@ function afterFrame(wall,dt){
   updateTags(battleTime);
   updateAudio(wall,dt);
   if(winner!=null&&bc.endShownAt==null){bc.endShownAt=wall+4.5;}
-  if(bc.endShownAt!=null&&wall>=bc.endShownAt&&!replayState&&document.getElementById("bcEnd").hidden&&!bc.endDone){bc.endDone=true;showEndCard();}
-  if(bc.afterReplayCard&&!replayState&&winner!=null){bc.afterReplayCard=false;showEndCard();}
+  if(bc.endShownAt!=null&&wall>=bc.endShownAt&&!replayState&&!battleMenuOpen()&&document.getElementById("bcEnd").hidden&&!bc.endDone){bc.endDone=true;showEndCard();}
+  if(bc.afterReplayCard&&!replayState&&winner!=null&&!battleMenuOpen()){bc.afterReplayCard=false;showEndCard();}
   document.body.classList.toggle("idle",wall-bc.idleAt>3.5&&!document.getElementById("pick").classList.contains("on"));
 }
 addEventListener("pointermove",e=>{bc.idleAt=performance.now()/1000;hoverLabel(e);},{passive:true});
@@ -20824,7 +20873,7 @@ function setRate(r){warClock.setRate(r);syncPauseButton();ui("tick");updateHud(0
 function bcReset(){
   if(!bc.log)return;
   bc.log.clear();bc.feed.clear();bc.momentum.reset();bc.director.reset();bc.ticker.length=0;bc.shownFeed="";bc.duelSeen.clear();bc.cloakSeen.clear();
-  bc.lastBigEvent=null;bc.pendingClips.length=0;bc.caption=null;bc.captionQueue=[];bc.captionSeen=new Map();bc.plan=null;bc.flashLog.length=0;bc.endShownAt=null;bc.endDone=false;bc.summary=null;bc.combat=0;
+  bc.lastBigEvent=null;bc.pendingClips.length=0;bc.caption=null;bc.captionQueue=[];bc.captionSeen=new Map();bc.plan=null;bc.flashLog.length=0;bc.endShownAt=null;bc.endDone=false;bc.afterReplayCard=false;bc.summary=null;bc.combat=0;
   if(bc.reel)bc.reel.clear();retireMeshes(0,true);
   if(RP){bc.ring=RP.createRing({seconds:20,hz:10,maxShips:Math.max(64,ships.length+64)});}
   if(replayState){replayRestore();replayState=null;document.body.classList.remove("replaying");}
@@ -21136,6 +21185,7 @@ function rosterDraw(){
 // Hide all UI: the battle alone. U, Esc or the corner chip bring it back.
 let uiPeekTimer=0;
 function setNoUi(on){
+  if(on)closeOptions();
   document.body.classList.toggle("noui",!!on);document.body.classList.remove("uiPeek");
   const b=document.getElementById("uiHide");if(b)b.setAttribute("aria-pressed",String(!!on));
   if(!on)document.getElementById("uiHide")?.blur?.();
@@ -21144,10 +21194,15 @@ document.getElementById("uiHide")?.addEventListener("click",()=>setNoUi(true));
 document.getElementById("uiBack")?.addEventListener("click",()=>setNoUi(false));
 addEventListener("pointermove",()=>{if(!document.body.classList.contains("noui"))return;document.body.classList.add("uiPeek");clearTimeout(uiPeekTimer);uiPeekTimer=setTimeout(()=>document.body.classList.remove("uiPeek"),1800);});
 for(const b of document.querySelectorAll("#bcSpeed [data-rate]"))b.addEventListener("click",()=>{const r=+b.dataset.rate;if(r)bc.lastRate=r;setRate(r===0&&warClock.rate===0?(bc.lastRate||1):r);});
-document.getElementById("bcReplayBtn").addEventListener("click",()=>instantReplay());
+document.getElementById("bcReplayBtn").addEventListener("click",()=>{closeOptions();instantReplay();});
 document.getElementById("bcReplayChip").addEventListener("click",()=>instantReplay());
-document.getElementById("bcHelpBtn").addEventListener("click",()=>{const h=document.getElementById("bcHelp");h.hidden=!h.hidden;});
-document.getElementById("bcHelp").addEventListener("click",e=>{if(e.target.id==="bcHelp")e.currentTarget.hidden=true;});
+document.getElementById("battleOptions").addEventListener("toggle",syncOptions);
+document.getElementById("optionsClose").addEventListener("click",()=>closeOptions(true));
+document.getElementById("menuBackdrop").addEventListener("click",()=>closeOptions(true));
+document.getElementById("bcHelpBtn").addEventListener("click",openHelp);
+document.getElementById("bcHelpClose").addEventListener("click",()=>closeHelp(true));
+document.getElementById("bcHelp").addEventListener("click",e=>{if(e.target.id==="bcHelp")closeHelp(true);});
+document.getElementById("bcEnd").addEventListener("click",e=>{if(e.target.id==="bcEnd"){hideEndCard();document.getElementById("bCurate").focus?.();}});
 document.getElementById("bcTop").addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-hid]");if(!b)return;const id=+b.dataset.hid;if(ships[id]&&!ships[id].dead){select(id,false);ui("click");}});
 document.getElementById("quickPause").addEventListener("click",togglePause);
 document.getElementById("quickMute").addEventListener("click",toggleSound);

@@ -49,6 +49,10 @@ test('keyboard activation and menu Tab remain native, and Space restores the pri
  b.run('openPicker();COSMOS={key(){throw Error("Galaxy must not capture menu Tab");}}');
  b.dispatch('keydown',{key:'Tab',code:'Tab',target:b.elements.get('pickBack'),preventDefault:()=>{prevented=true;}});
  b.run('COSMOS=null;closePicker();setRate(2)');
+ for(const key of [' ','g','w','b'])b.dispatch('keydown',{key,code:key===' '?'Space':key,target:b.elements.get('body'),preventDefault(){}});
+ assert.equal(b.run('warClock.rate'),2,'the title does not accept battle hotkeys');
+ assert.equal(b.run('ships.length'),0);assert.equal(b.run('keys.size'),0);assert.equal(b.elements.get('warMenu').hidden,false);
+ b.start(0,1,42,8);b.run('setRate(2)');
  b.dispatch('keydown',{key:' ',code:'Space',target:b.elements.get('body'),preventDefault(){}});assert.equal(b.run('warClock.rate'),0);
  b.dispatch('keydown',{key:' ',code:'Space',target:b.elements.get('body'),preventDefault(){}});assert.equal(b.run('warClock.rate'),2);
 });

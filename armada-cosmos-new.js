@@ -13,7 +13,7 @@ const TAN=Math.tan(.44);
 let H=null,gl=null,G=null,ok=false,broken=false;
 let site=0,origin=[0,0,0],pending=null,owners=U.freshOwners();
 let burn=[],near=null,nearAlt=0,frameM=null,anim=null,speed=0,lastEye=null,warp=0,flash=0;
-let galaxyView=false,chooser=false,panelKey="",uiAt=0,site0=null,resultFor=-1;
+let galaxyView=false,exploring=false,dismissedWorld=null,chooser=false,panelKey="",uiAt=0,site0=null,resultFor=-1;
 const P={},cityCache=new Map();
 let capMeshes=null,quad=null,dust=null,stars=null,sysSprites=null,box=null,emptyGround=null,fx=null;
 
@@ -440,24 +440,24 @@ function vantage(s){
 }
 function jump(i,then){
   const s=G.systems[i];if(!s||anim)return;
-  H.freeCam();galaxyView=false;chooser=false;
+  H.freeCam();beginExploring();galaxyView=false;
   const to=vantage(s);
   anim={kind:"jump",t:0,sys:s,to,from:eyeG(),dir:norm(sub(to,eyeG())),yaw0:H.cam.yaw,pitch0:H.cam.pitch,v:0,then};
   H.sound?.("jump");
 }
 function showGalaxy(){
-  if(anim)return;H.freeCam();galaxyView=true;chooser=false;
+  if(anim)return;H.freeCam();beginExploring();galaxyView=true;
   const to=[0,U.SPAN*2.5,U.SPAN*.7];
   anim={kind:"jump",t:0,sys:null,to,from:eyeG(),dir:norm(sub(to,eyeG())),yaw0:H.cam.yaw,pitch0:H.cam.pitch,v:0,look:[0,0,0]};
 }
 function descend(s,city){
-  if(anim)return;H.freeCam();galaxyView=false;
+  if(anim)return;H.freeCam();beginExploring();galaxyView=false;
   const centre=add(s.planet,mul(city.dir,s.R)),sunFlat=norm(sub(s.sunDir,mul(city.dir,dot(s.sunDir,city.dir))));
   const side=cross(city.dir,sunFlat),back=norm(add(mul(side,.8),mul(sunFlat,.6)));
   const to=add(add(centre,mul(city.dir,Math.max(650,2600*(city.scale||1)))),mul(back,(city.capital?19000:10000)*(city.scale||1)));
   anim={kind:"fly",t:0,T:3.4,sys:s,from:eyeG(),to,look:add(centre,mul(city.dir,(city.capital?1900:900)*(city.scale||1))),label:city.name};
 }
-function orbit(s){if(anim)return;H.freeCam();anim={kind:"fly",t:0,T:2.6,sys:s,from:eyeG(),to:vantage(s),look:s.planet};}
+function orbit(s){if(anim)return;H.freeCam();beginExploring();galaxyView=false;anim={kind:"fly",t:0,T:2.6,sys:s,from:eyeG(),to:vantage(s),look:s.planet};}
 function stepAnim(dt){
   const a=anim;a.t+=dt;
   if(a.kind==="fly"){
@@ -490,6 +490,8 @@ function stepAnim(dt){
 }
 function update(wall,dt){
   if(!H)return false;
+  // Selecting a battle camera also ends an earlier exploration session.
+  if(exploring&&!anim&&H.state().watchMode!=="free")resetExploring();
   locate();
   if(anim)stepAnim(dt);
   const e=eyeG();
@@ -783,7 +785,7 @@ function save(){try{localStorage.setItem("tributeCosmos1",JSON.stringify({owners
 // The engine asks where this war is. Every war is over somebody's homeworld.
 function siteFor(attacker,defender){
   site=U.siteFor(owners,attacker,defender,pending);pending=null;
-  origin=G.systems[site].site.slice();site0=site;resultFor=-1;anim=null;lastEye=null;galaxyView=false;chooser=false;panelKey="";
+  origin=G.systems[site].site.slice();site0=site;resultFor=-1;anim=null;lastEye=null;galaxyView=false;resetExploring();
   return U.engineSystem(site,H.sceneR,window.ArmadaSystems&&window.ArmadaSystems.battlefield);
 }
 function invade(race,world){
@@ -812,6 +814,14 @@ function warState(){
 const short=i=>H.fleetTitle(H.RACE_DEFS[i].name).replace(/^The /,"");
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
 const el=id=>document.getElementById(id);
+function hidePanel(){const panel=el("uniPanel");if(panel)panel.hidden=true;panelKey="";}
+function beginExploring(){exploring=true;dismissedWorld=null;chooser=false;hidePanel();}
+function resetExploring(){galaxyView=false;exploring=false;dismissedWorld=null;chooser=false;hidePanel();}
+function watchBattle(){anim=null;galaxyView=false;resetExploring();H.watchBattle();}
+function dismissPanel(){
+  const panel=el("uniPanel");if(!panel||panel.hidden)return false;
+  dismissedWorld=near?near.i:null;chooser=false;hidePanel();return true;
+}
 const CSS=`
 #uniDock{position:fixed;left:0;right:0;bottom:82px;z-index:11;display:none;align-items:center;gap:8px;height:48px;padding:0 10px calc(env(safe-area-inset-bottom));box-sizing:content-box;background:linear-gradient(#0b1219d9,#070b10f5);border-top:1px solid #3b4b59;font:12px system-ui;color:#dce5ec}
 #uniDock button{font:600 12px system-ui;color:#e8edf2;background:#1d2b38;border:1px solid #4b6072;border-radius:6px;height:34px;padding:0 10px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:6px;flex:0 0 auto}
@@ -822,8 +832,10 @@ const CSS=`
 #uniStatus b{display:block;color:#e8edf2;font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
 #uniChips{display:flex;gap:6px;overflow-x:auto;flex:1 1 auto;padding:6px 0;scrollbar-width:thin;scrollbar-color:#3b4b59 transparent}
 #uniChips svg{flex:0 0 auto}
-#uniPanel{position:fixed;left:16px;bottom:calc(146px + env(safe-area-inset-bottom));z-index:10;width:min(330px,calc(100vw - 32px));max-height:calc(100dvh - 240px);overflow:auto;box-sizing:border-box;padding:14px 16px;background:#0e1820ee;border:1px solid #4b6072;border-radius:10px;color:#e3eaef;font:13px/1.5 system-ui;box-shadow:0 8px 40px #000a}
+#uniPanel{position:fixed;left:16px;bottom:calc(146px + env(safe-area-inset-bottom));z-index:10;display:flex;flex-direction:column;width:min(330px,calc(100vw - 32px));max-height:calc(100dvh - 240px);overflow:hidden;box-sizing:border-box;background:#0e1820ee;border:1px solid #4b6072;border-radius:10px;color:#e3eaef;font:13px/1.5 system-ui;box-shadow:0 8px 40px #000a}
 #uniPanel[hidden],#uniPrompt[hidden]{display:none}
+#uniPanel .uniPanelHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;padding:6px 12px;border-bottom:1px solid #364b5b;color:#b5c7d4;font-weight:600}
+#uniPanel .uniPanelBody{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 16px 16px}
 #uniPanel h2{margin:2px 0 0;font:700 30px/1 "Saira Condensed",system-ui;letter-spacing:.07em;text-transform:uppercase}
 #uniPanel .eyebrow{font:600 10px "IBM Plex Mono",monospace;letter-spacing:.2em;color:#9fb4c4;text-transform:uppercase}
 #uniPanel .own{display:flex;align-items:center;gap:8px;margin:8px 0;font-weight:600}
@@ -845,15 +857,17 @@ const CSS=`
 #uniFx{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
 #uniFlash{position:fixed;inset:0;z-index:4;pointer-events:none;background:#dfeeff;opacity:0}
 #uniPrompt{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:12;font:600 13px system-ui;color:#fff;background:#e2573a;border:1px solid #ff9a7c;border-radius:20px;padding:10px 18px;cursor:pointer;box-shadow:0 6px 24px #000a}
-body.cosmos.away #uniDock{display:flex}body.cosmos #card{bottom:172px}body.cosmos #bcCaption{bottom:166px}body.cosmos #bcReplayChip{bottom:122px}body.cosmos #uiBack{bottom:64px}
+body.cosmos.away #uniDock{display:flex}body.cosmos.away #card{bottom:172px}body.cosmos #bcCaption{bottom:166px}body.cosmos #bcReplayChip{bottom:122px}body.cosmos #uiBack{bottom:64px}
 body.menu-start #uniDock,body.menu-start #uniPanel,body.menu-start #uniTags,body.menu-start #uniPrompt,body.piloting #uniDock,body.piloting #uniPanel,body.ending #uniPanel,body.replaying #uniPanel,body.replaying #uniTags,body.intro #uniPanel{display:none}
 body.cosmos.away #bcTop,body.cosmos.away #bcFeed,body.cosmos.away #bcTicker,body.cosmos.away #bcCaption,body.cosmos.away #bcPlan,body.cosmos.away #bcObjective,body.cosmos.away #bcTags,body.cosmos.away #bcMomentum,body.cosmos.away #bcMomentumLabel,body.cosmos.away #watchDock,body.cosmos.away #bcSpeed,body.cosmos.away #bcReplayChip,body.cosmos.away #card{display:none!important}
 body.noui>#uniFx:not(#a):not(#b):not(#c),body.noui>#uniFlash:not(#a):not(#b):not(#c){visibility:visible!important}
 body.idle #uniDock{opacity:.25;transition:opacity 1.2s}#uniDock{transition:opacity .3s}
-@media(max-width:820px){
- #uniStatus{display:none}#uniDock{gap:6px;padding-left:6px;padding-right:6px}#uniDock button{height:38px}
+@media(max-width:820px),(max-height:500px),(pointer:coarse){
+ #uniStatus{display:none}#uniDock{gap:6px;height:56px;padding:0 6px}#uniDock button{height:44px;min-width:44px}
  #uniDock{bottom:calc(82px + env(safe-area-inset-bottom))}
- #uniPanel{left:10px;bottom:calc(146px + env(safe-area-inset-bottom));max-height:46dvh;width:calc(100vw - 20px)}#uniPanel h2{font-size:24px}
+ #uniPanel{left:10px;bottom:calc(150px + env(safe-area-inset-bottom));max-height:min(52dvh,calc(100dvh - 166px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));width:min(520px,calc(100vw - 20px))}#uniPanel h2{font-size:24px}
+ #uniPanel button,#uniPanel .cities button,#uniPanel .fleets button{min-height:44px;font-size:13px}
+ #uniPrompt,.uniTag{min-height:44px}
 }`;
 function dom(){
   const style=document.createElement("style");style.textContent=CSS;document.head.appendChild(style);
@@ -862,21 +876,23 @@ function dom(){
   const tags=mk("div","uniTags");
   G.systems.forEach(s=>{const b=document.createElement("button");b.className="uniTag";b.type="button";b.dataset.w=s.i;b.innerHTML="<span></span><i></i>";b.style.display="none";tags.appendChild(b);s.tag=b;});
   tags.addEventListener("click",e=>{const b=e.target.closest(".uniTag");if(b)jump(+b.dataset.w);});
-  mk("aside","uniPanel").hidden=true;
+  const panel=mk("aside","uniPanel");panel.hidden=true;panel.setAttribute("aria-label","World information");
   const prompt=mk("button","uniPrompt");prompt.type="button";prompt.hidden=true;
   prompt.addEventListener("click",()=>{if(prompt.dataset.race)invade(+prompt.dataset.race,+prompt.dataset.world);});
   const dock=mk("nav","uniDock","<button type=\"button\" id=\"uniGalaxy\" title=\"See the whole galaxy (Tab)\">◎ Galaxy</button><button type=\"button\" id=\"uniBattle\" title=\"Back to the battle\">⚔ Battle</button><div id=\"uniStatus\"></div><div id=\"uniChips\" role=\"group\" aria-label=\"Homeworlds\"></div>");
   dock.setAttribute("aria-label","The galaxy");
   el("uniGalaxy").addEventListener("click",showGalaxy);
-  el("uniBattle").addEventListener("click",()=>{anim=null;galaxyView=false;H.watchBattle();});
+  el("uniBattle").addEventListener("click",watchBattle);
   el("uniChips").addEventListener("click",e=>{const b=e.target.closest("[data-w]");if(b)jump(+b.dataset.w);});
   el("uniChips").addEventListener("wheel",e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){el("uniChips").scrollLeft+=e.deltaY;e.preventDefault();}},{passive:false});
   el("uniPanel").addEventListener("click",e=>{
-    const b=e.target.closest("button");if(!b||!near)return;const a=b.dataset.act;
+    const b=e.target.closest("button");if(!b)return;const a=b.dataset.act;
+    if(a==="close"){dismissPanel();el("uniGalaxy").focus?.();return;}
+    if(!near)return;
     if(a==="orbit")orbit(near);else if(a==="city")descend(near,near.cities[+b.dataset.c]);
     else if(a==="invade"){chooser=!chooser;panelKey="";refreshUi();}
     else if(a==="fleet")invade(+b.dataset.r,near.i);
-    else if(a==="watch"){galaxyView=false;H.watchBattle();}
+    else if(a==="watch")watchBattle();
     else if(a==="restore")liberate();
   });
   document.body.classList.add("cosmos");
@@ -905,7 +921,10 @@ function refreshUi(){
   el("uniBattle").style.display=st.ships&&st.ships.length?"":"none";
   el("uniGalaxy").classList.toggle("on",galaxyView&&!inSys);
   // the world panel
-  const panel=el("uniPanel"),show=inSys&&st.pilotId==null&&(away||st.watchMode==="free")&&!anim;
+  // Free camera is also entered by an ordinary battle tap. Only deliberate
+  // galaxy navigation opts in to world information, and Close stays closed.
+  if(inSys&&dismissedWorld!=null&&dismissedWorld!==near.i)dismissedWorld=null;
+  const panel=el("uniPanel"),show=inSys&&exploring&&st.watchMode==="free"&&st.pilotId==null&&!st.menuOpen&&dismissedWorld!==near.i&&!anim;
   if(!show){panel.hidden=true;panelKey="";}
   else{
     const s=near,o=owners[s.i],battle=live&&site0===s.i,low=nearAlt<s.R*.03&&!chooser,k=[s.i,o,battle,chooser,low,st.sideRace.join()].join("|");
@@ -923,18 +942,18 @@ function refreshUi(){
       h+="<div class=\"eyebrow\" style=\"margin-top:12px\">Fly down to a city</div><div class=\"row cities\">"+s.cities.map((c,i)=>"<button data-act=\"city\" data-c=\""+i+"\">"+(c.capital?"★ ":"")+esc(c.name)+"</button>").join("")+"</div>";
       if(owners.some((v,i)=>v!==i))h+="<div class=\"row\"><button data-act=\"restore\" style=\"opacity:.7\">Restore the old borders</button></div>";
       }
-      panel.innerHTML=h;
+      panel.innerHTML="<div class=\"uniPanelHeader\"><span>World information</span><button type=\"button\" data-act=\"close\" aria-label=\"Close world information\">Close</button></div><div class=\"uniPanelBody\">"+h+"</div>";
     }
     panel.hidden=false;
   }
   // at the helm over somebody else's world: the fleet is one word away
   const prompt=el("uniPrompt"),ship=st.pilotId!=null?st.ships[st.pilotId]:null;
-  if(ship&&inSys&&!(live&&site0===near.i)&&owners[near.i]!==ship.race&&nearAlt<near.R*8){
+  if(!st.menuOpen&&ship&&inSys&&!(live&&site0===near.i)&&owners[near.i]!==ship.race&&nearAlt<near.R*8){
     prompt.textContent="⚔ Call "+short(ship.race)+" to attack "+near.name+" · Enter";prompt.dataset.race=ship.race;prompt.dataset.world=near.i;prompt.hidden=false;
   }else{prompt.hidden=true;delete prompt.dataset.race;}
 }
 function placeTags(m,e){
-  const st=H.state(),show=st.pilotId==null&&!document.body.classList.contains("menu-start")&&!document.body.classList.contains("noui")&&(st.watchMode==="free"||galaxyView||anim)&&(!near||nearAlt>near.R*.5);
+  const st=H.state(),show=st.pilotId==null&&!st.menuOpen&&!document.body.classList.contains("menu-start")&&!document.body.classList.contains("noui")&&(st.watchMode==="free"||galaxyView||anim)&&(!near||nearAlt>near.R*.5);
   const w=innerWidth,h=innerHeight,placed=[];
   for(const s of G.systems){
     const t=s.tag;if(!t)continue;
@@ -973,8 +992,8 @@ function drawFx(dt){
   }
 }
 function key(k,e){
-  if(!H||document.body.classList.contains("menu-start"))return false;
-  if(k==="tab"){e.preventDefault();if(galaxyView&&!anim){galaxyView=false;H.watchBattle();}else showGalaxy();return true;}
+  if(!H||H.state().menuOpen||document.body.classList.contains("menu-start"))return false;
+  if(k==="tab"){e.preventDefault();if(galaxyView&&!anim)watchBattle();else showGalaxy();return true;}
   if(k==="enter"){const p=el("uniPrompt");if(p&&!p.hidden&&p.dataset.race){invade(+p.dataset.race,+p.dataset.world);return true;}}
   if((k==="pagedown"||k==="pageup"||k==="."||k===",")&&H.state().pilotId==null){
     const order=G.systems.map(s=>s.i),at=near?order.indexOf(near.i):0,next=order[(at+(k==="pagedown"||k==="."?1:order.length-1))%order.length];
@@ -988,7 +1007,7 @@ function init(host){
   try{dom();}catch(err){console.error("cosmos ui",err);}
   return api;
 }
-const api={init,siteFor,update,flyStep,wheelScale,cameraMove,cruiseCap,drawSky,drawOpaque,drawTransparent,onWinner,key,jump,showGalaxy,invade,descend,
+const api={init,siteFor,update,flyStep,wheelScale,cameraMove,cruiseCap,drawSky,drawOpaque,drawTransparent,onWinner,key,jump,showGalaxy,invade,descend,dismissPanel,
   get driving(){return !!anim;},get owners(){return owners.slice();},get site(){return site0;},get near(){return near;},
   finish(){for(let i=0;i<200&&anim;i++){locate();stepAnim(.1);}flash=0;warp=0;},
   debug(){return {near:near&&near.name,nearAlt,speed,warp,broken,ok,homeworldDraws,site:site0,origin,anim:anim&&anim.kind};}};
