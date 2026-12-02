@@ -66,7 +66,7 @@ precision highp float;
 in vec3 vDir;in vec3 vRel;in vec3 vOff;
 uniform vec3 uSunCol,uSea,uL1,uL2,uL3,uIce,uCloudC,uGlow,uCityCol,uEyeR,uCE,uCN,uCityO;
 uniform vec4 uP1,uP2,uP3,uCity[16];
-uniform int uNC,uNear;uniform sampler2D uGroundMap;uniform float uR,uOct;
+uniform int uNC,uNear;uniform float uCityCore[16];uniform sampler2D uGroundMap;uniform float uR,uOct;
 out vec4 o;
 ${NOISE}${ATMO}
 float ridged(vec3 p){float s=0.,a=.5;for(int i=0;i<4;i++){float n=1.-abs(2.*noise3(p)-1.);s+=a*n*n;p=p*2.1+vec3(7.3,1.7,4.1);a*=.5;}return s;}
@@ -111,7 +111,7 @@ void main(){
       vec2 p2;
       if(ci==uNear)p2=uCityO.xy+vec2(dot(uCE,vOff),dot(uCN,vOff));
       else{vec3 rf=abs(cd.y)>.9?vec3(1.,0.,0.):vec3(0.,1.,0.),E=normalize(cross(rf,cd)),Nn=cross(cd,E),dq=(q-cd)*uR;p2=vec2(dot(dq,E),dot(dq,Nn));}
-      float core=ci==0?21000.:9000.,pf=max(length(fwidth(p2)),1.);
+      float core=uCityCore[ci],pf=max(length(fwidth(p2)),1.);
       vec2 uv=p2/core;
       float axis=.17*p2.x+core*(-.18+.13*sin(4.8*uv.x+.4));
       float across=p2.y-axis;
@@ -119,6 +119,8 @@ void main(){
       vec2 grid=across<0.?vec2(dot(p2,vec2(.894427,.447214)),dot(p2,vec2(-.447214,.894427))):p2;
       float street=line(grid,500.,34.),avenue=line(grid,2500.,80.);
       float park=1.-smoothstep(core*.023-pf,core*.045+pf,abs(across));
+      float parkParcel=min(length((uv+vec2(.46,-.06))/vec2(.12,.21)),length((uv-vec2(.36,.48))/vec2(.16,.09)));
+      park=max(park,(1.-smoothstep(.95,1.05,parkParcel))*(1.-smoothstep(.55,.95,uP2.x)));
       float bankDistance=abs(abs(across)-core*.042);
       float quay=(1.-smoothstep(38.,90.+pf,bankDistance))*min(1.,180./pf);
       float viaductDistance=abs(fract(grid.x/5000.+.5)-.5)*5000.;
@@ -138,17 +140,17 @@ void main(){
       vec3 districtGround=mix(masonry*.7,masonry,districts);
       districtGround=mix(districtGround,masonry*.35,max(street,avenue)*(1.-park));
       districtGround=mix(districtGround,mix(uL1,masonry*.29,.52),park);
-      districtGround=mix(districtGround,masonry*(1.0+.55*blockVariation),imprint.g);
+      districtGround=mix(districtGround,masonry*(.45+.45*blockVariation),imprint.g);
       col=mix(col,districtGround,urban*(.63+.31*districts));
-      col*=mix(1.,.40+.60*imprint.r,urban);
+      col*=mix(1.,.22+.78*imprint.r,urban);
       float hubLights=mix(.11,.35,districts)*(.45+.55*blockVariation)*(1.-park);
       float avenueRuns=.48+.52*noise3(vec3(grid/6800.,seed));
       float parcels=hash2(floor(grid/560.));
       float occupied=mix(.47,smoothstep(.16,.91,parcels),1.-smoothstep(170.,560.,pf));
       float neighbourhood=smoothstep(.27,.76,noise3(vec3(grid/2900.,seed+6.)));
       float roomLights=imprint.g*(.75+1.7*hubs)+(.07+.43*occupied)*neighbourhood;
-      cityL=urban*(hubLights*.38+(1.-park)*(roomLights+.28*street+1.55*avenue*avenueRuns)+
-        .65*quay*neighbourhood+.72*viaduct)+suburbs*(1.-urban)*(.09+.48*occupied*neighbourhood+.60*avenue);
+      cityL=urban*(hubLights*.38+(1.-park)*(roomLights+.12*street+1.10*avenue*avenueRuns)*(.18+.82*smoothstep(65.,300.,pf))+
+        .25*quay*neighbourhood+.30*viaduct)+suburbs*(1.-urban)*(.09+.48*occupied*neighbourhood+.60*avenue);
       districtLights=mix(uCityCol,vec3(.58,.80,1.),.32*neighbourhood);
     }
     float vein=1.-abs(2.*noise3(q*95.+seed)-1.),block=noise3(q*330.+seed);
@@ -251,7 +253,9 @@ void main(){
   float r2=dot(g,g),drop=-r2/(2.*uR)-r2*r2/(8.*uR*uR*uR);
   vec3 up=normalize(uU+(uE*g.x+uN*g.y)/uR);
   vRel=uCityRel+uE*g.x+uN*g.y+uU*drop+up*(lp.y-10.);
-  vec3 n=vec3(aNrm.x*c-aNrm.z*s,aNrm.y+(1.-aMisc.y)*.25*(1.-abs(aNrm.y)),aNrm.x*s+aNrm.z*c);
+  vec3 localN=aNrm.y>.5?vec3(0.,1.,0.):normalize(vec3(aNrm.x/aSize.x,
+    (1.-aMisc.y)*dot(aNrm.xz,plan)/max(1.,aSize.z),aNrm.z/aSize.y));
+  vec3 n=vec3(localN.x*c-localN.z*s,localN.y,localN.x*s+localN.z*c);
   vN=uE*n.x+uN*n.z+uU*n.y;
   bool bevel=abs(aNrm.x*aNrm.z)>.1;
   float wdt=bevel?length(aSize.xy)*(.5-corner):(abs(aNrm.x)>.5?aSize.y:aSize.x)*2.*corner;
@@ -261,7 +265,7 @@ void main(){
 const CITY_FS=`#version 300 es
 precision highp float;
 in vec3 vN;in vec3 vRel;in vec2 vUV;in vec4 vI;
-uniform vec3 uCol,uCityCol,uSunCol,uAmb,uEyeR;uniform float uStyle,uNight,uBurn,uT,uR;
+uniform vec3 uCol,uCityCol,uSunCol,uAmb,uEyeR;uniform float uStyle,uDensity,uNight,uBurn,uT,uR;
 out vec4 o;
 float hash2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 ${ATMO}
@@ -269,31 +273,38 @@ void main(){
   vec3 N=normalize(vN),E=normalize(-vRel);
   float seed=vI.x,roof=step(.5,vI.w),height=mix(vUV.y/max(vI.y,1.),1.,roof);
   float sun=max(dot(N,uSunDir),0.);
-  float finish=hash2(vec2(seed,3.)),glass=smoothstep(.22,.86,finish);
-  vec3 stone=uCol*mix(vec3(1.10,1.02,.89),vec3(.87,.97,1.12),finish);
-  vec3 skyGlass=mix(vec3(.105,.17,.22),stone*.79,.36+.42*max(0.,reflect(-E,N).y));
-  vec2 spacing=uStyle<1.5?vec2(9.,8.):uStyle<2.5?vec2(14.,11.):uStyle<3.5?vec2(30.,26.):vec2(13.,19.);
+  float finish=hash2(vec2(seed,3.)),palette=hash2(vec2(floor(seed),17.));
+  float heightClass=smoothstep(180.,1000.,vI.y),glass=smoothstep(.45,.90,finish)*(.3+.7*heightClass);
+  vec3 mineral=palette<.24?vec3(.31,.14,.09):palette<.49?vec3(.53,.44,.29):palette<.73?vec3(.13,.21,.25):vec3(.32,.34,.32);
+  mineral=mix(mineral,vec3(.11,.15,.19),heightClass*.48);
+  mineral=mix(mineral,mix(vec3(.13,.14,.17),vec3(.32,.25,.18),palette),uDensity*.72);
+  vec3 stone=mix(mineral,uCol,.28)*(.60+.42*finish);
+  vec3 reflectedSky=mix(vec3(.035,.055,.070),vec3(.15,.23,.29),max(0.,reflect(-E,N).y));
+  vec3 skyGlass=mix(reflectedSky,stone*.42,.25);
+  vec2 spacing=uStyle<1.5?vec2(7.,4.2):uStyle<2.5?vec2(10.,6.5):uStyle<3.5?vec2(30.,26.):vec2(13.,19.);
   vec2 uv=vUV/spacing,fw=max(fwidth(uv),vec2(.001));
   vec2 gap=abs(fract(uv+.5)-.5);
   vec2 pane=mix(vec2(.72,.68),smoothstep(vec2(.09,.12)-fw*.5,vec2(.09,.12)+fw*.5,gap),1.-smoothstep(vec2(.28),vec2(.92),fw));
   float windows=pane.x*pane.y*(1.-roof);
   float fins=mix(.1,1.-smoothstep(.025,.10+fw.x*.08,abs(fract(uv.x/7.+.5)-.5)),1.-smoothstep(1.,4.,fw.x));
   float mechanical=mix(.06,1.-smoothstep(.024,.07+fw.y*.03,abs(fract(uv.y/16.+.5)-.5)),1.-smoothstep(1.,5.,fw.y));
-  vec3 facade=mix(stone,skyGlass,windows*(.30+.60*glass));
+  vec3 facade=mix(stone,skyGlass,windows*(.12+.72*glass));
   facade*=1.-.25*fins-.27*mechanical;
   // Roof panels and a parapet catch the low sun in views from above.
-  vec3 roofMat=stone*(.90+.12*pane.x*pane.y);
+  vec3 roofMat=mix(stone,vec3(.065,.075,.085),.30+palette*.35)*(.58+.20*pane.x*pane.y);
+  float roofEdge=max(abs(vUV.x),abs(vUV.y));
+  roofMat+=uSunCol*.015*smoothstep(24.,30.,roofEdge);
   facade=mix(facade,roofMat,roof);
   float sky=clamp(N.y*.5+.5,0.,1.);
-  float ambientOcclusion=.70+.30*smoothstep(0.,.45,height);
-  vec3 reflected=pow(max(dot(reflect(-uSunDir,N),E),0.),28.)*uSunCol*(.13+.26*glass);
+  float ambientOcclusion=.43+.57*smoothstep(0.,.65,height);
+  vec3 reflected=pow(max(dot(reflect(-uSunDir,N),E),0.),38.)*uSunCol*(.035+.22*glass)*(1.-roof);
   vec3 lit=(facade*(uSunCol*sun+uAmb*(.67+.5*sky))+reflected)*ambientOcclusion;
   // Group illuminated floors into occupied wings; preserve their average when subpixel.
   vec2 wingUV=vUV/vec2(45.,35.);
   float wing=mix(.36,hash2(floor(wingUV)+seed),1.-smoothstep(.25,1.,max(fwidth(wingUV.x),fwidth(wingUV.y))));
   float floorLight=mix(.34,hash2(vec2(seed,floor(uv.y))),1.-smoothstep(.30,1.,fw.y));
   vec3 lamp=mix(uCityCol,vec3(.53,.79,1.),.65*smoothstep(.43,.82,finish));
-  vec3 em=lamp*windows*uNight*(.055+1.05*wing*floorLight)*(1.-fins)*(1.-mechanical);
+  vec3 em=lamp*windows*uNight*(.018+.60*wing*floorLight)*(1.-fins)*(1.-mechanical);
   if(vI.z>.5)em+=lamp*(1.-roof)*smoothstep(.955,.98,height)*.40;
   if(uBurn>0.){float hit=step(1.-uBurn*.6,hash2(vec2(seed,9.)));em=em*(1.-hit)+vec3(1.,.34,.06)*hit*(1.-height)*(2.2+1.2*sin(uT*9.+seed));lit*=1.-.6*hit;}
   vec3 T,ins=scatter(uEyeR,normalize(vRel),length(vRel)/uR,T,3);
@@ -443,8 +454,8 @@ function descend(s,city){
   if(anim)return;H.freeCam();galaxyView=false;
   const centre=add(s.planet,mul(city.dir,s.R)),sunFlat=norm(sub(s.sunDir,mul(city.dir,dot(s.sunDir,city.dir))));
   const side=cross(city.dir,sunFlat),back=norm(add(mul(side,.8),mul(sunFlat,.6)));
-  const to=add(add(centre,mul(city.dir,2600)),mul(back,city.capital?19000:10000));
-  anim={kind:"fly",t:0,T:3.4,sys:s,from:eyeG(),to,look:add(centre,mul(city.dir,city.capital?2600:900)),label:city.name};
+  const to=add(add(centre,mul(city.dir,Math.max(650,2600*(city.scale||1)))),mul(back,(city.capital?19000:10000)*(city.scale||1)));
+  anim={kind:"fly",t:0,T:3.4,sys:s,from:eyeG(),to,look:add(centre,mul(city.dir,(city.capital?1900:900)*(city.scale||1))),label:city.name};
 }
 function orbit(s){if(anim)return;H.freeCam();anim={kind:"fly",t:0,T:2.6,sys:s,from:eyeG(),to:vantage(s),look:s.planet};}
 function stepAnim(dt){
@@ -495,6 +506,28 @@ function update(wall,dt){
 function flyStep(dt,boost){
   const st=H.state(),e=[H.cam.ex,H.cam.ey,H.cam.ez],fromBattle=st.ships&&st.ships.length?Math.hypot(e[0],e[1],e[2]):1e9;
   return U.flightSpeed(surfaceDistance(eyeG()),fromBattle,boost)*dt;
+}
+let cityCollision=null;
+function cameraMove(from,to,radius=3){
+  if(!near||anim||nearAlt>18000)return {position:to,hit:false};
+  const s=near,globalTo=add(origin,to);
+  let chosen=null,distance=Infinity;
+  for(const ct of s.cities){
+    const center=add(s.planet,mul(ct.dir,s.R)),d=len(sub(globalTo,center));
+    if(d<ct.core+18000&&d<distance){distance=d;chosen=ct;}
+  }
+  if(!chosen)return {position:to,hit:false};
+  const budget=H.state().quality==="low"?5000:12000;
+  if(!cityCollision||cityCollision.city!==chosen||cityCollision.budget!==budget){
+    const data=U.skyline(chosen,s.def.arch,budget);
+    cityCollision={city:chosen,budget,index:U.cityCollisionIndex(data,s.R,s.def.arch.style,s.def.arch.lean)};
+  }
+  const center=add(s.planet,mul(chosen.dir,s.R));
+  const local=p=>{const d=sub(add(origin,p),center);return [dot(d,chosen.e),dot(d,chosen.dir),dot(d,chosen.n)];};
+  const result=U.cityMove(cityCollision.index,local(from),local(to),radius);
+  if(!result.hit)return {position:to,hit:false};
+  const p=result.position;
+  return {position:sub(add(center,add(add(mul(chosen.e,p[0]),mul(chosen.dir,p[1])),mul(chosen.n,p[2]))),origin),hit:true};
 }
 function wheelScale(){
   const st=H.state(),fromBattle=st.ships&&st.ships.length?Math.hypot(H.cam.ex,H.cam.ey,H.cam.ez):1e9;
@@ -594,9 +627,9 @@ function drawPlanet(m,body,s,rel,wall,centre,view){
   let nearest=-1;
   if(home){
     gl.uniform3fv(p.u.uCityCol,cityLight(s));
-    const flat=new Float32Array(64);let best=-2;
-    s.cities.forEach((ct,i)=>{flat.set([ct.dir[0],ct.dir[1],ct.dir[2],ct.r],i*4);const dd=dot(c.axis,ct.dir);if(dd>best){best=dd;nearest=i;}});
-    gl.uniform4fv(p.u.uCity,flat);gl.uniform1i(p.u.uNC,s.cities.length);
+    const flat=new Float32Array(64),cores=new Float32Array(16);let best=-2;
+    s.cities.forEach((ct,i)=>{cores[i]=ct.core;flat.set([ct.dir[0],ct.dir[1],ct.dir[2],ct.r],i*4);const dd=dot(c.axis,ct.dir);if(dd>best){best=dd;nearest=i;}});
+    gl.uniform4fv(p.u.uCity,flat);gl.uniform1fv(p.u.uCityCore,cores);gl.uniform1i(p.u.uNC,s.cities.length);
     const ct=s.cities[nearest],o=mul(sub(c.axis,ct.dir),body.R);
     if(len(o)<4e5){gl.uniform3fv(p.u.uCE,ct.e);gl.uniform3fv(p.u.uCN,ct.n);gl.uniform3f(p.u.uCityO,dot(o,ct.e),dot(o,ct.n),0);}else nearest=-1;
   }else{gl.uniform1i(p.u.uNC,0);gl.uniform3f(p.u.uCityCol,0,0,0);}
@@ -625,13 +658,13 @@ function cityGroundMap(s,ct,buildings){
   ctx.setTransform(scale,0,0,scale,side/2,side/2);
   const elevation=Math.max(.27,dot(ct.dir,s.sunDir)),sx=-dot(ct.e,s.sunDir)/elevation,sy=-dot(ct.n,s.sunDir)/elevation;
   const norm=Math.hypot(sx,sy)||1,nx=-sy/norm,ny=sx/norm;
-  const shadows=new Path2D(),roofs=[new Path2D(),new Path2D(),new Path2D()];
+  const shadows=new Path2D(),contacts=new Path2D(),roofs=[new Path2D(),new Path2D(),new Path2D()];
   for(let i=0;i<buildings.length;i+=9){
     const x=buildings[i],y=buildings[i+1],w=buildings[i+2]*.5,d=buildings[i+3]*.5,h=buildings[i+4];
-    if(h<100)break;
+    if(h<20)continue;
     const angle=buildings[i+5],c=Math.cos(angle),si=Math.sin(angle),taper=buildings[i+6];
     const width=Math.abs(nx*c+ny*si)*w+Math.abs(ny*c-nx*si)*d;
-    if(h>340){
+    if(h>40){
       const tx=x+sx*h,ty=y+sy*h,tip=width*taper;
       shadows.moveTo(x-nx*width,y-ny*width);shadows.lineTo(x+nx*width,y+ny*width);
       shadows.lineTo(tx+nx*tip,ty+ny*tip);shadows.lineTo(tx-nx*tip,ty-ny*tip);shadows.closePath();
@@ -640,8 +673,12 @@ function cityGroundMap(s,ct,buildings){
     const dx=w*c,dy=w*si,ex=-d*si,ey=d*c;
     path.moveTo(x-dx-ex,y-dy-ey);path.lineTo(x+dx-ex,y+dy-ey);
     path.lineTo(x+dx+ex,y+dy+ey);path.lineTo(x-dx+ex,y-dy+ey);path.closePath();
+    const ax=(w+40)*c,ay=(w+40)*si,bx=-(d+40)*si,by=(d+40)*c;
+    contacts.moveTo(x-ax-bx,y-ay-by);contacts.lineTo(x+ax-bx,y+ay-by);
+    contacts.lineTo(x+ax+bx,y+ay+by);contacts.lineTo(x-ax+bx,y-ay+by);contacts.closePath();
   }
   ctx.fillStyle='rgb(65,0,0)';ctx.fill(shadows);
+  ctx.fillStyle='rgb(105,0,0)';ctx.fill(contacts);
   for(let i=0;i<roofs.length;i++){ctx.fillStyle='rgb(226,'+(105+i*63)+',0)';ctx.fill(roofs[i]);}
   const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,canvas);
@@ -661,7 +698,7 @@ function cityMesh(s,ci){
   gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
   [[3,2,0],[4,3,8],[5,4,20]].forEach(([loc,size,off])=>{gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,36,off);gl.vertexAttribDivisor(loc,1);});
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,box.i);gl.bindVertexArray(null);
-  c={vao,buf,ground:cityGroundMap(s,s.cities[ci],data),n:data.length/9,used:performance.now()};cityCache.set(key,c);
+  c={vao,buf,ground:cityGroundMap(s,s.cities[ci],data),data,n:data.length/9,used:performance.now()};cityCache.set(key,c);
   if(cityCache.size>Math.max(5,s.cities.length)){let old=null;for(const [k,v] of cityCache)if(k!==key&&(!old||v.used<cityCache.get(old).used))old=k;const o=cityCache.get(old);gl.deleteVertexArray(o.vao);gl.deleteBuffer(o.buf);gl.deleteTexture(o.ground);cityCache.delete(old);}
   return c;
 }
@@ -670,12 +707,12 @@ function drawCities(m,s,e,wall,view){
   s.cities.forEach((ct,ci)=>{
     const centre=add(relC,mul(ct.dir,s.R)),d=len(centre);if(d>s.R*.5||!sphereInView(view,centre,ct.core*1.6))return;
     if(dot(centre,ct.dir)>0&&d>30000)return;                       // over the horizon, seen from below
-    const mesh=cityMesh(s,ci),count=Math.max(1,Math.min(mesh.n,Math.round(mesh.n*Math.pow(Math.min(1,45000/d),1.4))));
+    const mesh=cityMesh(s,ci),count=U.skylineCount(mesh.data,Math.max(1,Math.min(mesh.n,Math.round(mesh.n*Math.pow(Math.min(1,45000/d),1.4)))));
     if(!bound){
       bound=true;gl.useProgram(p.p);gl.uniformMatrix4fv(p.u.uVP,false,m);atmoUniforms(p,s,s.sunDir,s.sunCol);
       gl.uniform3fv(p.u.uEyeR,mul(relC,-1/s.R));gl.uniform1f(p.u.uR,s.R);
       gl.uniform3fv(p.u.uCol,s.def.arch.col);gl.uniform3fv(p.u.uCityCol,cityLight(s));gl.uniform3fv(p.u.uSunCol,s.sunCol);
-      gl.uniform1f(p.u.uStyle,s.def.arch.style);gl.uniform1f(p.u.uLean,s.def.arch.lean||0);gl.uniform1f(p.u.uBurn,burn[s.i]||0);gl.uniform1f(p.u.uT,wall);
+      gl.uniform1f(p.u.uStyle,s.def.arch.style);gl.uniform1f(p.u.uDensity,s.def.arch.density||0);gl.uniform1f(p.u.uLean,s.def.arch.lean||0);gl.uniform1f(p.u.uBurn,burn[s.i]||0);gl.uniform1f(p.u.uT,wall);
     }
     const mu=dot(ct.dir,s.sunDir),t=Math.min(1,Math.max(0,(mu+.1)/.48)),nf=1-t*t*(3-2*t),day=Math.min(1,Math.max(0,(mu+.05)/.25));
     const a=s.biome.atmo,an=a[0]+a[1]+a[2]||1;
@@ -776,7 +813,7 @@ const short=i=>H.fleetTitle(H.RACE_DEFS[i].name).replace(/^The /,"");
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
 const el=id=>document.getElementById(id);
 const CSS=`
-#uniDock{position:fixed;left:0;right:0;bottom:0;z-index:11;display:flex;align-items:center;gap:8px;height:48px;padding:0 10px calc(env(safe-area-inset-bottom));box-sizing:content-box;background:linear-gradient(#0b1219d9,#070b10f5);border-top:1px solid #3b4b59;font:12px system-ui;color:#dce5ec}
+#uniDock{position:fixed;left:0;right:0;bottom:82px;z-index:11;display:none;align-items:center;gap:8px;height:48px;padding:0 10px calc(env(safe-area-inset-bottom));box-sizing:content-box;background:linear-gradient(#0b1219d9,#070b10f5);border-top:1px solid #3b4b59;font:12px system-ui;color:#dce5ec}
 #uniDock button{font:600 12px system-ui;color:#e8edf2;background:#1d2b38;border:1px solid #4b6072;border-radius:6px;height:34px;padding:0 10px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:6px;flex:0 0 auto}
 #uniDock button:hover{background:#31475a}#uniDock button.on{background:#c0d3e2;color:#172535;border-color:#c0d3e2}
 #uniDock button.war{border-color:#ff8a5c;box-shadow:0 0 10px -2px #ff6a3c}
@@ -785,7 +822,7 @@ const CSS=`
 #uniStatus b{display:block;color:#e8edf2;font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
 #uniChips{display:flex;gap:6px;overflow-x:auto;flex:1 1 auto;padding:6px 0;scrollbar-width:thin;scrollbar-color:#3b4b59 transparent}
 #uniChips svg{flex:0 0 auto}
-#uniPanel{position:fixed;left:16px;bottom:128px;z-index:10;width:min(330px,calc(100vw - 32px));max-height:calc(100dvh - 240px);overflow:auto;box-sizing:border-box;padding:14px 16px;background:#0e1820ee;border:1px solid #4b6072;border-radius:10px;color:#e3eaef;font:13px/1.5 system-ui;box-shadow:0 8px 40px #000a}
+#uniPanel{position:fixed;left:16px;bottom:calc(146px + env(safe-area-inset-bottom));z-index:10;width:min(330px,calc(100vw - 32px));max-height:calc(100dvh - 240px);overflow:auto;box-sizing:border-box;padding:14px 16px;background:#0e1820ee;border:1px solid #4b6072;border-radius:10px;color:#e3eaef;font:13px/1.5 system-ui;box-shadow:0 8px 40px #000a}
 #uniPanel[hidden],#uniPrompt[hidden]{display:none}
 #uniPanel h2{margin:2px 0 0;font:700 30px/1 "Saira Condensed",system-ui;letter-spacing:.07em;text-transform:uppercase}
 #uniPanel .eyebrow{font:600 10px "IBM Plex Mono",monospace;letter-spacing:.2em;color:#9fb4c4;text-transform:uppercase}
@@ -808,15 +845,15 @@ const CSS=`
 #uniFx{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
 #uniFlash{position:fixed;inset:0;z-index:4;pointer-events:none;background:#dfeeff;opacity:0}
 #uniPrompt{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:12;font:600 13px system-ui;color:#fff;background:#e2573a;border:1px solid #ff9a7c;border-radius:20px;padding:10px 18px;cursor:pointer;box-shadow:0 6px 24px #000a}
-body.cosmos #watchDock{bottom:64px}body.cosmos #battleOptions{bottom:64px}body.cosmos #bcSpeed{bottom:118px}body.cosmos #card{bottom:172px}body.cosmos #bcCaption{bottom:166px}body.cosmos #bcReplayChip{bottom:122px}body.cosmos #uiBack{bottom:64px}
+body.cosmos.away #uniDock{display:flex}body.cosmos #card{bottom:172px}body.cosmos #bcCaption{bottom:166px}body.cosmos #bcReplayChip{bottom:122px}body.cosmos #uiBack{bottom:64px}
 body.menu-start #uniDock,body.menu-start #uniPanel,body.menu-start #uniTags,body.menu-start #uniPrompt,body.piloting #uniDock,body.piloting #uniPanel,body.ending #uniPanel,body.replaying #uniPanel,body.replaying #uniTags,body.intro #uniPanel{display:none}
 body.cosmos.away #bcTop,body.cosmos.away #bcFeed,body.cosmos.away #bcTicker,body.cosmos.away #bcCaption,body.cosmos.away #bcPlan,body.cosmos.away #bcObjective,body.cosmos.away #bcTags,body.cosmos.away #bcMomentum,body.cosmos.away #bcMomentumLabel,body.cosmos.away #watchDock,body.cosmos.away #bcSpeed,body.cosmos.away #bcReplayChip,body.cosmos.away #card{display:none!important}
 body.noui>#uniFx:not(#a):not(#b):not(#c),body.noui>#uniFlash:not(#a):not(#b):not(#c){visibility:visible!important}
 body.idle #uniDock{opacity:.25;transition:opacity 1.2s}#uniDock{transition:opacity .3s}
 @media(max-width:820px){
  #uniStatus{display:none}#uniDock{gap:6px;padding-left:6px;padding-right:6px}#uniDock button{height:38px}
- body.cosmos #watchDock{bottom:calc(124px + env(safe-area-inset-bottom))}body.cosmos #battleOptions{bottom:calc(64px + env(safe-area-inset-bottom))}body.cosmos #bcSpeed{bottom:calc(202px + env(safe-area-inset-bottom))}
- #uniPanel{left:10px;bottom:calc(64px + env(safe-area-inset-bottom));max-height:46dvh;width:calc(100vw - 20px)}#uniPanel h2{font-size:24px}
+ #uniDock{bottom:calc(82px + env(safe-area-inset-bottom))}
+ #uniPanel{left:10px;bottom:calc(146px + env(safe-area-inset-bottom));max-height:46dvh;width:calc(100vw - 20px)}#uniPanel h2{font-size:24px}
 }`;
 function dom(){
   const style=document.createElement("style");style.textContent=CSS;document.head.appendChild(style);
@@ -951,7 +988,7 @@ function init(host){
   try{dom();}catch(err){console.error("cosmos ui",err);}
   return api;
 }
-const api={init,siteFor,update,flyStep,wheelScale,cruiseCap,drawSky,drawOpaque,drawTransparent,onWinner,key,jump,showGalaxy,invade,descend,
+const api={init,siteFor,update,flyStep,wheelScale,cameraMove,cruiseCap,drawSky,drawOpaque,drawTransparent,onWinner,key,jump,showGalaxy,invade,descend,
   get driving(){return !!anim;},get owners(){return owners.slice();},get site(){return site0;},get near(){return near;},
   finish(){for(let i=0;i<200&&anim;i++){locate();stepAnim(.1);}flash=0;warp=0;},
   debug(){return {near:near&&near.name,nearAlt,speed,warp,broken,ok,homeworldDraws,site:site0,origin,anim:anim&&anim.kind};}};

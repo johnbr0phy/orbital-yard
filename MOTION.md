@@ -2,6 +2,10 @@
 
 This file measures motion quality: whether ships commit to lines, whether squadrons breathe, whether capitals have weight, and whether you can tell the fleets apart from motion alone. The brief is `MOTION-BRIEF.md`. The numbers come from `scripts/motion-report.cjs` (headless, the page's real simulation) unless a row says otherwise. Clips and their logs come from `scripts/motion-capture.cjs` (Chromium).
 
+## Historical benchmark scope
+
+The tables below describe the earlier flight model. The independent-flight update in `INERTIAL-FLIGHT.md` introduces persistent velocity and a separate body quaternion, faster class speeds, and intentional body-axis rotations. The historical pass/fail claims are not a measurement of that newer behavior.
+
 ## Pass criteria
 
 I wrote these before changing a line of the flight code. The brief set the targets. Where it asked me to define a band or a threshold, I fixed it here first and then measured the baseline against it.

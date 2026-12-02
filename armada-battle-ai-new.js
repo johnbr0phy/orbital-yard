@@ -10,6 +10,20 @@
   const length = (x, y, z = 0) => Math.hypot(x, y, z);
   const distance = (a, b) => length(a.x - b.x, a.y - b.y, a.z - b.z);
   const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
+  // World attitude is independent of the navigation course. Local X is the
+  // bow, Y the deck normal and Z the starboard axis. A quaternion keeps all
+  // three body axes usable through a vertical or inverted attitude.
+  const Attitude={
+    multiply(a,b){return [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];},
+    axis(v,a){const k=Math.sin(a/2)/(Math.hypot(...v)||1);return [v[0]*k,v[1]*k,v[2]*k,Math.cos(a/2)];},
+    normal(q){const n=Math.hypot(...q)||1;return q.map(v=>v/n);},
+    fromAngles(yaw=0,pitch=0,roll=0){return this.multiply(this.axis([0,-1,0],yaw),this.multiply(this.axis([0,0,1],pitch),this.axis([1,0,0],roll)));},
+    rotate(q,v){const [x,y,z,w]=q,tx=2*(y*v[2]-z*v[1]),ty=2*(z*v[0]-x*v[2]),tz=2*(x*v[1]-y*v[0]);return [v[0]+w*tx+y*tz-z*ty,v[1]+w*ty+z*tx-x*tz,v[2]+w*tz+x*ty-y*tx];},
+    angle(a,b){return 2*Math.acos(clamp(Math.abs(a.reduce((n,v,i)=>n+v*b[i],0)),-1,1));},
+    blend(a,b,t){let dot=a.reduce((n,v,i)=>n+v*b[i],0),sign=dot<0?-1:1;dot=Math.abs(dot);if(dot>.9995)return this.normal(a.map((v,i)=>v+(b[i]*sign-v)*t));const theta=Math.acos(clamp(dot,-1,1)),d=Math.sin(theta),u=Math.sin((1-t)*theta)/d,w=Math.sin(t*theta)/d*sign;return a.map((v,i)=>v*u+b[i]*w);},
+    pose(q,yaw=0){const r=this.multiply(this.axis([0,1,0],yaw),q),n=Math.hypot(r[0],r[1],r[2]);return n<1e-8?{ax:[0,1,0],ang:0}:{ax:r.slice(0,3).map(v=>v/n),ang:2*Math.atan2(n,r[3])};},
+    angles(q){const f=this.rotate(q,[1,0,0]),u=this.rotate(q,[0,1,0]),pitch=Math.asin(clamp(f[1],-1,1));if(Math.hypot(f[0],f[2])<1e-6)return {yaw:0,pitch,roll:Math.atan2(u[2],-Math.sign(f[1])*u[0])};const yaw=Math.atan2(f[2],f[0]),side=-Math.sin(yaw)*u[0]+Math.cos(yaw)*u[2];return {yaw,pitch,roll:Math.atan2(side,u[1]/Math.cos(pitch))};}
+  };
   function random(seed) {
     let n = seed >>> 0;
     return () => {
@@ -108,13 +122,12 @@
         s.spdMax=s.spd*(1.30+.35*e);
         s.turn=clamp(75/Math.max(300,s.slen),.035,.22)*(.8+.6*e);
       }
-      if(s.steadyCapital)s.turn=Math.min(s.turn,.025);
       a.lastHp=s.hp;a.equipped=true;
     }
     senses(s) {
       const a=this.seedShip(s);
-      if(a.sensor&&a.sensor.length===s.slen)return a.sensor;
-      return a.sensor={length:s.slen,range:a.profile.range*(capital(s)?1:1.5)+(capital(s)?radius(s):Math.min(600,(s.slen||30)*.30)),
+      if(a.sensor&&a.sensor.length===s.slen&&a.sensor.artillery===(s.artilleryRange||0))return a.sensor;
+      return a.sensor={length:s.slen,artillery:s.artilleryRange||0,range:Math.max(a.profile.range*(capital(s)?1:1.5)+(capital(s)?radius(s):Math.min(600,(s.slen||30)*.30)),(s.artilleryRange||0)+radius(s)),
         fov:Math.min(360,a.profile.fov+(capital(s)?35:0)),
         interval:(.44+(1-a.traits.skill)*.50)*(s.hulls?.9:1)};
     }
@@ -202,14 +215,14 @@
       if(t.cloaked && d-radius(t)>(this.field&&this.field.nebula&&this.fogged(t)?60:160))return false;
       if((this.field||t.lurk)&&this.hidden(s,t,d-radius(t)))return false;
       if(d<radius(t)+100 || sensor.fov>=359)return true;
-      const pitch=s.pitch||0;
-      const dot=(dx*Math.cos(s.yaw)*Math.cos(pitch)+dy*Math.sin(pitch)+dz*Math.sin(s.yaw)*Math.cos(pitch))/Math.max(1,d);
+      const forward=this.bodyDirection(s,[1,0,0]);
+      const dot=(dx*forward[0]+dy*forward[1]+dz*forward[2])/Math.max(1,d);
       // Sensor field is fixed hardware. Fear reduces attention and contact detail,
       // not the physical antenna's field of view.
       return dot>=Math.cos(sensor.fov*Math.PI/360);
     }
     snapshot(t, now, direct=true) {
-      return {id:t.id,x:t.x,y:t.y,z:t.z,yaw:t.yaw||0,v:t.v||0,vy:t.vy||0,
+      return {id:t.id,x:t.x,y:t.y,z:t.z,yaw:t.yaw||0,v:t.v||0,vx:t.vx??Math.cos(t.yaw||0)*(t.v||0),vy:t.vy||0,vz:t.vz??Math.sin(t.yaw||0)*(t.v||0),
         hp:t.hp,hpMax:t.hpMax,slen:t.slen,rad:radius(t),hulls:t.hulls,side:t.side,race:t.race,
         seen:now,reported:now,direct,confidence:direct?1:.72};
     }
@@ -220,7 +233,7 @@
       const nearby=this.nearby(s,sensor.range);a.friends=[];
       for(const c of a.contacts.values())c.direct=false;
       const spotted=[],allies=[];
-      const pitch=s.pitch||0,fx=Math.cos(s.yaw)*Math.cos(pitch),fy=Math.sin(pitch),fz=Math.sin(s.yaw)*Math.cos(pitch);
+      const [fx,fy,fz]=this.bodyDirection(s,[1,0,0]);
       const cone=Math.cos(sensor.fov*Math.PI/360);
       for(const t of nearby){
         if(!alive(t))continue;
@@ -259,6 +272,7 @@
       if(t.cloaked&&!this.inView(s,t))return false;
       const c=this.seedShip(s).contacts.get(t.id);
       if(!c||now-c.seen>1.15)return false;
+      if(c.casualtyReport&&!c.direct)return false;
       return c.direct?this.inView(s,t):now-c.reported<.9;
     }
     targets(s,now=this.now) {
@@ -416,7 +430,7 @@
         if(kind==='ROUT'){goal=order.point?order.point.slice():[s.x-dir*600,s.y,s.z];boost=1.3;mode='ROUT';}
         else if(kind==='PANIC'){const t=order.dir||0;goal=[s.x+Math.cos(t)*900,s.y+a.vertical*300,s.z+Math.sin(t)*900];boost=1.3;mode='PANIC';}
         else if(kind==='DRIFT'){goal=[s.x+Math.cos(s.yaw)*200,s.y,s.z+Math.sin(s.yaw)*200];boost=.1;mode='DRIFT';}
-        else if(kind==='RAM'){const t=this.byId.get(order.target);if(t&&alive(t)){const lead=Math.min(8,distance(s,t)/Math.max(20,speed*1.3));goal=[t.x+Math.cos(t.yaw)*(t.v||0)*lead,t.y+(t.vy||0)*lead,t.z+Math.sin(t.yaw)*(t.v||0)*lead];}else goal=[s.x+Math.cos(s.yaw)*500,s.y,s.z+Math.sin(s.yaw)*500];boost=1.6;mode='RAM';}
+        else if(kind==='RAM'){const t=this.byId.get(order.target);if(t&&alive(t)){const lead=Math.min(8,distance(s,t)/Math.max(20,speed*1.3));goal=[t.x+(t.vx??Math.cos(t.yaw)*(t.v||0))*lead,t.y+(t.vy||0)*lead,t.z+(t.vz??Math.sin(t.yaw)*(t.v||0))*lead];}else goal=[s.x+Math.cos(s.yaw)*500,s.y,s.z+Math.sin(s.yaw)*500];boost=1.6;mode='RAM';}
         else if(kind==='RESCUE'||kind==='GUARD'){
           const cap=this.byId.get(order.anchor);
           if(cap&&alive(cap)){
@@ -470,13 +484,14 @@
         else goal=[s.x+(s.side?1:-1)*500,s.y+a.vertical*160,s.z+a.orbit*250];
         boost=mode==='RETREAT'?1.25:.95;
       }else if(c){
-        const age=Math.min(3,now-c.seen),tx=c.x+Math.cos(c.yaw)*c.v*age,ty=c.y+c.vy*age,tz=c.z+Math.sin(c.yaw)*c.v*age;
+        const age=Math.min(3,now-c.seen),tx=c.x+(c.vx??Math.cos(c.yaw)*c.v)*age,ty=c.y+c.vy*age,tz=c.z+(c.vz??Math.sin(c.yaw)*c.v)*age;
         const dx=s.x-tx,dz=s.z-tz,n=Math.hypot(dx,dz)||1;
         let range=capital?(this.definitions[s.race].hold||500)*a.preferredRange:55+a.preferredRange*75;
         if(capital&&['pounce','swarm'].includes(a.profile.style))range*=.48;
         if(capital&&['siege','support','ancient'].includes(a.profile.style))range*=1.35;
         if(capital&&st&&st.sides[s.side].plan&&st.sides[s.side].plan.kind==='SIEGE'&&st.sides[s.side].plan.state!=='done')range*=1.6;
         if(pursue&&capital)range=Math.min(range,280);
+        if(capital&&s.weaponRole==='artillery'&&s.artilleryRange){range=s.artilleryRange*.72;a.reason='Bombardment station. Keeping the main battery behind the screen';}
         const berth=radius(c)+radius(s)*.65+range;
         const tangent=capital?berth*.62:45+speed*.7;
         const sweep=now*(capital?.055:.20)+(s.seed%97);
@@ -514,7 +529,7 @@
       let slot=null;
       // A fighter whose mark is inside gun-pass range flies its own pass: fixed guns cannot aim from a slot.
       const run=(mode==='ATTACK'||mode==='FLANK')&&!capital&&!s.gunboat&&(s.slen||20)<120&&c&&surface(s,c)<1250;
-      if((!capital||sq)&&!warning&&!a.response&&!run&&this.formed(s,now)&&!(s.vendetta)&&!(a.order&&now<a.order.until&&SOLO_ORDERS.has(a.order.kind))&&!(mode==='ESCORT'&&a.weak&&this.hand(s).breakaway>.55)&&mode!=='EVADE'
+      if((!capital||sq)&&!(capital&&s.weaponRole==='artillery')&&!warning&&!a.response&&!run&&this.formed(s,now)&&!(s.vendetta)&&!(a.order&&now<a.order.until&&SOLO_ORDERS.has(a.order.kind))&&!(mode==='ESCORT'&&a.weak&&this.hand(s).breakaway>.55)&&mode!=='EVADE'
         &&!(mode==='RETREAT'&&(s.hp/Math.max(1,s.hpMax)<.45||a.fear>.7))){
         slot=this.slotFor(s,sq,now);if(slot){goal=slot.goal;boost=1;orbit=null;}
       }
@@ -665,22 +680,14 @@
        // The burn builds under a jerk limit, but never outside what the drive in use can give.
        s.vA=clamp((s.vA||0)+clamp(want-(s.vA||0),-jerk*dt,jerk*dt),-dec,acc);
        s.v=Math.max(0,v+s.vA*dt);if(velocity===0&&s.v<.05){s.v=0;s.vA=0;}}
-      // A capital climbs no steeper than about 30 degrees to its own flight path: no hull bobs on the spot.
-      const climbLim=Math.min(s.spd*.42,Math.max(2,Math.abs(s.v||0)*.6));
+      // Thrusters can translate a capital vertically without turning its bow
+      // into its travel direction. The body answers its firing solution below.
+      const climbLim=Math.min(s.spd*.65,Math.max(6,Math.abs(s.v||0)*.8));
       s.vy=(s.vy||0)+(clamp(dy*.15,-climbLim,climbLim)-(s.vy||0))*Math.min(1,dt*.8);
-      s.x+=Math.cos(s.yaw)*s.v*dt;s.z+=Math.sin(s.yaw)*s.v*dt;s.y+=s.vy*dt;
-      if(s.steadyCapital){
-        // A capital hull translates vertically without pitching like a fighter.
-        // Never turn a collision-induced low forward speed into a steep attitude.
-        s.roll=(s.roll||0)*Math.exp(-dt*2);
-        const pitch=s.race===20?0:clamp(Math.atan2(s.vy,Math.max(20,s.spd,s.v))*.12,-.025,.025);
-        s.pitch=(s.pitch||0)+(pitch-(s.pitch||0))*Math.min(1,dt*.35);
-      }else{
-        const h=this.hand(s),target=clamp(-s.yawV/Math.max(.01,turn)*.18*(.4+.8*h.bank),-.2,.2),wn=.9/(.5+.5*h.smooth);
-        s.rollV=(s.rollV||0)+(wn*wn*(target-(s.roll||0))-2*wn*(s.rollV||0))*dt;s.roll=(s.roll||0)+s.rollV*dt;
-        const pitch=clamp(Math.atan2(s.vy,Math.max(20,s.spd,s.v))*.18,-.055,.055);
-        s.pitch=(s.pitch||0)+(pitch-(s.pitch||0))*Math.min(1,dt*.6);
-      }
+      this.moveShip(s,dt);
+      this.helmBank(s,dt,now,{});
+      const pitch=Math.atan2(s.vy,Math.max(12,s.v));s.pitch=(s.pitch||0)+(pitch-(s.pitch||0))*Math.min(1,dt*.6);
+      this.helmAttitude(s,now,dt,{mode:p.mode,target:p.target,formed:!!p.slot});
       s.mark=p.target;s.mood=MOODS[p.mode]||'ATTACK';
     }
     command(squads,now) {
@@ -721,7 +728,7 @@
       if(!target)return null;
       const charge=4.2+g.ai.rng()*1.2;
       const lead=Math.min(1.4,charge*g.ai.traits.skill*.3);
-      return {gun:g.id,side,target:target.id,point:[target.x+Math.cos(target.yaw)*(target.v||0)*lead,target.y+(target.vy||0)*lead,target.z+Math.sin(target.yaw)*(target.v||0)*lead],
+      return {gun:g.id,side,target:target.id,point:[target.x+(target.vx??Math.cos(target.yaw)*(target.v||0))*lead,target.y+(target.vy||0)*lead,target.z+(target.vz??Math.sin(target.yaw)*(target.v||0))*lead],
         radius:clamp(150+g.slen*.012,150,270),fire:now+charge,last:0,started:now};
     }
     hitChance(s,t,range,now) {
@@ -1100,6 +1107,20 @@
         // The shot that killed a wingman shows where it came from: a report, not a firing lock.
         if(hostile){s.ai.dread=killer.id;const c=s.ai.contacts.get(killer.id);if(!c||now-c.seen>.5)s.ai.contacts.set(killer.id,{...this.minds.snapshot(killer,now,false),confidence:.8});s.ai.nextThink=0;}
       }
+      if(hostile){
+        // A volley can erase every nearby witness while the flank flights
+        // survive kilometres away. A burst of casualty reports reaches those
+        // pilots through command; isolated distant losses remain local.
+        const losses=st.recentLosses||(st.recentLosses=[]);losses.push(now);
+        while(losses.length&&losses[0]<now-3)losses.shift();
+        if(losses.length>=Math.max(3,Math.ceil(st.alive0*.1))&&now-(st.shockBroadcastAt??-Infinity)>=4){
+          st.shockBroadcastAt=now;
+          for(const s of this.ships())if(s.side===t.side&&this.live(s)&&s.ai){
+            const a=s.ai;a.shock=Math.max(a.shock||0,2.2);a.witness=Math.max(a.witness||0,1.4);a.dread=killer.id;a.nextThink=0;
+            const c=a.contacts.get(killer.id);if(!c||now-c.seen>.5)a.contacts.set(killer.id,{...this.minds.snapshot(killer,now,false),confidence:.6,casualtyReport:true});
+          }
+        }
+      }
       // The flagship.
       if(t.id===st.flag){
         st.flag=-1;
@@ -1451,6 +1472,58 @@
   // Orders a squadron carries out together: the leader flies the order, the wingmen hold their slots.
   const FORMATION_ORDERS=new Set(['HOLD','HIDE','MANEUVER','GUARD','RESCUE','STRIKE']);
   Object.assign(FleetMinds.prototype,{
+    bodyQuaternion(s){return s.bodyQ||Attitude.fromAngles(s.yaw||0,s.pitch||0,s.roll||0);},
+    bodyDirection(s,v){return Attitude.rotate(this.bodyQuaternion(s),v);},
+    spinBody(s,roll,yaw,pitch,dt){
+      // Angular velocity lives in the hull's own frame, including when inverted.
+      const rate=[roll,-yaw,pitch],n=Math.hypot(...rate);
+      s.bodyQ=Attitude.normal(Attitude.multiply(this.bodyQuaternion(s),Attitude.axis(rate,n*dt)));
+      s.bodyTrimQ=s.bodyQ;s.bodyManeuver=null;
+      return s.bodyQ;
+    },
+    helmAttitude(s,now,dt,o={}){
+      const L=s.slen||20,h=this.hand(s),contact=s.ai?.contacts.get(o.target),combat=!o.formed&&['ATTACK','FLANK','STRIKE','EVADE'].includes(o.mode);
+      let yaw=s.yaw,pitch=s.pitch||0,roll=s.roll||0;
+      // A hull may point its guns at a contact while its engines carry it past.
+      // Only a fresh sensor observation can steer the body toward an opponent.
+      if(combat&&contact&&now-contact.seen<1.6){
+        const dx=contact.x-s.x,dy=contact.y-s.y,dz=contact.z-s.z;
+        yaw=Math.atan2(dz,dx);pitch=Math.atan2(dy,Math.hypot(dx,dz));
+      }
+      const rate=s.bodyTurn||Math.max(.12,Math.min(2.8,3/(1+L/240))),target=Attitude.fromAngles(yaw,pitch,roll),base=s.bodyTrimQ||this.bodyQuaternion(s),arc=Attitude.angle(base,target);
+      s.bodyTrimQ=Attitude.blend(base,target,Math.min(1,rate*dt/Math.max(1e-8,arc)));
+      s.maneuverNext??=now+7+(s.seed||s.id||0)%17;
+      if(combat&&L<300&&h.bank>.12&&now>=s.maneuverNext&&!s.bodyManeuver){
+        const seed=((s.seed||1)+Math.floor(now/8))>>>0,sign=(seed&1)?1:-1;
+        s.bodyManeuver={axis:seed%3===0?[0,0,1]:[1,0,0],start:now,duration:Math.max(3,Math.PI*2/rate*1.7),sign};
+        s.maneuverNext=now+16+seed%19;
+      }
+      const m=s.bodyManeuver;
+      if(m){
+        const u=clamp((now-m.start)/m.duration),a=m.sign*Math.PI*2*u*u*(3-2*u);
+        s.bodyQ=Attitude.normal(Attitude.multiply(s.bodyTrimQ,Attitude.axis(m.axis,a)));
+        if(u>=1)s.bodyManeuver=null;
+      }else s.bodyQ=s.bodyTrimQ;
+    },
+    moveShip(s,dt,o={}){
+      // Navigation asks for a velocity, not a position. A body turn never
+      // rotates existing momentum. Thrusters spend time bending the trajectory.
+      const want=o.velocity||[Math.cos(s.yaw)*(s.v||0),s.vy||0,Math.sin(s.yaw)*(s.v||0)];
+      let vx=s.vx??Math.cos(s.yaw)*(s.v||0),vy=s.vy||0,vz=s.vz??Math.sin(s.yaw)*(s.v||0);
+      if(!o.drift){
+        const oldCourse=Math.hypot(vx,vz)>1e-8?Math.atan2(vz,vx):s.yaw;
+        const L=s.slen||20,tau=o.brake?.24:o.pilot?Math.min(2.2,.65+L/2500):L<80?.24:L<300?.6:Math.min(2.2,.9+L/10000),response=1-Math.exp(-dt/tau);
+        const dx=(want[0]-vx)*response,dy=(want[1]-vy)*response,dz=(want[2]-vz)*response,n=Math.hypot(dx,dy,dz);
+        const power=Math.max(s.spdMax||s.spd||20,s.fullBurn||0,o.power||0),limit=power/(o.brake?.28:Math.max(.45,tau*.8))*dt,k=Math.min(1,limit/Math.max(1e-9,n));
+        vx+=dx*k;vy+=dy*k;vz+=dz*k;
+        // The AI throttle already integrated engine acceleration. Preserve
+        // that new speed while bending its direction, rather than applying a
+        // second spool to the tiny per-tick speed change.
+        if(!o.velocity){const speed=Math.hypot(want[0],want[2]),maxTurn=limit/Math.max(1,speed),course=oldCourse+clamp(angle(s.yaw-oldCourse)*response,-maxTurn,maxTurn);vx=Math.cos(course)*speed;vz=Math.sin(course)*speed;}
+      }
+      s.vx=vx;s.vy=vy;s.vz=vz;s.v=Math.hypot(vx,vz);s.speed3d=Math.hypot(vx,vy,vz);
+      s.x+=vx*dt;s.y+=vy*dt;s.z+=vz*dt;
+    },
     // A pilot's own hands: drawn once from a stream seeded by the hull, never shared.
     hand(s){
       const a=this.seedShip(s);if(a.hand)return a.hand;
@@ -1734,7 +1807,7 @@
       const L=s.slen||20,tol=Math.max(20,L*.5),w=s.helmWake||(s.helmWake={b:new Float64Array(50*7),i:0,n:0,next:0,y:null,until:0});
       const v=Math.abs(s.v||0),vy=s.vy||0,sp=Math.hypot(v,vy);
       if(now>=w.next&&sp>.5){
-        w.next=now+.2;const dx=Math.cos(s.yaw)*v/sp,dy=vy/sp,dz=Math.sin(s.yaw)*v/sp;
+        w.next=now+.2;const dx=(s.vx??Math.cos(s.yaw)*v)/sp,dy=vy/sp,dz=(s.vz??Math.sin(s.yaw)*v)/sp;
         const o=w.i*7;w.b[o]=s.x;w.b[o+1]=s.y;w.b[o+2]=s.z;w.b[o+3]=dx;w.b[o+4]=dy;w.b[o+5]=dz;w.b[o+6]=now;w.i=(w.i+1)%50;w.n=Math.min(50,w.n+1);
         const r=tol*1.8;
         // look ahead along the arc it is turning on, not the straight line: a pilot hauling round sees its old track coming
@@ -1849,5 +1922,5 @@
     return cycles/Math.max(1,now()-start);
   }
 
-  return {FleetMinds,WarStory,PROFILES,TRAITS,DOCTRINE,PLANS,HANDLING,GEOMETRY,slotOffset,formationSpacing,formationRoster,random,probe};
+  return {FleetMinds,WarStory,PROFILES,TRAITS,DOCTRINE,PLANS,HANDLING,GEOMETRY,Attitude,slotOffset,formationSpacing,formationRoster,random,probe};
 });

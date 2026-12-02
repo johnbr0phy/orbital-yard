@@ -83,19 +83,21 @@ as the war turns.
 
 **[Watch the new broadcast →](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html)**
 
-`armada-war-tribute-new.html` opens straight into a live war and films it like
-a match. A Broadcast director cuts between establishing shots, building
-tension, the kill and the reaction, and slows time for big kills it can see.
-On screen you get a strength bar, a kill feed, the pilots' thoughts, and
-instant replay (`R`). Time runs from pause to 4× (`Space`, `1`–`5`). When the
-war ends, a result card with an MVP and the story of the battle comes up,
-along with highlights you can save as a card or WebM clip. Sound is an
-object-based 3D mix of recordings generated for the page: engines, guns, hits and
-fly-bys come from where the ships are, with Doppler, and HRTF on headphones. From
-`file://` it falls back to a synth. Hear it before and after in
-[audio/scenes.html](audio/scenes.html) and see [AUDIO.md](AUDIO.md). `?` lists the keys, `?perf=1` shows where
-each frame goes, and `?quality=low|medium|high|ultra` overrides the automatic
-tier. See [DECISIONS.md](DECISIONS.md), [PERFORMANCE.md](PERFORMANCE.md) and
+`armada-war-tribute-new.html` opens at **Curate War**, where you choose the fleets
+before the battle starts. A Broadcast director then films the match, follows
+exchanges and slows time for big kills it can see. The quieter default HUD keeps
+Curate War, Pause, Sound and Options close at hand; Options exposes secondary
+controls, the kill feed and pilots' thoughts. Instant replay remains on `R`, and
+time runs from pause to 4× (`Space`, `1`–`5`). The result card names an MVP and
+offers highlights you can save as a card or WebM clip. Engines, guns, hits and
+fly-bys form a spatial mix with Doppler and selective HRTF on headphones, with
+equal-power panning in Speakers mode. There is no music, stinger or coda. See
+[CURATED-WAR.md](CURATED-WAR.md) for the release changes and controls, and
+[AUDIO.md](AUDIO.md) for current audio evidence and clearly labelled historical
+captures. The before/after clips in [audio/scenes.html](audio/scenes.html) belong
+to that earlier audio campaign. `?` lists the keys, `?perf=1` shows where each
+frame goes, and `?quality=low|medium|high|ultra` overrides the automatic tier.
+See [DECISIONS.md](DECISIONS.md), [PERFORMANCE.md](PERFORMANCE.md) and
 [WRITEUP.md](WRITEUP.md).
 
 Every war is now fought somewhere. The page holds one spiral galaxy with a

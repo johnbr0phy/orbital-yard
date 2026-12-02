@@ -9,23 +9,19 @@
 // custom distance rolloff from each source's hearing radius, a lowpass for air absorption, a
 // cone behind every engine's nozzles and Doppler from the real radial velocity.
 //
-// One-shots (explosions, arrivals, the stinger, ion fire) are admitted to a separate pool by
+// One-shots (explosions, arrivals, ordnance, ion fire) are admitted to a separate pool by
 // priority, as before. Recordings come from audio/manifest.json (streamed by need); anything
 // without a recording falls back to the synth below, which is also all you hear from file://.
 //
-// Mix: buses (music, weapons, engines, impacts, explosions, ambience, ui) with ducking, a
+// Mix: buses (weapons, engines, impacts, explosions, ambience, ui) with ducking, a
 // generated hall and a darker, longer hall for far sources, a gentle compressor and a
 // lookahead true-peak limiter (an AudioWorklet; a soft clipper where worklets are missing).
 (function(root){
  'use strict';
- const KEY='tributeAudio',KEY_MIX='tributeAudioMix',DEFAULTS={master:.8,music:.5,sfx:.8},MIX_DEFAULTS={engines:.8};
+ const KEY='tributeAudio',KEY_MIX='tributeAudioMix',DEFAULTS={master:.8,music:0,sfx:.8},MIX_DEFAULTS={engines:.8};
  const clamp=(v,a,b)=>v<a?a:v>b?b:v,num=(v,d)=>Number.isFinite(+v)?+v:d;
  const WEAPONS=['laser','phaser','pulse','kinetic','plasma','organic','ion-charge','ion-fire','arc','rail','beam'];
  const TIER={dur:[.9,2.2,4,7.5],gain:[.42,.7,1,1.2],sub:[0,64,46,34],tone:[1,.8,.65,.5]};
- // Original moody progression (semitones above A): i, bVI, iv, v-ish voicings, glided rather than struck.
- const CHORDS=[[0,7,15],[-4,3,12],[5,12,20],[-5,2,10],[0,7,15],[-2,5,10],[-4,3,12],[-5,2,14]];
- const TEMPO=76,STEP=60/TEMPO/2,CHORD_STEPS=32,AHEAD=.3;
- const PULSE=[1,0,0,1,0,0,1,0];
  // Voice budgets per quality tier (Medium sits between the two the brief names).
  // `rumble` is the share of the engine voices kept for capital hulls and nozzles, so a sky full of
  // destroyers can never starve a fighter screaming past (it counts inside `engines`).
@@ -99,16 +95,19 @@
 
  function create(options){
   const opt=options||{},maxVoices=Math.max(1,Math.floor(num(opt.maxVoices,24)));
-  let ctx=opt.context||null,unlocked=false,graph=null,noise=null,slow=false,lastStinger=-1e9;
+  let ctx=opt.context||null,unlocked=false,graph=null,noise=null,slow=false;
   const vol={...DEFAULTS},mixVol={...MIX_DEFAULTS},voices=[],recent={},stats={dropped:0,culled:0,played:0,peak:0,handoffs:0,modelSwaps:0,whizz:0,hits:0,shields:0,arrivals:0,beams:0,dips:0};
   const L={x:0,y:0,z:0,fx:0,fy:0,fz:-1,ux:0,uy:1,uz:0,vx:0,vy:0,vz:0,px:null,py:0,pz:0};
-  const M={ready:false,next:0,step:0,chord:0,level:0,target:0,pads:[]};
+  const M={level:0,target:0};
   let budget=opt.budgets||BUDGETS[opt.quality]||BUDGETS.High,drone=null;
   const perf={hrtf:opt.hrtf!==false,farHall:opt.farHall!==false,limiter:opt.limiter!==false};// switches for measuring render cost
   // Headphones (HRTF for the nearest few) or speakers (equal-power everywhere: HRTF narrows the image on speakers).
   try{const s=storage(),v=s&&s.getItem(KEY+'Hrtf');if(v==='0')perf.hrtf=false;}catch(e){}
   try{const s=storage(),saved=s&&JSON.parse(s.getItem(KEY)||'null');if(saved)for(const k in DEFAULTS)if(Number.isFinite(saved[k]))vol[k]=clamp(saved[k],0,1);}catch(e){}
   try{const s=storage(),saved=s&&JSON.parse(s.getItem(KEY_MIX)||'null');if(saved)for(const k in MIX_DEFAULTS)if(Number.isFinite(saved[k]))mixVol[k]=clamp(saved[k],0,1);}catch(e){}
+
+  // Old saved preferences cannot re-enable the removed score. Keep the public volume key for older callers.
+  vol.music=0;
 
   // ---- guarded node / param helpers: a missing node type or param never throws ----
   const now=()=>ctx?num(ctx.currentTime,0):0,clock=()=>opt.now?num(opt.now(),now()):now();
@@ -139,46 +138,47 @@
   function buildGraph(){
    if(graph)return;
    const t=now(),master=gain(vol.master),comp=mk('createDynamicsCompressor'),pre=gain(1),hp=filter('highpass',28,.6);
-   if(comp){set(comp.threshold,-20,t);set(comp.knee,10,t);set(comp.ratio,2.5,t);set(comp.attack,.015,t);set(comp.release,.25,t);}
-   const makeup=gain(1.5),out=gain(1),clip=mk('createWaveShaper');
+   if(comp){set(comp.threshold,-14,t);set(comp.knee,8,t);set(comp.ratio,2,t);set(comp.attack,.018,t);set(comp.release,.18,t);}
+   const makeup=gain(1.2),out=gain(1),clip=mk('createWaveShaper');
    // Soft clipper: the fallback limiter where AudioWorklet is missing (file://, old browsers).
-   if(clip)try{const n=2048,c=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;c[i]=Math.tanh(x*1.2)/Math.tanh(1.2)*.89;}clip.curve=c;clip.oversample='4x';}catch(e){}
+   if(clip)try{const n=2048,c=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;c[i]=Math.tanh(x*1.2)/Math.tanh(1.2)*.84;}clip.curve=c;clip.oversample='4x';}catch(e){}
    link(pre,hp,master,comp,makeup,out);link(out,clip,ctx.destination);
    // buses
-   const B={};for(const k of ['music','weapons','engines','impacts','explosions','ambience','ui'])B[k]=gain(1);
-   const D={};for(const k of ['music','weapons','engines','impacts','ambience','explosions'])D[k]=gain(1);// duck stages
-   const music=gain(vol.music),musicTrim=gain(.7),sfxVol=gain(vol.sfx),engVol=gain(mixVol.engines);
+   const B={};for(const k of ['weapons','engines','impacts','explosions','ambience','ui'])B[k]=gain(1);
+   const D={};for(const k of ['weapons','engines','impacts','ambience','explosions'])D[k]=gain(1);// duck stages
+   const sfxVol=gain(vol.sfx),engVol=gain(mixVol.engines);
    const outsideLP=filter('lowpass',20000,.5),outsideG=gain(1),sfxLP=filter('lowpass',slow?900:20000),insideSfx=gain(vol.sfx),insideEng=gain(mixVol.engines),inside=gain(0);
-   // focus stages: a fighter screaming past pulls the score, the bed and capital rumble back (allocate())
-   const F={music:gain(1),ambience:gain(1)};B.rumble=gain(1);
+   // focus stages: a fighter screaming past pulls the distant bed and capital rumble back (allocate())
+   const F={ambience:gain(1)};B.rumble=gain(1);
    // capital rumble and explosions keep their weight but not their mud: low shelves under 100 Hz
    // (the bass harmonics built into the recordings carry them on small speakers)
-   const rumbleShelf=filter('lowshelf',100,.7),exShelf=filter('lowshelf',90,.7);if(rumbleShelf)set(rumbleShelf.gain,-6,t);if(exShelf)set(exShelf.gain,-3,t);
+   const rumbleShelf=filter('lowshelf',100,.7),exShelf=filter('lowshelf',90,.7);if(rumbleShelf)set(rumbleShelf.gain,-11,t);if(exShelf)set(exShelf.gain,-5,t);
    link(B.rumble,rumbleShelf,B.engines);
-   const slowG=gain(slow?.06:1);link(B.music,D.music,slowG,F.music,musicTrim,music,pre);// slow motion has its own stage: it must not cancel a duck
    // slow motion dulls the world (sfxLP) but not the death that caused it: explosions bypass it
    const exVol=gain(vol.sfx),wAuto=gain(1);
    link(B.weapons,D.weapons,wAuto,sfxVol);link(B.impacts,D.impacts,sfxVol);link(B.explosions,D.explosions,exShelf,exVol,outsideLP);
    link(B.engines,D.engines,engVol);link(B.ambience,D.ambience,F.ambience,engVol);
    link(sfxVol,sfxLP,outsideLP);link(engVol,sfxLP);link(outsideLP,outsideG,pre);
    link(B.ui,pre);link(inside,pre);link(insideSfx,inside);link(insideEng,inside);
-   // halls: a near hall fed by per-bus sends, and a darker, longer one fed per voice by distance
-   const verb=mk('createConvolver'),verbIn=filter('highpass',180,.5),verbOut=gain(.9),far=mk('createConvolver'),farIn=filter('lowpass',2400,.5),farOut=gain(.8);
+   // Halls belong to the effects fader. Engines and ambience stay dry, so a muted
+   // category cannot leak through a shared reverb tail. The far hall adds distance to effects.
+   const verb=mk('createConvolver'),verbIn=filter('highpass',180,.5),verbOut=gain(.55),far=mk('createConvolver'),farIn=filter('lowpass',2400,.5),farOut=gain(.5),wetSfx=gain(vol.sfx);
+   link(wetSfx,outsideLP);
    // Both halls take a mono sum: a stereo input makes a stereo impulse response four convolutions, not two.
    for(const n of [verbIn,farIn])if(n)try{n.channelCount=1;n.channelCountMode='explicit';}catch(e){}
    const sends={};
-   if(verb){try{verb.buffer=hall(2.6,2.6,false);}catch(e){}link(verbIn,verb,verbOut,pre);
-    for(const [k,v] of [['weapons',.1],['impacts',.1],['explosions',.2],['engines',.05],['ambience',.1]]){sends[k]=gain(v);link(k==='explosions'?B.explosions:D[k],sends[k],verbIn);}
-    const ms=gain(.55);link(music,ms,verbIn);sends.music=ms;}
-   if(far&&perf.farHall){try{far.buffer=hall(4.6,1.5,true);}catch(e){}link(farIn,far,farOut,outsideLP);}
+   if(verb){try{verb.buffer=hall(1.4,4,false);}catch(e){}link(verbIn,verb,verbOut,wetSfx);
+    for(const [k,v] of [['weapons',.045],['impacts',.07],['explosions',.14]]){sends[k]=gain(v);link(k==='explosions'?B.explosions:D[k],sends[k],verbIn);}
+   }
+   if(far&&perf.farHall){try{far.buffer=hall(2.8,2.2,true);}catch(e){}link(farIn,far,farOut,wetSfx);}
    // Bus meters for measurement (scripts/capture-audio.cjs --opts '{"meters":true}'): RMS of each bus, post-duck.
-   const meters={};if(opt.meters)for(const [k,n] of [['music',D.music],['weapons',D.weapons],['engines',D.engines],['impacts',D.impacts],['explosions',B.explosions],['ambience',D.ambience],['master',pre]]){
+   const meters={};if(opt.meters)for(const [k,n] of [['weapons',D.weapons],['engines',D.engines],['impacts',D.impacts],['explosions',B.explosions],['ambience',D.ambience],['master',pre]]){
     const sp=mk('createChannelSplitter',2);if(!sp)continue;link(n,sp);for(const c of [0,1]){const a=mk('createAnalyser');if(a){a.fftSize=2048;try{sp.connect(a,c);}catch(e){}meters[k+(c?'R':'L')]=a;}}}
-   graph={F,slowG,exVol,wAuto,meters,master,comp,music,sfx:sfxVol,sfxLP,duck:D.music,sfxIn:B.weapons,verb,B,D,pre,out,clip,outsideLP,outsideG,inside,insideSfx,insideEng,engVol,farIn:far&&perf.farHall?farIn:null,sends,limiter:null};
+   graph={F,exVol,wAuto,meters,master,comp,sfx:sfxVol,wetSfx,sfxLP,sfxIn:B.weapons,verb,B,D,pre,out,clip,outsideLP,outsideG,inside,insideSfx,insideEng,engVol,farIn:far&&perf.farHall?farIn:null,sends,limiter:null};
    const sr=num(ctx.sampleRate,44100);
    try{const n=Math.floor(sr*1.5);noise=ctx.createBuffer(1,n,sr);const d=noise.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;}catch(e){noise=null;}
-   if(opt.solo!=null)for(const n of [F.music,F.ambience,B.ui])set(n.gain,0,t);// measurement: one ship alone
-   for(const k of opt.mute||[]){const n=k==='music'?music:k==='ambience'?F.ambience:k==='explosions'?exVol:k==='weapons'?D.weapons:B[k];if(n)set(n.gain,0,t);}// measurement: a bus's share of the mix
+   if(opt.solo!=null)for(const n of [F.ambience,B.ui])set(n.gain,0,t);// measurement: one ship alone
+   for(const k of opt.mute||[]){const n=k==='ambience'?F.ambience:k==='explosions'?exVol:k==='weapons'?D.weapons:B[k];if(n)set(n.gain,0,t);}// measurement: a bus's share of the mix
    loadLimiter();
   }
   // Swap the soft clipper for the worklet limiter once it has loaded (ceiling -1.5 dBFS on 4x peaks).
@@ -198,7 +198,7 @@
   function unlock(){
    if(!ctx){const C=root&&(root.AudioContext||root.webkitAudioContext);if(!C)return false;try{ctx=new C();}catch(e){return false;}}
    try{const r=ctx.resume&&ctx.resume();if(r&&r.catch)r.catch(()=>{});}catch(e){}
-   if(!unlocked){buildGraph();unlocked=true;musicInit();startBeds();}
+   if(!unlocked){buildGraph();unlocked=true;startBeds();}
    return true;
   }
 
@@ -206,9 +206,9 @@
   function setVolume(bus,v){
    if(bus==='engines'){mixVol.engines=clamp(num(v,mixVol.engines),0,1);if(graph){glide(graph.engVol.gain,mixVol.engines,.05);glide(graph.insideEng.gain,mixVol.engines,.05);}
     try{const s=storage();if(s)s.setItem(KEY_MIX,JSON.stringify(mixVol));}catch(e){}return true;}
-   if(!(bus in vol))return false;vol[bus]=clamp(num(v,vol[bus]),0,1);
+   if(!(bus in vol))return false;vol[bus]=bus==='music'?0:clamp(num(v,vol[bus]),0,1);
    if(graph&&graph[bus])glide(graph[bus].gain,vol[bus],.05);
-   if(graph&&bus==='sfx'){glide(graph.insideSfx.gain,vol.sfx,.05);glide(graph.exVol.gain,vol.sfx,.05);}
+   if(graph&&bus==='sfx'){glide(graph.insideSfx.gain,vol.sfx,.05);glide(graph.exVol.gain,vol.sfx,.05);glide(graph.wetSfx.gain,vol.sfx,.05);}
    try{const s=storage();if(s)s.setItem(KEY,JSON.stringify(vol));}catch(e){}
    return true;
   }
@@ -236,7 +236,7 @@
   // Every sound has a hearing radius set by what makes it: a fighter's gun carries ~1.3k units,
   // a dreadnought's battery ~4k, a capital's death ~9k, a First One's death the whole sky.
   // `drive` is the per-ship engine emitter: a fighter is heard to ~470 units, a 1-km destroyer to ~5.4k.
-  const HEAR={gun:[900,110],beam:[1100,120],engine:[250,0,4],drive:[420,0,5,1200],flyby:[400,0,2.5],ion:[12000,0],hit:[500,40],whizz:[360,0],debris:[420,0,.5],boom:[2200,4000,9000,60000]};
+  const HEAR={gun:[900,110],artillery:[4500,140],beam:[1100,120],engine:[250,0,4],drive:[420,0,5,1200],flyby:[400,0,2.5],ion:[12000,0],hit:[500,40],whizz:[360,0],debris:[420,0,.5],boom:[2200,4000,9000,60000]};
   function range(kind,size){
    const sz=Math.max(1,num(size,30));
    if(kind==='explosion')return HEAR.boom[clamp(Math.round(num(size,0)),0,3)];
@@ -298,10 +298,10 @@
    if(!unlocked||!graph||opt.solo!=null)return false;// solo (measurement): no one-shots
    if(!admit(style,prio,limit))return false;
    const t=now(),out=gain(0);if(!out){stats.dropped++;return false;}
-   const model=pos.d<600&&pos.u<.35?'HRTF':'equalpower';set(out.gain,g*trimOf(model),t);
+   const model=perf.hrtf&&pos.d<600&&pos.u<.35?'HRTF':'equalpower';set(out.gain,g*trimOf(model),t);
    const lp=filter('lowpass',cutoff,.5),pan=panner(model,pos);
    link(out,lp,pan,graph.B[bus]||graph.sfxIn);
-   if(graph.farIn&&pos.u>.25){const fs=gain(.35*smooth(.25,.9,pos.u));link(lp,fs,graph.farIn);}
+   if(graph.farIn&&pos.u>.25&&bus!=='engines'&&bus!=='ambience'){const fs=gain(.35*smooth(.25,.9,pos.u));link(lp,fs,graph.farIn);}
    const r=build(t,out)||{},v={style,prio,out,src:(r.src||[]).filter(Boolean),end:t+num(r.dur,.5)+.05,killed:false};
    voices.push(v);stats.played++;stats.peak=Math.max(stats.peak,voices.filter(x=>!x.killed).length);
    return v;
@@ -347,16 +347,23 @@
   // loop with its own wrap-around, so any MP3 decoder delay still loops seamlessly). Groups say
   // what loads when: `core` at the first gesture, `fleet[N]` when fleet N is in the war, and
   // everything else on first use.
-  const SMP={},LAZY={},LOOPS=new WeakMap(),pick=a=>a[Math.floor(Math.random()*a.length)];let loadFile=null,manifest=null,loopFiles={},loadedAt=null,laterAsked=false;
+  const SMP={},LAZY={},LOOPS=new WeakMap(),LAST_TAKE=new WeakMap();
+  const isScore=role=>/^(music$|stinger$|score-)/.test(role);
+  function pick(a){
+   if(a.length<2)return a[0];
+   const last=LAST_TAKE.get(a),n=Math.floor(Math.random()*(a.length-(last==null?0:1))),i=last!=null&&n>=last?n+1:n;
+   LAST_TAKE.set(a,i);return a[i];
+  }let loadFile=null,manifest=null,loopFiles={},loadedAt=null,laterAsked=false;
   const bytes={loaded:0};
   function want(role){
+   if(isScore(role))return Promise.resolve(0);
    const l=LAZY[role];if(!l||l.p||!loadFile)return l&&l.p;
    l.p=Promise.all(l.files.map(loadFile)).then(b=>{b=b.filter(Boolean);if(b.length)SMP[role]=b;if(unlocked)startBeds();return b.length;});
    return l.p;
   }
-  const B={music:null,musicG:null,amb:null,ambG:null};
+  const B={amb:null,ambG:null};
   function useSamples(map){
-   for(const k in map||{}){const a=[].concat(map[k]).filter(Boolean);if(a.length)SMP[k]=a;}
+   for(const k in map||{}){if(isScore(k))continue;const a=[].concat(map[k]).filter(Boolean);if(a.length)SMP[k]=a;}
    if(unlocked)startBeds();return Object.keys(SMP);
   }
   function loopPoints(b){return LOOPS.get(b)||null;}
@@ -369,6 +376,7 @@
      .then(buf=>{const lp=loopFiles[f];if(buf&&lp)LOOPS.set(buf,lp);return buf;}).catch(()=>null));
     const groups=man.groups,core=groups?new Set(groups.core||[]):null;
     await Promise.all(Object.entries(man.roles||{}).map(async([role,files])=>{
+     if(isScore(role))return;
      files=[].concat(files);
      if(core?!core.has(role):/^engine-/.test(role)){LAZY[role]={files};return;}
      out[role]=(await Promise.all(files.map(load))).filter(Boolean);}));
@@ -396,49 +404,20 @@
    try{s.start(t,Math.max(0,off));}catch(e){try{s.start(t);}catch(_){}}return{src:s,dur:num(b.duration,1)/rate,g:sg,buf:b};
   }
 
-  // ---- beds: the score (stems, or the single legacy loop) and the distant battle ----
-  // Stems share one key and tempo (D minor, 96 BPM; every loop is a whole number of 2.5 s bars),
-  // so started together they stay on the same bar and can be crossfaded at any moment.
-  const STEMS=['score-calm','score-tension','score-battle'];
-  const S={on:false,g:{},src:{},t0:0,coda:null,level:[1,0,0]};
+  // Only environmental sound loops. Music, score stems and stingers never load or start.
   function startBeds(){
    if(!graph)return;const t=now();
-   if(SMP['score-calm']&&opt.music!==false&&!S.on&&!B.music){
-    S.on=true;S.t0=t+.1;M.sampled=true;if(M.pad)aim(P(M.pad,'gain'),0,t,.5);
-   }
-   if(S.on&&!S.coda)for(const k of STEMS)if(SMP[k]&&!S.src[k]){// late stems join on the bar grid
-    const bar=2.5,at=Math.max(t+.05,S.t0+Math.ceil((t+.05-S.t0)/bar)*bar),r=sample(k,at,graph.B.music,1,0,true,null,at-S.t0);
-    if(r){S.src[k]=r.src;S.g[k]=r.g;}}
-   if(!S.on&&SMP.music&&!B.music){const r=sample('music',t+.05,graph.duck,1,0,true);if(r){B.music=r.src;B.musicG=r.g;aim(P(r.g,'gain'),.5,t,2);M.sampled=true;if(M.pad)aim(P(M.pad,'gain'),0,t,.5);}}
-   if(SMP.ambience&&!B.amb){const r=sample('ambience',t+.05,graph.B.ambience,1,0,true);if(r){B.amb=r.src;B.ambG=r.g;aim(P(r.g,'gain'),.05+.6*distant,t,2);}}
-   if(S.on)mixStems(2);
+   if(SMP.ambience&&!B.amb){const r=sample('ambience',t+.05,graph.B.ambience,1,0,true);if(r){B.amb=r.src;B.ambG=r.g;aim(P(r.g,'gain'),.025+.24*distant,t,1.2);}}
   }
-  // Calm below intensity 0.25, tension around 0.5, full battle above 0.7; momentum (who is
-  // winning, -1..1) swings a little weight from tension to battle when the fight is turning.
-  let momentum=0;
-  function mixStems(tc=2.5){
-   if(!S.on||S.coda)return;const i=M.target,t=now();
-   const battle=smooth(.55,.85,i),calm=1-smooth(.12,.42,i),tension=clamp(1-calm-battle,0,1)*(1-.3*Math.abs(momentum)*battle);
-   const lv={'score-calm':calm,'score-tension':tension,'score-battle':battle+.3*Math.abs(momentum)*(1-calm-battle)};
-   for(const k of STEMS)if(S.g[k])aim(P(S.g[k],'gain'),.62*Math.sqrt(clamp(lv[k],0,1)),t,tc);// equal-power
-  }
-  // The war is over: the loops fade on the next bar and the coda plays from it.
-  function coda(kind){
-   if(!unlocked||!graph||!S.on||S.coda)return false;
-   const role=kind==='defeat'?'score-defeat':'score-victory';if(!SMP[role]){want(role);return false;}
-   const t=now(),bar=2.5,at=S.t0+Math.ceil((t+.3-S.t0)/bar)*bar;S.coda=role;
-   for(const k of STEMS)if(S.g[k]){call(P(S.g[k],'gain'),'cancelScheduledValues',t);aim(P(S.g[k],'gain'),0,at-.4,.5);stop(S.src[k],at+4);}
-   sample(role,at,graph.B.music,1,.7);return {at,role};
-  }
-  // Ducking: big hits push buses down for a moment, the way a film mix makes room for them.
+  function coda(){return false;}
+  function stinger(){return false;}
+  // Ducking: big hits push buses down for a moment, to keep their attacks distinct.
   let dipFrom=0,dipUntil=-1;
   function duck(buses,depth,hold,release=.6,t0=now()){
    if(!graph)return;
-   // a shallower duck never cuts into a dip in progress: a staged capital death's secondaries each
-   // ducked the score, and each one cancelled the dip, so the score came straight back (scene 6)
+   // A shallower duck never interrupts the brief dip already in progress.
    for(const b of buses){const p=P(graph.D[b],'gain');if(!p||t0<dipUntil&&t0>=dipFrom)continue;call(p,'cancelScheduledValues',t0);aim(p,depth,t0,.03);aim(p,1,t0+hold,release);}
   }
-  function duckFor(t,depth,hold){if(!graph||slow)return;duck(['music'],depth,hold,.6,t);}
 
   // ---- emitters and virtual voices ----
   // em: {id,bus,role,buf,loop,x,y,z,vx,vy,vz,ox,oy,oz,cone,R,level,prio,t0,dur,rate,gain,seen,voice,lp,air,phase}
@@ -460,7 +439,7 @@
    for(const s of pool)if(!s.busy&&t>=s.freeAt&&(!slot||s.model===model&&slot.model!==model))slot=s;
    if(!slot&&pool.length<Math.ceil((group==='engines'?budget.engines:capOf(group))*1.6)+2){
     const g=gain(0),lp=filter('lowpass',18000,.5),pn=panner(model,e);link(g,lp,pn,graph.B[group]);
-    let fs=null;if(graph.farIn){fs=gain(0);link(lp,fs,graph.farIn);}
+    let fs=null;if(graph.farIn&&group!=='engines'&&group!=='rumble'){fs=gain(0);link(lp,fs,graph.farIn);}
     slot={g,lp,pn,fs,model,busy:false,freeAt:0,cut:0};pool.push(slot);
    }
    if(!slot)return null;
@@ -570,11 +549,11 @@
    // a mass of fire rather than a wall.
    let wn=0;for(const e of voiced)if(groupOf(e.bus,e)==='weapons')wn++;const wg=1/Math.sqrt(1+Math.max(0,wn-4)/6);
    if(Math.abs(wg-(focus.w??1))>.02){focus.w=wg;aim(P(graph.wAuto,'gain'),wg,t,.25);}
-   // Focus: a fighter passing within a few of its reference distances takes the foreground; the score,
+   // Focus: a fighter passing within a few of its reference distances takes the foreground; the distant bed,
    // the bed and the capital rumble dip by up to 6 dB (0.15 s in, 0.6 s out), as a film mix would.
    let near=0;for(const e of voiced)if(e.bus==='engines'&&!e.rumble&&!e.inside&&e.d>0)near=Math.max(near,clamp(((e.ref||1)*3/e.d-1)/2,0,1));
    const fg=Math.pow(10,-6*near/20);
-   if(Math.abs(fg-focus.v)>.02){const tc=fg<focus.v?.05:.2;focus.v=fg;for(const n of [graph.F.music,graph.F.ambience,graph.B.rumble])aim(P(n,'gain'),opt.solo!=null&&n!==graph.B.rumble?0:fg,t,tc);}
+   if(Math.abs(fg-focus.v)>.02){const tc=fg<focus.v?.05:.2;focus.v=fg;for(const n of [graph.F.ambience,graph.B.rumble])aim(P(n,'gain'),opt.solo!=null&&n!==graph.B.rumble?0:fg,t,tc);}
   }
   const focus={v:1};
   function groupStats(){
@@ -600,12 +579,12 @@
     const cls=s.cls||'f',lvl=cls==='c'?1.15:cls==='m'?.85:1,rate=cls==='f'?.92+.2*sp:.96+.08*sp;
     const tail=len*(cls==='c'?.45:.4),nx=s.x-f[0]*tail,ny=s.y-f[1]*tail,nz=s.z-f[2]*tail;
     emitter('n'+s.id,{ship:s.id,list:true,bus:'engines',role,loop:true,x:nx,y:ny,z:nz,vx:s.vx,vy:s.vy,vz:s.vz,ox:-f[0],oy:-f[1],oz:-f[2],cone:[110,250,cls==='c'?.45:.55],
-     R,ref:cls==='c'?Math.min(len,1200)*.3:Math.max(12,len*3),level:lvl,gain:(cls==='f'?1:.6)*(.75+.25*sp),pass:cls!=='c',rate,prio:0,rumble:cls==='c',phase:(s.id*1.37)%7,cut:cls==='c'?9000:16000});n++;
+     R,ref:cls==='c'?Math.min(len,1200)*.3:Math.max(12,len*3),level:lvl,gain:(cls==='f'?.95:.48)*(.55+.45*sp),pass:cls!=='c',rate,prio:0,rumble:cls==='c',phase:(s.id*1.37)%7,cut:cls==='c'?9000:16000});n++;
     if(cls==='c'){// the hull: two decorrelated rumbles either side of the keel point nearest the ear, so a
      // destroyer overhead is wide as well as deep; darker than the nozzles and with no cone
      const ax=L.x-s.x,ay=L.y-s.y,az=L.z-s.z,k=clamp(ax*f[0]+ay*f[1]+az*f[2],-len*.5,len*.5),sx=-f[2],sz=f[0],sl=Math.hypot(sx,sz)||1,w=Math.min(len,1200)*.16;
      for(const [side,id] of [[-1,'h'],[1,'g']])emitter(id+s.id,{ship:s.id,list:true,bus:'engines',role,loop:true,x:s.x+f[0]*k+side*w*sx/sl,y:s.y+f[1]*k,z:s.z+f[2]*k+side*w*sz/sl,vx:s.vx,vy:s.vy,vz:s.vz,
-      R:R*.8,ref:Math.min(len,1200)*.25,level:1,gain:.35,rate:rate*(side<0?.84:.8),prio:0,rumble:true,phase:(s.id*2.71)%7+(side<0?3.1:5.3),cut:3000});n+=2;}
+      R:R*.8,ref:Math.min(len,1200)*.25,level:1,gain:.18,rate:rate*(side<0?.84:.8),prio:0,rumble:true,phase:(s.id*2.71)%7+(side<0?3.1:5.3),cut:3000});n+=2;}
    }
    return n;
   }
@@ -624,7 +603,7 @@
    if(!role)return weapon(style,x,y,z,g,fleet,size);// no recording: the synth, in the one-shot pool
    const c=clock(),key=role;const r=(recent[key]||[]).filter(t=>c-t<.03);recent[key]=r;if(r.length>=3){stats.dropped++;return false;}r.push(c);
    const big=num(size,20)>=180;
-   emitter('w'+(++seq),{bus:'weapons',role,x,y,z,vx:0,vy:0,vz:0,R,ref:40+6*Math.sqrt(Math.max(1,num(size,20))),level:1+(big?.6:0),prio:big?.5:0,gain:clamp(num(g,1),0,2)*(o.own?.6:2)*jit(1,.12),rate:jit(1,.05),dur:2,inside:!!o.own,cut:o.own?4000:18000});
+   emitter('w'+(++seq),{bus:'weapons',role,x,y,z,vx:0,vy:0,vz:0,R,ref:40+6*Math.sqrt(Math.max(1,num(size,20))),level:1+(big?.6:0),prio:big?.5:0,gain:clamp(num(g,1),0,2)*(o.own?.75:1.65)*jit(1,.1),rate:jit(1,.05),dur:2,inside:!!o.own,cut:o.own?4000:18000});
    return true;
   }
   let seq=0;
@@ -699,9 +678,39 @@
    const build=role?(t,o)=>{const r=sample(role,t,o,jit(1,.06),jit(1,.12));return r?{src:[r.src],dur:r.dur}:R[style](t,o);}:R[style];
    const v=voice(style,prio,pos,clamp(num(g,1),0,2)*(big?1:.8)*pos.gain,pos.cutoff,build);
    if(!v)return false;
-   if(big&&pos.u<.6)duck(['weapons','music','engines'],.35+.4*pos.u,.9,.8);// an ion strike clears the air
+   if(big&&pos.u<.6)duck(['weapons','engines'],.35+.4*pos.u,.9,.8);// an ion strike clears the air
    if(style!=='ion-charge')return true;
    return {cancel(){if(!v.killed&&v.end>now())kill(v);},get active(){return !v.killed&&v.end>now();}};
+  }
+
+  // Secondary hardware has a distinct transient and body, so a torpedo tube cannot sound
+  // like the same fleet's point-defence laser. Uses the existing bounded one-shot pool.
+  function ordnance(category,x,y,z,fleet,size,artillery=false,own=false){
+   if(!unlocked||!graph)return false;
+   const R0=range(artillery?'artillery':'gun',size),pos=place(x,y,z,R0);
+   if(!own&&!pos.heard){stats.culled++;return false;}
+   const kind=category||'shell',heavy=artillery||kind==='torpedo',g=(heavy?1.08:.72)*(own?.72:pos.gain);
+   const v=voice('ordnance-'+kind,heavy?2.2:1.2,pos,g,pos.cutoff,(t,o)=>{
+    const src=[],add=r=>{if(r)src.push(...r.src);};let dur=heavy?1.2:.55;
+    const burst=(at,length,f,q,level)=>{const n=noiseSrc(t+at,t+at+length,1),bp=filter('bandpass',f,q),eg=env(gain(),t+at,.002,level,length);link(n,bp,eg,o);src.push(n);};
+    if(kind==='missile'||kind==='torpedo'){
+     burst(0,.055,1600,.7,.8);burst(.025,heavy?.72:.4,heavy?420:950,.55,.65);
+     if(heavy)burst(.08,.34,180,.65,.6);
+    }else if(kind==='flak'){
+     const n=3+Math.floor(Math.random()*2);for(let i=0;i<n;i++)burst(i*(.035+Math.random()*.02),.045,2600+Math.random()*1300,.8,.65);dur=.34;
+    }else if(kind==='rail'){
+     add(R.rail(t,o));burst(.014,heavy?.65:.3,heavy?240:500,.65,.8);
+    }else if(kind==='bio'){
+     add(R.organic(t,o));burst(.035,.5,360,1.4,.55);
+    }else if(kind==='plasma'||kind==='pulse'||kind==='ion'){
+     add(R[kind==='ion'?'arc':kind](t,o));if(heavy)burst(.02,.6,300,.65,.8);
+    }else{
+     burst(0,.045,3400,.6,1);burst(.008,heavy?.7:.32,210,.55,1);burst(.018,.18,850,.6,.55);
+    }
+    if(heavy){burst(.055,.5,145,.5,.42);duck(['engines','ambience'],.56,.14,.18,t);}
+    return{src,dur};
+   });
+   return !!v;
   }
 
   // ---- explosions, layered by design ----
@@ -710,29 +719,32 @@
   // First Ones the end of an age. A capital heard close is followed by a deliberate dip: the war
   // drops away for a breath under a ringing tone, then comes back. The synth recipe below stays
   // for when there are no recordings; it has no pitched sub drop.
-  function explosion(tier,x,y,z,boom){
+  function explosion(tier,x,y,z,boom,profile){
    if(!unlocked)return false;
    tier=clamp(Math.round(num(tier,0)),0,3);
    const pos=place(x,y,z,range('explosion',tier)),d=pos.d,delay=Math.min(1.6,d/12000);
    if(!pos.heard)return farThunder(tier,pos,delay);
    const cutoff=pos.cutoff*TIER.tone[tier],g=TIER.gain[tier]*pos.gain;
    const prio=(tier>=2?3:2)+(1-pos.u)*.9,dur=TIER.dur[tier];
-   const rec=SMP['explosion'+tier];
+   const rec=SMP['explosion'+tier],failure=profile||['reactor','magazine','crystal','organic'][Math.floor(Math.random()*4)];
    const sig=boom&&SMP['boom-'+boom]?'boom-'+boom:null;
    const lay=(role,t,o,rate,gg)=>SMP[role]?sample(role,t,o,rate,gg):null;
    const base=rec?(t0,o)=>{
-    const t=t0+delay,r=sample('explosion'+tier,t,o,jit(tier>=2?.94:1,.05),1),src=r?[r.src]:[];let end=r?r.dur:1;
-    if(tier>=2&&SMP.explosion1)for(const k of [.35,.8]){const r2=sample('explosion1',t+k*(.8+Math.random()*.4),o,jit(.9,.08),.45);if(r2)src.push(r2.src);}
-    const add=(r3,at=0)=>{if(r3){src.push(r3.src);end=Math.max(end,at+r3.dur);}};
-    if(pos.u<.45)add(lay('xcrack',t,o,jit(1,.05),.55*(1-pos.u)));
-    if(tier>=1)add(lay('xsub',t+.01,o,jit(1,.04),.5+.15*tier));
-    if(tier>=1&&pos.u<.5)add(lay('xdebris',t+.35,o,jit(1,.06),.3+.1*tier),.35);
-    if(tier>=2)add(lay('xtail',t+.6,o,jit(1,.04),.45),.6);
-    if(tier===2)add(lay('capital-break',t+.25,o,jit(1,.03),.6),.25);
-    if(tier===3)add(lay('age-end',t,o,1,.8));
-    if(tier>=2&&pos.u<.35)add(lay('groan',t+1.4,o,jit(.9,.05),.5),1.4);
-    if(tier>=2)duckFor(t,.35,1.2);
-    return{src,dur:delay+end+(tier>=2?1.2:0)};
+    const t=t0+delay,r=sample('explosion'+tier,t,o,jit(tier>=2?.94:1,.1),1),src=r?[r.src]:[];let end=r?r.dur:1;
+    const add=(q,at=0)=>{if(q){src.push(q.src);end=Math.max(end,at+q.dur);}};
+    if(tier>=2&&SMP.explosion1){
+     const count=failure==='magazine'?4+Math.floor(Math.random()*3):failure==='organic'?1:2+Math.floor(Math.random()*2);
+     let at=.12+Math.random()*.2;for(let i=0;i<count;i++){at+=.12+Math.random()*(failure==='magazine'?.7:.38);add(sample('explosion1',t+at,o,jit(failure==='crystal'?1.3:.95,.18),failure==='magazine'?.4:.3),at);}
+    }
+    if(pos.u<.45)add(lay('xcrack',t,o,jit(failure==='crystal'?1.25:1,.15),.65*(1-pos.u)));
+    if(tier>=1)add(lay('xsub',t+.015,o,jit(1,.09),.24+.07*tier));
+    if(tier>=1&&pos.u<.6){const at=.12+Math.random()*.3;add(lay('xdebris',t+at,o,jit(failure==='crystal'?1.25:.95,.16),.45+.08*tier),at);}
+    if(tier>=2){const at=.35+Math.random()*.5;add(lay('xtail',t+at,o,jit(1,.12),.3),at);}
+    if(tier===2&&failure!=='organic')add(lay('capital-break',t+.18,o,jit(failure==='crystal'?1.28:.92,.12),.55),.18);
+    if(failure==='organic')add(lay('vent',t+.12,o,jit(.76,.12),.55),.12);
+    if(tier===3)add(lay('age-end',t,o,jit(1,.06),.65));
+    if(tier>=2&&pos.u<.35&&failure!=='crystal'){const at=.65+Math.random()*.9;add(lay('groan',t+at,o,jit(.9,.14),.38),at);}
+    return{src,dur:delay+end};
    }:(t0,o)=>{
     const t=t0+delay,src=[],near=clamp(cutoff/9000,0,1);
     if(near>.15){const c=noiseSrc(t,t+.07,1),hp=filter('bandpass',1200,.8),cg=env(gain(),t,.001,.5*near,.05);link(c,hp,cg,o);src.push(c);}
@@ -751,17 +763,15 @@
     if(s2){r.src.push(s2.src);r.dur=Math.max(r.dur,delay+s2.dur);}return r;
    }:base,false,'explosions');
    const dip=!!(v&&tier>=2&&pos.u<.4&&silenceAfter(now()+delay,tier,pos.u));
-   return v?{delay,cutoff,gain:g,tier,distance:d,far:false,dip}:false;
+   return v?{delay,cutoff,gain:g,tier,distance:d,far:false,dip,failure}:false;
   }
-  // The dip: the blast lands (0.9 s), then everything, the explosion's own long tail included, falls
-  // ~26 dB for 1.6 s (2.4 s for a First One) under a ringing tone, then the war returns over 2.5 s
-  // with the break-up's secondaries. The hall send is taken before the duck, so its tail rolls on.
+  // Briefly clear the engine bed after a close capital strike, then return the battle.
+  // Explosions keep their attack and debris tail instead of muting the whole scene for seconds.
   let lastDip=-1e9;
   function silenceAfter(t,tier,u){
    if(!graph||t-lastDip<6)return false;lastDip=t;stats.dips++;
-   const depth=.05+.35*smooth(0,.4,u),hold=tier===3?2.4:1.6;// -26 dB close: at -20 the explosion's own tail sat only 4 dB under the war before it (scene 6)
-   duck(['weapons','engines','impacts','ambience','music','explosions'],depth,hold,2.5/3,t+.9);dipFrom=t;dipUntil=t+.9+hold+2.5;
-   if(SMP.ringing){const r=sample('ringing',t+.8,graph.B.ui,1,.22*(1-u));if(r)voices.push({style:'ring',prio:0,out:r.g,src:[r.src],end:t+.8+r.dur,killed:false});}
+   const depth=.24+.3*smooth(0,.4,u),hold=tier===3?.55:.32;
+   duck(['weapons','engines','impacts','ambience'],depth,hold,.22,t+.08);dipFrom=t;dipUntil=t+.08+hold+.66;
    return true;
   }
   function farThunder(tier,pos,delay){
@@ -902,58 +912,26 @@
    return true;
   }
 
-  // ---- adaptive synth music (fallback): a warm string-like pad and a soft pluck ----
-  const hz=s=>220*Math.pow(2,s/12);// pad sits from A3 up; nothing droning in the bass
-  function musicInit(){
-   if(M.ready||!graph)return;M.ready=true;
-   const t=now(),padLP=filter('lowpass',900,.5),pad=gain(0),pulse=gain(0);
-   link(pad,padLP,graph.duck);link(pulse,filter('lowpass',2400,.5),graph.duck);
-   Object.assign(M,{padLP,pad,pulse,next:t+.1,step:0,chord:0});
-   const lfo=osc('sine',.06,t),lg=gain(250);link(lfo,lg,P(padLP,'frequency'));
-   CHORDS[0].forEach((s,i)=>{const f=hz(s),a=osc('sawtooth',f*.996,t),b=osc('sawtooth',f*1.004,t),g=gain(.05);link(a,g,pad);link(b,g);M.pads.push([a,b]);});
-   aim(P(pad,'gain'),.3,t,3);
-  }
-  // The distant bed follows how much of the war is beyond hearing: pull the camera back and the
-  // single shots fall away while the far battle swells; fly into a furball and it recedes.
+  // Distant fire fills the space between nearby events without covering their transients.
   let distant=0;
-  function setDistant(v){distant=clamp(num(v,0),0,1);if(B.ambG)aim(P(B.ambG,'gain'),.05+.6*distant,now(),1.2);}
-  function setIntensity(v,mom){M.target=clamp(num(v,0),0,1);if(mom!=null)momentum=clamp(num(mom,0),-1,1);if(!M.ready)return;const i=M.target,t=now();
-   if(S.on){mixStems();return;}
-   if(B.musicG)aim(P(B.musicG,'gain'),.4+.25*i,t,2.5);
-   if(M.sampled)return;
-   aim(P(M.pad,'gain'),.28+.1*i,t,2.5);aim(P(M.pulse,'gain'),Math.max(0,(i-.3)/.7)*.3,t,2.5);aim(P(M.padLP,'frequency'),800+i*900,t,2.5);}
-  function musicStep(t){
-   const s=M.step++,chord=CHORDS[M.chord];
-   if(s%CHORD_STEPS===0&&s>0){M.chord=(M.chord+1)%CHORDS.length;const c=CHORDS[M.chord];
-    c.forEach((st,i)=>{const p=M.pads[i];if(p){aim(P(p[0],'frequency'),hz(st)*.996,t,1.2);aim(P(p[1],'frequency'),hz(st)*1.004,t,1.2);}});}
-   if(M.level>.3&&PULSE[s%8]){const f=hz(chord[(s>>3)%chord.length])*2,a=osc('triangle',f,t,t+.5),g=env(gain(),t,.006,.18,.45);link(a,g,M.pulse);}
-  }
-  function stinger(){
-   if(!unlocked||!graph)return false;const c=clock();if(c-lastStinger<6)return false;lastStinger=c;
-   if(SMP.stinger){sample('stinger',now(),graph.duck,1,.8);return true;}
-   const t=now(),lp=filter('lowpass',400,.7),g=gain(0);link(lp,g,graph.duck);
-   for(const [s,det] of [[0,.998],[0,1.002],[7,1],[12,.997],[15,1.003],[19,1]]){const o=osc('sawtooth',hz(s)*det,t,t+3.2);link(o,lp);}
-   if(lp){expo(lp.frequency,2200,t+.9);expo(lp.frequency,600,t+3);}
-   set(P(g,'gain'),0,t);ramp(P(g,'gain'),.09,t+.5);ramp(P(g,'gain'),.07,t+1.8);ramp(P(g,'gain'),0,t+3.1);
-   return true;
-  }
+  function setDistant(v){distant=clamp(num(v,0),0,1);if(B.ambG)aim(P(B.ambG,'gain'),.025+.24*distant,now(),.8);}
+  function setIntensity(v){M.target=clamp(num(v,0),0,1);}
   // The page calls this every frame; only a change moves anything (each glide cancels what is scheduled).
-  function setSlowMo(on){on=!!on;if(on===slow)return;slow=on;if(!graph)return;glide(P(graph.slowG,'gain'),slow?.06:1,.25);glide(P(graph.sfxLP,'frequency'),slow?900:20000,.2);}
+  function setSlowMo(on){on=!!on;if(on===slow)return;slow=on;if(!graph)return;glide(P(graph.sfxLP,'frequency'),slow?900:20000,.2);}
 
   function update(dt){
    if(!unlocked)return;const t=now();prune(t);
    listenerVelocity(num(dt,0));moveEmitters();allocate();frame++;
-   // the battle stem, the codas and the cockpit beds: when the war heats up, or 20 s in
+   // Stream cockpit beds as the battle heats up. Musical roles are rejected by want().
    if(!laterAsked&&manifest&&manifest.groups&&loadedAt!=null&&(t-loadedAt>20||M.target>.3)){laterAsked=true;for(const r of manifest.groups.later||[])want(r);}
    const k=1-Math.exp(-Math.max(0,num(dt,0))/2);M.level+=(M.target-M.level)*k;
-   if(!M.ready||M.sampled)return;if(M.next<t)M.next=t+.05;
-   for(let n=0;M.next<t+AHEAD&&n<8;n++){musicStep(M.next);M.next+=STEP;}
+
   }
   // List emitters (ships(), beams(), damage()) are declared each frame before update(); one that is
   // not declared again before the next update() has left the list and its voice is released.
 
   const api={
-   unlock,setVolume,setListener,weapon,explosion,flyby,range,setDistant,loadSamples,useSamples,prepare,engine:engineDrone,ui,setIntensity,setSlowMo,stinger,update,
+   unlock,setVolume,setListener,weapon,ordnance,explosion,flyby,range,setDistant,loadSamples,useSamples,prepare,engine:engineDrone,ui,setIntensity,setSlowMo,stinger,update,
    ships,beams,shot,impact,whizz,damage,arrival,cockpit,coda,
    get unlocked(){return unlocked;},
    get hasSamples(){return Object.keys(SMP).length>0;},
@@ -967,7 +945,7 @@
    suspend(){try{const r=ctx&&ctx.suspend&&ctx.suspend();if(r&&r.catch)r.catch(()=>{});}catch(e){}},
    resume(){try{const r=ctx&&unlocked&&ctx.resume&&ctx.resume();if(r&&r.catch)r.catch(()=>{});}catch(e){}},
    styles:WEAPONS.slice(),
-   _debug:{EM,L,S,graph:()=>graph,meters(){const o={},buf=new Float32Array(2048);if(!graph)return o;const e={};for(const k in graph.meters){graph.meters[k].getFloatTimeDomainData(buf);let s2=0;for(let i=0;i<buf.length;i++)s2+=buf[i]*buf[i];e[k]=s2/buf.length;}
+   _debug:{EM,L,graph:()=>graph,meters(){const o={},buf=new Float32Array(2048);if(!graph)return o;const e={};for(const k in graph.meters){graph.meters[k].getFloatTimeDomainData(buf);let s2=0;for(let i=0;i<buf.length;i++)s2+=buf[i]*buf[i];e[k]=s2/buf.length;}
     for(const k in e)if(k.endsWith('L')){const b=k.slice(0,-1),l=e[k],r=e[b+'R'];o[b]=+(10*Math.log10((l+r)/2+1e-12)).toFixed(1);o[b+'Pan']=l+r>1e-12?+((r-l)/(r+l)).toFixed(2):0;}return o;}}
   };
   return api;

@@ -54,6 +54,17 @@ test('a doctrine that forbids retreat answers a massacre by charging',()=>{
   assert.equal(s.ai.response,'CHARGE');assert.equal(s.ai.action,'ATTACK');assert.equal(s.ai.target,2);
 });
 
+test('a rapid fleet loss reaches remote survivors as a report, without granting a firing lock',()=>{
+  const minds=new AI.FleetMinds(definitions),story=minds.story;
+  const ships=Array.from({length:5},(_,id)=>({id,side:id===4?1:0,race:id===4?17:5,seed:700+id,x:id===3?6000:0,y:0,z:id===4?1000:0,yaw:0,hp:10,hpMax:10,slen:30,rad:15,spd:60,spdMax:90,turn:1,v:40,vy:0,hulls:0,squad:-1,arr:true,grace:false,dead:false}));
+  for(const s of ships)minds.equip(s);minds.index(ships,1,[]);story.ready=true;story.sides[0].race=5;story.sides[0].alive0=20;
+  const survivor=ships[3],killer=ships[4];survivor.ai.order={kind:'HOLD',until:20};
+  for(let i=0;i<3;i++){ships[i].dead=true;story.onDeath(ships[i],killer,1+i*.2);if(i<2)assert.equal(survivor.ai.shock||0,0,'a single distant loss does not trigger fleet shock');}
+  minds.think(survivor,1.5);
+  assert.ok(['CHARGE','FLEE'].includes(survivor.ai.response));assert.notEqual(survivor.ai.action,'HOLD');
+  assert.equal(survivor.ai.contacts.get(killer.id).direct,false);assert.equal(minds.fireable(survivor,killer,1.5),false);
+});
+
 function defensiveLine(plan='HOLD'){
   const minds=new AI.FleetMinds(definitions),story=minds.story;
   const ships=Array.from({length:5},(_,id)=>({

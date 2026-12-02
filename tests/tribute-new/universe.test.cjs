@@ -66,15 +66,27 @@ test('ownership: a war goes to the defender\'s world, and a conquest is recorded
   assert.deepEqual(U.freshOwners(),U.WORLDS.map((w,i)=>i));
 });
 
-test('skylines are deterministic, tallest first, inside the city and within budget',()=>{
+test('skylines keep complete buildings, deterministic detail and bounded geometry',()=>{
   for(const i of [0,5,11,12,21]){
     const s=U.galaxy().systems[i],a=U.skyline(s.cities[0],s.def.arch),b=U.skyline(s.cities[0],s.def.arch);
     assert.deepEqual(a,b);assert.ok(a.length/9>1500&&a.length/9<=16000,s.name+' '+a.length/9);
     for(let k=0;k<a.length;k+=9){
       assert.ok(Math.hypot(a[k],a[k+1])<s.cities[0].core+700);assert.ok(a[k+2]>0&&a[k+3]>0&&a[k+4]>=20);
-      if(k)assert.ok(a[k+4]<=a[k-5]+1e-3);
+
     }
-    assert.ok(a[4]>2000,'a seat of power you can see from orbit: '+a[4]);
+    let start=0,lastHeight=Infinity;
+    for(const end of a.groups){
+      let height=0;for(let row=start;row<end;row++)height=Math.max(height,a[row*9+4]);
+      assert.ok(height<=lastHeight+.001,'whole buildings ordered by prominence');
+      assert.ok(end>start&&end<=a.length/9);start=end;lastHeight=height;
+    }
+    assert.equal(start,a.length/9);
+    assert.ok(Math.max(...Array.from(a).filter((_,i)=>i%9===4))>2000,'landmark remains readable from orbit');
+    for(const budget of [500,5000,12000]){
+      const lod=U.skyline(s.cities[0],s.def.arch,budget);
+      assert.ok(lod.length/9<=budget);assert.equal(lod.groups.at(-1),lod.length/9);
+      for(const n of [1,50,300,900])assert.ok(lod.groups.includes(U.skylineCount(lod,n)));
+    }
     assert.ok(U.skyline(s.cities[1],s.def.arch).length<a.length);
   }
 });
@@ -82,4 +94,30 @@ test('skylines are deterministic, tallest first, inside the city and within budg
 test('distances and speeds read naturally',()=>{
   assert.equal(U.fmtDist(950),'950 m');assert.equal(U.fmtDist(182000),'182 km');assert.equal(U.fmtDist(7*U.LY),'7.00 ly');
   assert.equal(U.fmtSpeed(300),'300 m/s');assert.match(U.fmtSpeed(5e6),/km\/s$/);assert.match(U.fmtSpeed(6e9),/ c$/);
+});
+
+
+test('city contact sweeps through thin buildings, slides along walls and clears rooftops',()=>{
+  const bank=Float32Array.from([0,0,100,100,200,0,1,55,0]);
+  const index=U.cityCollisionIndex(bank,1e6,0);
+  const across=U.cityMove(index,[-5000,70,0],[5000,70,0],3);
+  assert.ok(across.hit&&across.position[0]<-53&&across.position[0]>-54,'fast movement cannot cross a facade');
+  const slide=U.cityMove(index,[-120,70,-30],[-20,70,60],3);
+  assert.ok(slide.hit&&slide.position[2]>55,'the remaining movement follows the facade');
+  const roof=U.cityMove(index,[0,350,0],[0,0,0],3);
+  assert.ok(roof.hit&&roof.position[1]>193&&roof.position[1]<194);
+  assert.deepEqual(U.cityMove(index,[-120,240,0],[120,240,0],3),{position:[120,240,0],hit:false});
+  const exit=U.cityMove(index,[0,50,0],[0,50,20],3);
+  assert.ok(exit.hit&&Math.hypot(exit.position[0],exit.position[2])>53,'an old camera inside a building is released');
+});
+
+test('city collision uses tapered roofs and rotated footprints',()=>{
+  const a=Float32Array.from([0,0,100,80,200,Math.PI/4,.3,55,0]);
+  const index=U.cityCollisionIndex(a,1e6,1);
+  const top=U.cityMove(index,[-100,175,38],[100,175,38],2);
+  assert.equal(top.hit,false,'the narrower upper tier leaves room beside the roof');
+  const base=U.cityMove(index,[-100,25,0],[100,25,0],2);
+  assert.equal(base.hit,true);
+  const mast=U.cityCollisionIndex(Float32Array.from([995,0,2,2,10000,0,1,55,0]),1e6,0);
+  assert.equal(U.cityMove(mast,[1005,10050,0],[1005,9950,0],.1).hit,true,'radial tilt carries a roof into the adjacent broad-phase cell');
 });

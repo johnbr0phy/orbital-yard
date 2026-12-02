@@ -1,11 +1,49 @@
-# Tribute War audio: measurements
+# Tribute War audio: current release and historical measurements
 
-This file is the evidence for the sound of `armada-war-tribute-new.html`. Every number
-here was measured from the page's real audio output, rendered by headless Chromium.
-Nothing in it is estimated by ear, because I can't listen in this environment.
-The owner judges by ear in `audio/scenes.html`.
+## Current release, 1 December 2026
 
-## How scenes are captured
+The current native and Three builds play battle sound without music, score stems,
+stingers or victory/defeat codas. Old saved music levels cannot turn the score back
+on. Recorded effects remain available, with procedural fallback where needed.
+
+Secondary and artillery weapons now have separate sound profiles for missiles,
+torpedoes, rail rounds, shells, flak, bio ammunition, plasma, pulses and ion fire.
+Explosions vary with reactor failure, magazine rupture, organic breakup and crystal
+fracture. Engines and ambience stay dry, capital rumble and hall levels are lower,
+and the post-blast dip is shorter. Speakers mode uses equal-power panning for both
+pooled emitters and one-shots. The effects fader also controls wet returns, and
+recorded variants avoid playing the same take twice in succession.
+
+See [SOUND-DESIGN-NEW.md](SOUND-DESIGN-NEW.md) for the current sound behaviour and
+[CURATED-WAR.md](CURATED-WAR.md) for the complete release summary.
+
+### Current bounded capture
+
+A 24-second comparison rendered actual audio through native Rust WebAudio's
+`OfflineAudioContext`. Music was forced to zero in both builds. This capture used
+the fallback output path, not the AudioWorklet limiter. The current fallback's
+soft-clip ceiling was reduced from 0.89 to 0.84; the AudioWorklet limiter is unchanged.
+
+| Build | True peak | Integrated loudness | Clipped samples |
+|---|---:|---:|---:|
+| Baseline, music forced to zero | -0.30 dBTP | -8.4 LUFS | 0 |
+| Current release, revised fallback | -1.41 dBTP | -11.3 LUFS | 0 |
+
+These numbers apply to this dense 24-second capture. They are not a rerun of the
+historical 90-second war, do not establish a pass against that war's loudness
+target, and do not constitute a listening verdict. Final release regression
+results are pending.
+
+## Historical capture campaign
+
+Everything below records the earlier Version 5 scene campaign. Its measurements,
+pass criteria, downloads and listening clips are retained as historical evidence.
+The words "before" and "after" refer to that campaign's builds, not to the current
+release above. Those captures used the page's real audio output in headless
+Chromium. The numerical findings came from rendered audio and engine logs, rather
+than listening judgments.
+
+## Historical capture procedure
 
 - **The scene set.** `bench/audio/scenes.json` holds ten scenes: a seeded war, a start
   time and a scripted camera. Cameras are computed from probed trajectories
@@ -36,7 +74,7 @@ The owner judges by ear in `audio/scenes.html`.
 
 WAVs are not committed (about 70 MB per build). AAC encodes are, for the listening page.
 
-## Pass criteria (stated before any change)
+## Historical pass criteria (stated before that campaign)
 
 1. **Fly-by (scenes 1 and 5):**
    - The level at closest approach is at least 12 dB above the level 1.8 to 3.2 s
@@ -58,7 +96,7 @@ The criteria above are the ones I wrote before any change. Nothing below moves t
 I measured something extra afterwards (the solo passes, the fight-to-pan correlation, the
 death peaks and dips), it's labelled as added later.
 
-## Results against the criteria
+## Historical results against the criteria
 
 | # | Criterion | Result | Verdict |
 |---|---|---|---|
@@ -84,10 +122,10 @@ Why the fails fail:
   wall of rumble is what the brief asks for there. It's still over the 45% I set. It
   dropped from 74% before.
 
-## Final numbers
+## Historical measured tables
 
 Before is `main`'s audio (captured from a worktree at 7ee01f9, which adds only the scene
-tools to a3adc58). After is this branch. Scenes 1, 2 and 9 were re-picked during the work
+tools to a3adc58). After is the historical Version 5 audio revision. Scenes 1, 2 and 9 were re-picked during the work
 (DECISIONS.md) and their baselines re-captured, so the before and after rows are the same
 war, seed, time and camera.
 
@@ -152,9 +190,10 @@ What the rows say:
   A stereo meter can't see front and back, and the scene ends while the camera is still
   under the hull. A longer scene is on the next-steps list.
 
-## Eyes closed: can you tell where the fight is, what just flew past, and when something big died?
+## Historical indicators: direction, fly-bys and capital deaths
 
-**Mostly yes, and here's the evidence, including where it's weak.**
+The following interpretations use the archived capture measurements and engine
+logs. They do not replace a listening verdict.
 
 **Where the fight is (left and right: yes; front, back and height: only in the engine's
 own log).** I added this measure later. For every tick with guns sounding, I took the
@@ -227,7 +266,7 @@ and the quietest 400 ms after that against the 2 s before the death.
 - On speakers, or with the 3D sound switch on Speakers, it's left/right only.
 - A slow capital pass doesn't leave inside 14 s.
 
-## What the war is doing: voices and budgets
+## Historical voices and budgets
 
 The budgets are the peak simultaneous voices per group across all ten after scenes, read
 from the engine every tick:
@@ -268,7 +307,7 @@ Activity from the engine's counters:
   battle time with the same ships alive. That's the check that audio doesn't touch the
   simulation, alongside the determinism tests.
 
-## Cost
+## Historical capture cost
 
 | Measure | Before | After |
 |---|---|---|
@@ -284,7 +323,7 @@ Activity from the engine's counters:
 - The biggest single saving was not automating the panners and the listener. That took
   the render thread from 80% to 34% in scene 1 (DECISIONS.md).
 
-## Downloads
+## Historical downloads
 
 | What | When | Size |
 |---|---|---|
@@ -300,7 +339,7 @@ The captures measured 7.59 MB loaded by the end of the quiet scenes (Empire vs R
 10.35 MB once the battle stem and codas had streamed. A war with allies adds up to two
 more fleets.
 
-## Spend
+## Historical generation spend
 
 The ledger is `bench/audio/ledger.csv`: every generation with its model, role, take,
 seconds, cost, running total and prompt.
@@ -314,7 +353,7 @@ seconds, cost, running total and prompt.
 Two generations ($0.0032) are paid for but not used: Tesla gun takes whose prompt named a
 brand-named device. They're marked in the ledger and in `roles.json`.
 
-## Log: what worked and what didn't
+## Historical work log
 
 In order, with the evidence that decided each step.
 
@@ -368,7 +407,10 @@ In order, with the evidence that decided each step.
 12. **What I didn't fix:** scene 1's whole-mix fall, scene 5's fall and pan, scene 2's
     energy below 120 Hz and its too-short pass. The reasons are above.
 
-## Listening
+## Historical listening assets
+
+These before/after clips belong to the earlier Version 5 campaign. They do not
+preview the current release's mix.
 
 `audio/scenes.html` plays each scene's video, muted, over three synced audio tracks:
 before, after and, where there is one, the subject alone. Switching between them is
