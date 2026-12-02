@@ -58,6 +58,8 @@ or reports. The overlay is a horizontal guide to a three-dimensional sensor.
 
 ## How the ships fly: handling and the helm
 
+The independent-flight update in `INERTIAL-FLIGHT.md` separates route steering from body attitude. The route limits below still govern navigation. They no longer prohibit body-axis rotations, drifting, pitching or rolling in place.
+
 The fleet minds decide *what* to do. Since the motion pass (MOTION.md), a second table and a layered controller decide *how* each ship flies it. Both live in `armada-battle-ai-new.js`, and the page calls them for every small craft and capital.
 
 ### Handling per fleet
@@ -112,7 +114,7 @@ Each pilot then gets their own hand around the row, from a random stream seeded 
    - Turn rate, spool and top speed come from the forge and the engines allocation.
    - No hull of 40 m or more turns inside a circle proportional to its own length, at any speed: 1.4 lengths for a frigate, corvette or transport, 0.9 for a slicer or cutter small craft, 0.8 for light craft and heroes. A slow ship turns slowly instead of pirouetting. Frigates are also held to that circle at cruise.
    - No ship climbs or dives much steeper than about 30° to its own flight path, or about 50° when it is lining up a shot or avoiding an imminent collision.
-   - Any hull of 80 m or more turns at no more than 0.08 rad/s below 20% of top speed. Nothing that size pivots on the spot.
+   - Any hull of 80 m or more turns at no more than 0.08 rad/s below 20% of top speed. This is a navigation limit; independent body attitude can still turn on the spot.
    - Angular acceleration and angular jerk are limited by the pilot's response time.
    - Speed changes through an acceleration that builds under a jerk limit, inside the spool: 1.5 s for fighters, 4 s for mid-size ships, 8–30 s for capitals, and braking 1.5× quicker. A transit burn builds and sheds over the same spool, against its own full burn.
 2. **The pilot filter.**

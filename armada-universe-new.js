@@ -37,7 +37,7 @@
  };
  /* Architecture: style 0 glass towers, 1 spires, 2 ziggurats, 3 cubes,
     4 grown spines, 5 crystal. h scales height, col is the facade. */
- const A=(style,col,h=1,lean=0)=>({style,col,h,lean});
+ const A=(style,col,h=1,lean=0,density=0)=>({style,col,h,lean,density});
  // One entry per fleet, in RACE_DEFS order. Names are fan shorthand, like the fleets.
  const WORLDS=[
   {world:"The Yard",star:"Slipway",sun:[1,.86,.62],biome:"forge",R:9e5,light:[1,.74,.4],arch:A(0,[.34,.30,.27],1.1),capital:"Drydock One",cities:["Keel Row","Slag Harbour","Rivet","Gantry Nine","Plate Town","Ballast"],pop:"41 billion",blurb:"Every hull in the yard fleet was laid down here. The sky is scaffolding."},
@@ -45,8 +45,8 @@
   {world:"Tessera",star:"Vertex",sun:[.8,.8,1],biome:"ice",R:8e5,light:[.75,.6,1],arch:A(5,[.45,.42,.62],1.2),capital:"Prime Node",cities:["Facet","Lemma","Axiom","Tiling Seven","Edge"],pop:"6 billion minds",blurb:"Cut, not built. Every street is a proof."},
   {world:"Caravanserai",star:"Ember Road",sun:[1,.7,.4],biome:"desert",R:1.1e6,light:[1,.8,.45],arch:A(2,[.52,.40,.26],.7),capital:"The Long Market",cities:["Well of Nine","Dune Gate","Saltpan","Windbreak","Last Water","Tarp City"],pop:"12 billion, mostly passing through",blurb:"Nobody is from here. Everybody comes back."},
   {world:"Cantata",star:"The Tonic",sun:[1,.95,.8],biome:"gold",R:1.05e6,light:[1,.93,.7],arch:A(1,[.74,.68,.52],1.3),capital:"High Chancel",cities:["Antiphon","Vesper","Descant","Plainsong","Matins"],pop:"3 billion voices",blurb:"The towers are tuned. On a still day the whole city holds one note."},
-  {world:"Coruscant",star:"Coruscant Prime",sun:[1,.95,.88],biome:"city",R:1.3e6,light:[1,.78,.42],arch:A(1,[.36,.37,.42],1.6),capital:"Imperial Center",cities:["The Works","Senate District","CoCo Town","Uscru","Level 1313","Fobosi","Sah'c Town","Monument Plaza"],pop:"1 trillion",blurb:"One city, the size of a planet, five thousand levels deep."},
-  {world:"Yavin 4",star:"Yavin",sun:[1,.9,.7],biome:"jungle",R:7.5e5,light:[1,.85,.55],arch:A(2,[.36,.34,.28],.75),capital:"Great Temple",cities:["Massassi Station","Palace of the Woolamander","Temple of the Blueleaf","Wetyin's Colony","Base One Landing"],pop:"40 thousand, all of them wanted",blurb:"A jungle moon under a red giant. The temples were here first.",extras:[{name:"Yavin",biome:"gasRed",R:9e6,d:3.4e7,az:2.2,el:.22}]},
+  {world:"Coruscant",star:"Coruscant Prime",sun:[1,.95,.88],biome:"city",R:1.3e6,light:[1,.78,.42],arch:A(1,[.27,.28,.32],1.6,0,1),capital:"Imperial Center",cities:["The Works","Senate District","CoCo Town","Uscru","Level 1313","Fobosi","Sah'c Town","Monument Plaza"],pop:"1 trillion",blurb:"One city, the size of a planet, five thousand levels deep."},
+  {world:"Yavin 4",cityScale:.28,star:"Yavin",sun:[1,.9,.7],biome:"jungle",R:7.5e5,light:[1,.85,.55],arch:A(2,[.36,.34,.28],.75),capital:"Great Temple",cities:["Massassi Station","Palace of the Woolamander","Temple of the Blueleaf","Wetyin's Colony","Base One Landing"],pop:"40 thousand, all of them wanted",blurb:"A jungle moon under a red giant. The temples were here first.",extras:[{name:"Yavin",biome:"gasRed",R:9e6,d:3.4e7,az:2.2,el:.22}]},
   {world:"Minbar",star:"Chi Draconis",sun:[.86,.92,1],biome:"ice",R:1e6,light:[.6,.85,1],arch:A(5,[.50,.62,.74],1.5),capital:"Yedor",cities:["Tuzanor","Shir'shen","Kor'alain","Drala Fi","Tredomo","Valen's Rest"],pop:"4 billion",blurb:"A quarter of the world is crystal. They carved the cities out of it."},
   {world:"Z'ha'dum",star:"Alpha Omega",sun:[.9,.5,.4],biome:"dead",R:9.5e5,light:[.7,.3,1],arch:A(4,[.07,.06,.09],1.4,.35),capital:"The Pit",cities:["Eye Chamber","Black Spine","The Sleepers","Silence","Thorn"],pop:"unknown",blurb:"If you go to Z'ha'dum, you will die."},
   {world:"Mars",star:"Sol",sun:[1,.95,.85],biome:"mars",R:7e5,light:[1,.7,.4],arch:A(0,[.42,.34,.30],.8),capital:"Mars Dome One",cities:["Syria Planum","New Vegas","Olympus Base","Xanthe Terra","Phobos Station Landing","Solis"],pop:"2 million",blurb:"EarthForce built its yards where nobody could hear them. Mars heard.",extras:[{name:"Phobos",biome:"moon",R:6e4,d:2.4e6,az:1.1,el:.35}]},
@@ -54,7 +54,7 @@
   {world:"Qo'noS",star:"Klingon",sun:[1,.8,.55],biome:"lava",R:1.1e6,light:[1,.42,.2],arch:A(2,[.26,.17,.14],1.2),capital:"First City",cities:["Quin'lat","Tong Vey","Ketha Lowlands","Krennla","Ty'Gokor Gate","Mekro'vak"],pop:"13 billion",blurb:"Green storms, red cities. Today is a good day to defend it.",extras:[{name:"Praxis",biome:"moon",R:2.4e5,d:6e6,az:4,el:.4}]},
   {world:"Unicomplex",star:"Grid 001",sun:[.6,1,.7],biome:"machine",R:1.15e6,light:[.3,1,.4],arch:A(3,[.07,.09,.08],1),capital:"Unimatrix 01",cities:["Trimatrix 2","Grid 986","Subjunction 12","Central Plexus","Unimatrix 325","Junction 9"],pop:"3 trillion drones",blurb:"Not a city. One machine, and it is listening."},
   {world:"Mondoshawa",star:"Mul",sun:[1,.85,.6],biome:"desert",R:1e6,light:[1,.7,.3],arch:A(2,[.52,.38,.20],1.1),capital:"The Bronze Temple",cities:["Keeper's Rest","Four Stones","Elder Vault","Sandwatch","Fifth Gate"],pop:"800 million, very patient",blurb:"They have guarded one secret for five thousand years, slowly."},
-  {world:"LV-426",star:"Zeta² Reticuli",sun:[1,.9,.8],biome:"storm",R:6e5,light:[1,.8,.5],arch:A(0,[.30,.31,.31],.55),capital:"Hadley's Hope",cities:["Atmosphere Processor","Landing Field","Med Lab Annex","Derelict Site","Relay Tower"],pop:"158 colonists",blurb:"Acheron. One colony, one processor, and something in the vents.",extras:[{name:"Calpamos",biome:"gasBlue",R:8e6,d:3e7,az:5.2,el:.2}]},
+  {world:"LV-426",cityScale:.20,star:"Zeta² Reticuli",sun:[1,.9,.8],biome:"storm",R:6e5,light:[1,.8,.5],arch:A(0,[.30,.31,.31],.55),capital:"Hadley's Hope",cities:["Atmosphere Processor","Landing Field","Med Lab Annex","Derelict Site","Relay Tower"],pop:"158 colonists",blurb:"Acheron. One colony, one processor, and something in the vents.",extras:[{name:"Calpamos",biome:"gasBlue",R:8e6,d:3e7,az:5.2,el:.2}]},
   {world:"Paradise",star:"Origae",sun:[.9,.95,1],biome:"terra",R:1e6,light:[.7,.85,1],arch:A(2,[.34,.36,.36],1.5),capital:"The Citadel",cities:["Plaza of the Dead","Hall of Heads","Juggernaut Dock","Cathedral","Orrery"],pop:"none living",blurb:"The Engineers' garden. The plaza is still full of them."},
   {world:"Yautja Prime",star:"Twin Hunters",sun:[1,.72,.4],biome:"lava",R:1.2e6,light:[1,.5,.2],arch:A(2,[.30,.24,.18],1.3),capital:"Elder's Seat",cities:["Trophy Hall","Blooding Ground","Kehrite","Clan Forge","Hunt Moon Gate"],pop:"clans, not census",blurb:"Twin suns, hot jungle, and a pyramid for every skull worth keeping."},
   {world:"Sigma 957",star:"Sigma",sun:[.8,.7,1],biome:"gold",R:1.4e6,light:[.95,.85,1],arch:A(5,[.72,.66,.86],2.2),capital:"The Walkers' Gate",cities:["First Thought","The Long Quiet","Lorien's Step","Old Light"],pop:"a few. They are enough",blurb:"The First Ones do not live here. They merely have not left."},
@@ -104,12 +104,13 @@
     planet:sub(s.pos,mul(sunDir,orbit))});
    s.site=add(s.planet,[0,def.R*(1+ALT),0]);
    // The capital sits under the battle, on the pole; the rest scatter over the day and night sides.
-   const cities=[{name:def.capital,dir:[0,1,0],r:(30000+Rr()*12000)/def.R,core:21000,capital:true}];
+   const cityScale=def.cityScale||1;
+   const cities=[{name:def.capital,dir:[0,1,0],r:(30000+Rr()*12000)*cityScale/def.R,core:21000*cityScale,scale:cityScale,capital:true}];
    for(const name of def.cities)for(let tries=0;tries<240;tries++){
     const th=(cities.length<4?.10+Rr()*.26:.22+Rr()*1.6),ph=Rr()*6.283,dir=[Math.sin(th)*Math.cos(ph),Math.cos(th),Math.sin(th)*Math.sin(ph)];
     if(cities.some(c=>Math.acos(Math.min(1,dot(c.dir,dir)))<.11))continue;
     if(tries<200&&dry(dir,seed,biome.level)<.025)continue;
-    cities.push({name,dir,r:(11000+Rr()*12000)/def.R,core:9000,capital:false});break;
+    cities.push({name,dir,r:(11000+Rr()*12000)*cityScale/def.R,core:9000*cityScale,scale:cityScale,capital:false});break;
    }
    for(const c of cities){const [e,n]=tangent(c.dir);c.e=e;c.n=n;c.seed=(Rr()*4294967296)>>>0;}
    s.cities=cities;
@@ -168,77 +169,181 @@
  /* A planted transit corridor splits the old town from a newer, angled grid.
     The terrain shader uses the same centreline and street coordinates. */
  function transitOffset(x,core){return core*(-.18+.13*Math.sin(x/core*4.8+.4))+.17*x;}
+ /* Buildings share a street plan and remain complete as distance changes.
+    Each group contains a whole building, including its podium and roof. */
  function skyline(city,arch,max=16000){
-  const R=random(city.seed),core=city.core,block=500,n=Math.ceil(core/block),list=[];
-  const size=city.capital?1:.50,style=arch.style;
-  function part(x,y,width,depth,height,angle,taper,seed,landmark=0){
-   list.push([x,y,width,depth,Math.max(20,height),angle,taper,seed,landmark]);
+  const R=random(city.seed),core=city.core,block=500,n=Math.ceil(core/block),groups=[];
+  const size=(city.capital?1:.62)*(city.scale||1),style=arch.style,density=arch.density||0;
+  let parts=[];
+  function part(x,y,w,d,h,angle,taper,seed,landmark=0){
+   parts.push([x,y,w,d,Math.max(20,h),angle,taper,seed,landmark]);
   }
-  // Each tier shares the footprint, bearing and finish of its building.
+  function finish(){
+   if(!parts.length)return;
+   const height=Math.max(...parts.map(p=>p[4]));
+   groups.push({parts,height});parts=[];
+  }
   function building(x,y,w,d,h,angle,seed,landmark=0){
    const tier=(scale,top,taper,dx=0,dy=0)=>part(x+dx,y+dy,w*scale,d*scale,h*top,angle,taper,seed,landmark);
    switch(style){
-    case 2: // Stepped masonry terraces with a flat temple on the summit.
-     tier(1,.32,.88);tier(.73,.66,.82);tier(.47,1,.73);break;
-    case 3: // Stacked machine blocks.
-     tier(1,1,1);if(landmark)tier(1.45,.39,1);break;
-    case 4: case 5: // Growing spines and crystal blades keep their own bearings.
+    case 2:
+     tier(1,.28,.97);tier(.78,.58,.95);tier(.52,1,.88);break;
+    case 3:
+     tier(1,1,1);if(h>450)tier(1.30,.25,1);break;
+    case 4: case 5:
      tier(1,1,style===4?.14:.07);
-     if(h>850){tier(.57,.60,.12,w*.35,d*.28);tier(.49,.47,.08,-w*.38,-d*.24);}break;
+     if(h>500){tier(.48,.62,.16,w*.38,d*.3);tier(.38,.40,.12,-w*.35,-d*.24);}break;
     default:
-     if(h<350){tier(1,1,.98);break;}
-     if(seed<22&&!landmark){tier(.92,1,.93);break;}
-     tier(1,seed<48?.18:.29,.98);
-     tier(.71,h>1000?.78:1,style===1?.68:.93);
-     if(h>1000)tier(.47,1,style===1?.22:.87);
-     if(seed>80&&h>600)tier(.085,1.12,.7,w*.09,d*.05);
+   if(h<280){
+      const wing=(dx,dz,ww,dd,hh)=>part(x+Math.cos(angle)*dx-Math.sin(angle)*dz,
+        y+Math.sin(angle)*dx+Math.cos(angle)*dz,ww,dd,hh,angle,.99,seed,landmark);
+      if(seed<22&&w>280&&d>250){
+       // Four occupied wings surround an open courtyard.
+       wing(-w*.36,0,w*.22,d,h);wing(w*.36,0,w*.22,d,h*.88);
+       wing(0,-d*.39,w*.52,d*.20,h*.66);wing(0,d*.39,w*.52,d*.20,h*.66);
+      }else if(seed<47){
+       // Two apartment slabs share a low entrance hall.
+       wing(-w*.28,0,w*.36,d,h);wing(w*.28,d*.08,w*.36,d*.84,h*.75);
+       wing(0,-d*.32,w*.28,d*.25,h*.25);
+      }else{
+       tier(1,1,.99);
+       if(seed>72)tier(.38,1.18,.98,w*.12,-d*.13);
+      }
+      break;
+     }
+     if(seed<28){tier(1,.18,.99);tier(.58,1,.99);break;}
+     tier(1,.20,.99);
+     tier(.74,seed>66?.82:1,style===1?.80:.97);
+     if(seed>66)tier(.47,1,style===1?.42:.94);
+     if(style===1&&h>750&&seed>45)tier(.06,1.16,.45);
    }
+   finish();
   }
-  const seatWidth=(style===3?1900:1350)*size,seatHeight=(style===3?3400:4900*arch.h)*size;
+  const seatWidth=(style===3?1700:1050)*size;
+  const seatHeight=(style===3?2200:2100*arch.h)*size*(.92+R()*.16);
   if(style===0){
-   // Dock halls and an asymmetric pair of control towers.
-   part(0,0,seatWidth*2.8,seatWidth*.72,seatHeight*.15,0,.95,15,1);
-   building(-seatWidth*.62,0,seatWidth*.68,seatWidth*.81,seatHeight,0,71,1);
-   building(seatWidth*.81,0,seatWidth*.55,seatWidth*.8,seatHeight*.59,0,31,1);
+   // Broad civic halls and an offset tower, with a stepped lower neighbour.
+   part(0,0,seatWidth*2.7,seatWidth*.94,seatHeight*.13,0,.98,12,1);finish();
+   building(-seatWidth*.57,0,seatWidth*.61,seatWidth*.80,seatHeight,0,37,1);
+   building(seatWidth*.81,0,seatWidth*.72,seatWidth*.65,seatHeight*.54,0,88,1);
   }else if(style===1){
-   // A faceted central spire, broad buttresses and four lower pinnacles.
-   part(0,0,seatWidth*1.8,seatWidth*1.8,seatHeight*.18,Math.PI/4,.68,65,1);
-   part(0,0,seatWidth*.95,seatWidth*.95,seatHeight*.80,Math.PI/4,.50,65,1);
-   part(0,0,seatWidth*.52,seatWidth*.52,seatHeight,Math.PI/4,.06,65,1);
-   for(const x of [-1,1])for(const y of [-1,1]){
-    part(x*seatWidth*.52,y*seatWidth*.52,seatWidth*.39,seatWidth*.39,seatHeight*.55,Math.PI/4,.06,71,1);
-   }
+   part(0,0,seatWidth*1.9,seatWidth*1.6,seatHeight*.12,Math.PI/4,.92,65,1);
+   part(0,0,seatWidth*.78,seatWidth*.90,seatHeight*.82,Math.PI/4,.70,65,1);
+   part(0,0,seatWidth*.44,seatWidth*.49,seatHeight,Math.PI/4,.08,65,1);
+   for(const x of [-1,1])part(x*seatWidth*.6,seatWidth*.24,seatWidth*.28,seatWidth*.34,seatHeight*.51,Math.PI/4,.12,71,1);
+   finish();
   }else building(0,0,seatWidth*1.35,seatWidth,seatHeight,0,79,1);
   const rotated=Math.atan(.5),cs=Math.cos(rotated),sn=Math.sin(rotated);
-  // Keep the grid on each bank continuous. Towers cluster at the centre and
-  // at two secondary centres; the outer districts have lower, wider roofs.
   for(let bank=0;bank<2;bank++)for(let bx=-n;bx<n;bx++)for(let by=-n;by<n;by++){
    const gx=(bx+.5)*block,gy=(by+.5)*block,x=bank?cs*gx-sn*gy:gx,y=bank?sn*gx+cs*gy:gy;
    const u=x/core,v=y/core,r=Math.hypot(u,v),offset=y-transitOffset(x,core);
    if(r>1||(bank?offset>=-core*.038:offset<=core*.038))continue;
    if(Math.abs(x)<seatWidth*1.45&&Math.abs(y)<seatWidth*.95)continue;
-   const centre=Math.max(0,1-Math.hypot(u*1.8,v*2.3));
-   const secondary=Math.max(0,1-Math.hypot((u+.47)*3.8,(v-.25)*4.7),1-Math.hypot((u-.40)*3.3,(v+.36)*4.5));
-   const waterside=Math.max(0,1-Math.abs(Math.abs(offset/core)-.085)*11);
-   const hub=Math.max(centre,.89*secondary,waterside*(.37+.22*Math.cos(u*8))),district=Math.max(hub,1-r);
-   if(R()>.46+.45*district)continue;
-   const angle=bank*rotated,seed=R()*100;
-   const w=72+R()*228,d=125+R()*245;
-   let h=(55+R()*R()*490+hub*hub*(600+R()*2250))*arch.h*size;
-   if(style===3)h=w*(1+Math.floor(hub*2));
+   // Two continuous park parcels, not random holes in otherwise occupied blocks.
+   const park=Math.min(Math.hypot((u+.46)/.12,(v-.06)/.21),Math.hypot((u-.36)/.16,(v-.48)/.09));
+   if(density<.5&&park<1)continue;
+   const centre=Math.max(0,1-Math.hypot(u*2.4,v*2.8));
+   const secondary=Math.max(0,1-Math.hypot((u+.44)*4.2,(v-.22)*5.4),1-Math.hypot((u-.36)*4,(v+.36)*5));
+   const hub=Math.max(centre,.78*secondary),district=(Math.sin(bx*.19+city.seed%27)+Math.cos(by*.17))*.5;
+   const industrial=district<-.32&&hub<.30;
+   if(R()>.98+.10*hub-r*.025+density*.04)continue;
+   const angle=bank*rotated,seed=R()*100,lot=R();
+   let w=365+R()*85,d=355+R()*90,h=(65+R()*R()*200+density*(100+R()*220))*arch.h*size;
+   if(!industrial&&lot<.10+hub*.42+density*.22){
+    w=210+R()*125;d=205+R()*130;h+=(200+R()*1250)*(hub+density*.17)*arch.h*size;
+   }else if(industrial){w=410+R()*40;d=350+R()*85;h=(45+R()*80+density*110)*arch.h*size;}
+   else if(lot>.78&&density<.5){w=380+R()*60;d=185+R()*75;h*=.72;}
+   if(style===3)h=w*(.5+hub*(.5+R()));
    if(style===2)h*=.68;
-   const jitterX=(R()-.5)*70,jitterY=(R()-.5)*70;
-   building(x+jitterX,y+jitterY,w,d,Math.max(44,h),style>=4?angle+R()*.65:angle,seed);
-   if(h>650||Math.min(w,d)>255)continue;
-   // Narrow wings and terraces fill the same block without crossing a street.
-   const shift=w*.5+42;
-   part(x+jitterX+Math.cos(angle)*shift,y+jitterY+Math.sin(angle)*shift,66,d*.70,Math.max(32,h*.48),angle,.95,seed,0);
+   const jitterX=(R()-.5)*34,jitterY=(R()-.5)*34;
+   building(x+jitterX,y+jitterY,w,d,Math.max(35,h),style>=4?angle+R()*.65:angle,seed);
+   if(lot>.78&&!industrial&&density<.5&&style<3){
+    const along=110+d*.25,dx=-Math.sin(angle)*along,dy=Math.cos(angle)*along;
+    building(x+dx,y+dy,w*.88,55,Math.max(30,h*.75),angle,seed+1);
+   }
   }
-  list.sort((a,b)=>b[4]-a[4]);if(list.length>max)list.length=max;
-  const out=new Float32Array(list.length*9);list.forEach((r,i)=>out.set(r,i*9));
+  groups.sort((a,b)=>b.height-a.height);
+  const selected=[];let count=0;
+  for(const group of groups){if(count+group.parts.length>max)continue;selected.push(group);count+=group.parts.length;}
+  const out=new Float32Array(count*9),ends=[];let row=0;
+  for(const group of selected){
+   for(const p of group.parts){out.set(p,row*9);row++;}
+   ends.push(row);
+  }
+  out.groups=Uint32Array.from(ends);
   return out;
  }
- const api={continent,dry,LY,ALT,ATMO,WORLDS,BIOME,SPAN,galaxy,bodies,engineSystem,flightSpeed,fmtDist,fmtSpeed,freshOwners,siteFor,conquer,holdings,skyline,tangent,random,
+ function skylineCount(data,wanted){
+  const ends=data.groups;
+  if(!ends||!ends.length)return Math.min(data.length/9,Math.max(0,wanted));
+  let lo=0,hi=ends.length;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(ends[mid]<=wanted)lo=mid+1;else hi=mid;}
+  return ends[Math.max(0,lo-1)];
+ }
+ // The same tapered footprints used by the vertex shader, indexed once per city.
+ function cityCollisionIndex(data,radius,style,lean=0){
+  const cells=new Map(),shapes=[],cellSize=1000;
+  const ring=[[-1,-2],[1,-2],[2,-1],[2,1],[1,2],[-1,2],[-2,1],[-2,-1]];
+  for(let i=0;i<data.length;i+=9){
+   const [x,z,w,d,h,angle,taper,seed]=data.subarray(i,i+9),c=Math.cos(angle),s=Math.sin(angle);
+   const corner=style<.5?.34+.08*(seed-Math.floor(seed)):style<1.5?.21:style<3.5?.45:style<4.5?.20:.12;
+   const points=ring.map(([a,b])=>[Math.sign(a)*(Math.abs(a)===2?.5:corner)*w,Math.sign(b)*(Math.abs(b)===2?.5:corner)*d]);
+   const base=-(x*x+z*z)/(2*radius)-10,planes=[],center=[x,base,z];
+   const vertical=norm([x/radius,1,z/radius]);
+   const east=norm([c,-(x*c+z*s)/radius,s]),north=cross(east,vertical);
+   for(let k=0;k<8;k++){
+    const a=points[k],b=points[(k+1)%8],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+    const nx=dz/length,nz=-dx/length,bound=nx*a[0]+nz*a[1],ny=bound*(1-taper)/h;
+    // Growing structures can bend. A convex envelope includes their full lean.
+    const expansion=Math.abs(lean)*h*1.02;
+    const mag=Math.hypot(nx,ny,nz),normal=mul(add(add(mul(east,nx),mul(vertical,ny)),mul(north,nz)),1/mag);
+    planes.push({normal,bound:(bound+expansion)/mag+dot(normal,center)});
+   }
+   planes.push({normal:vertical,bound:dot(vertical,center)+h},{normal:mul(vertical,-1),bound:-dot(vertical,center)});
+   const id=shapes.length;shapes.push(planes);
+   const reach=Math.hypot(w,d)*.5+Math.abs(lean)*h*1.02+h*Math.hypot(x,z)/radius;
+   for(let gx=Math.floor((x-reach)/cellSize);gx<=Math.floor((x+reach)/cellSize);gx++){
+    for(let gz=Math.floor((z-reach)/cellSize);gz<=Math.floor((z+reach)/cellSize);gz++){
+     const key=gx+':'+gz;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(id);
+    }
+   }
+  }
+  return {cells,shapes,cellSize};
+ }
+ function cityMove(index,from,to,radius=3){
+  let position=from.slice(),remaining=sub(to,from),hit=false;
+  for(let pass=0;pass<4;pass++){
+   const end=add(position,remaining),candidates=new Set(),margin=radius+1;
+   const loX=Math.floor((Math.min(position[0],end[0])-margin)/index.cellSize),hiX=Math.floor((Math.max(position[0],end[0])+margin)/index.cellSize);
+   const loZ=Math.floor((Math.min(position[2],end[2])-margin)/index.cellSize),hiZ=Math.floor((Math.max(position[2],end[2])+margin)/index.cellSize);
+   for(let x=loX;x<=hiX;x++)for(let z=loZ;z<=hiZ;z++)for(const id of index.cells.get(x+':'+z)||[])candidates.add(id);
+   let best=null;
+   for(const id of candidates){
+    let enter=0,exit=1,normal=null,inside=true,depth=Infinity,push=null,rejected=false;
+    for(const plane of index.shapes[id]){
+     const start=dot(plane.normal,position)-plane.bound-radius,change=dot(plane.normal,remaining);
+     if(start>0)inside=false;
+     if(-start<depth){depth=-start;push=plane.normal;}
+     if(Math.abs(change)<1e-10){if(start>0){rejected=true;break;}continue;}
+     const t=-start/change;
+     if(change<0){if(t>enter){enter=t;normal=plane.normal;}}
+     else exit=Math.min(exit,t);
+     if(enter>exit){rejected=true;break;}
+    }
+    if(rejected||enter>1||exit<0)continue;
+    const contact=inside?{time:0,normal:push,depth}:{time:enter,normal,depth:0};
+    if(contact.normal&&(!best||contact.time<best.time))best=contact;
+   }
+   if(!best)return {position:add(position,remaining),hit};
+   hit=true;
+   position=add(add(position,mul(remaining,Math.max(0,best.time-1e-6))),mul(best.normal,best.depth+.05));
+   remaining=mul(remaining,1-best.time);
+   const into=dot(remaining,best.normal);if(into<0)remaining=sub(remaining,mul(best.normal,into));
+   if(len(remaining)<.001)break;
+  }
+  return {position,hit};
+ }
+ const api={continent,dry,LY,ALT,ATMO,WORLDS,BIOME,SPAN,galaxy,bodies,engineSystem,flightSpeed,fmtDist,fmtSpeed,freshOwners,siteFor,conquer,holdings,skyline,skylineCount,cityCollisionIndex,cityMove,tangent,random,
   v:{add,sub,mul,dot,len,norm,cross}};
  if(typeof module==='object')module.exports=api;else root.ArmadaUniverse=api;
 })(typeof window==='object'?window:globalThis);

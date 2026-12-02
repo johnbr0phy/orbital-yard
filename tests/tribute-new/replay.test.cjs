@@ -35,7 +35,7 @@ test('clips copy a subset exactly and the reel keeps the five best',()=>{
 });
 
 function battle(){const b=loadBattle({modules:true});b.start(5,6,31,24);b.run('endIntro();lastT=1;');return b;}
-const state=b=>b.run('JSON.stringify(ships.map(s=>[s.x,s.y,s.z,s.yaw,s.hp,s.dead,!!s.vao]).concat([battleTime,tracers.length,wrecks.map(w=>[w.x,w.ang,!!w.gone])]))'); // flash and spark counts are cosmetic (Math.random)
+const state=b=>b.run('JSON.stringify(ships.map(s=>[s.x,s.y,s.z,s.yaw,s.bodyQ,s.vx,s.vy,s.vz,s.hp,s.dead,!!s.vao]).concat([battleTime,tracers.length,wrecks.map(w=>[w.x,w.ang,!!w.gone])]))'); // flash and spark counts are cosmetic (Math.random)
 
 test('a replay changes nothing: the war continues exactly as if nobody watched',()=>{
   const A=battle(),B=battle();

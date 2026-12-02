@@ -54,11 +54,12 @@ test('high priority explosion replaces a weapon voice when full; low priority is
 test('volumes default, clamp and persist',()=>{
  const store={};global.localStorage={getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=String(v);}};
  try{
-  const {a}=setup();assert.deepEqual(a.volumes(),{master:.8,music:.5,sfx:.8});
-  a.setVolume('music',4);a.setVolume('sfx',-1);a.setVolume('bogus',.3);assert.deepEqual(a.volumes(),{master:.8,music:1,sfx:0});
-  assert.deepEqual(JSON.parse(store.tributeAudio),{master:.8,music:1,sfx:0});
-  assert.deepEqual(setup().a.volumes(),{master:.8,music:1,sfx:0},'saved volumes load on create');
-  store.tributeAudio='{broken';assert.deepEqual(setup().a.volumes(),{master:.8,music:.5,sfx:.8});
+  const {a}=setup();assert.deepEqual(a.volumes(),{master:.8,music:0,sfx:.8});
+  a.setVolume('music',4);a.setVolume('sfx',-1);a.setVolume('bogus',.3);assert.deepEqual(a.volumes(),{master:.8,music:0,sfx:0});
+  assert.deepEqual(JSON.parse(store.tributeAudio),{master:.8,music:0,sfx:0});
+  assert.deepEqual(setup().a.volumes(),{master:.8,music:0,sfx:0},'saved volumes load on create');
+  store.tributeAudio=JSON.stringify({master:.6,music:1,sfx:.7});assert.deepEqual(setup().a.volumes(),{master:.6,music:0,sfx:.7},'old saved music preferences cannot enable a score');
+  store.tributeAudio='{broken';assert.deepEqual(setup().a.volumes(),{master:.8,music:0,sfx:.8});
  }finally{delete global.localStorage;}
 });
 
@@ -133,16 +134,19 @@ test('engine drone switching crossfades without creating voices',()=>{
  const st=a.stats();assert.equal(st.voices,0);assert.equal(st.played,0);assert.ok(ctx.stops>0,'old drones stopped');
 });
 
-test('stinger is rate limited to one per 6s',()=>{
- const {ctx,a}=setup();a.unlock();assert.equal(a.stinger(),true);ctx.currentTime=3;assert.equal(a.stinger(),false);ctx.currentTime=6.1;assert.equal(a.stinger(),true);
+test('removed music never creates sources, even through legacy score APIs',()=>{
+ const {ctx,a}=setup();a.unlock();const before=count(ctx);
+ assert.equal(ctx.created.osc||0,0,'unlock creates no musical oscillators');
+ for(const t of [0,3,6.1,30]){ctx.currentTime=t;assert.equal(a.stinger(),false);assert.equal(a.coda('victory'),false);a.setIntensity(1);a.update(.1);}
+ assert.equal(count(ctx),before,'battle intensity and legacy musical hooks create no sources');
 });
 
-test('update prunes expired voices and schedules music ahead without throwing',()=>{
+test('update prunes expired voices without scheduling a score',()=>{
  const {ctx,a}=setup();a.unlock();a.setIntensity(1);
  for(const s of ['laser','kinetic','ion-fire'])a.weapon(s,0,0,-300);a.explosion(1,0,0,-2000);a.ui('confirm');
  assert.equal(a.stats().voices,4);const before=ctx.created.osc;
  for(let i=0;i<600;i++){ctx.currentTime+=1/60;a.update(1/60);}
- assert.equal(a.stats().voices,0);assert.ok(ctx.created.osc>before,'music notes scheduled');
+ assert.equal(a.stats().voices,0);assert.equal(ctx.created.osc,before,'no musical notes are scheduled');
  a.setSlowMo(true);a.setSlowMo(false);a.suspend();a.resume();
 });
 
@@ -164,7 +168,7 @@ test('no audible tone sits or slides below 150 Hz (low falling tones read as ras
  // Modulators (LFOs) run below 20 Hz and are inaudible as tones; everything else must stay >= 150 Hz.
  const bad=[];for(const o of oscs){const f=o.frequency,vals=[f.value,...f.events.map(e=>e[1])];if(vals.some(v=>v>=20&&v<150))bad.push(vals.map(v=>+(+v).toFixed(1)));}
  assert.deepEqual(bad,[],'low tones: '+JSON.stringify(bad.slice(0,5)));
- assert.ok(oscs.length>40,'exercised '+oscs.length+' oscillators');
+ assert.ok(oscs.length>=a.styles.length*2,'weapon and engine oscillators were exercised');
 });
 
 test('recorded samples replace the synth per role and fall back where a role has none',()=>{
@@ -172,16 +176,16 @@ test('recorded samples replace the synth per role and fall back where a role has
  const a=ArmadaAudio.create({context:ctx,maxVoices:64});a.unlock();
  const buf=n=>({duration:n,length:n*8000,sampleRate:8000});
  assert.deepEqual(a.useSamples({laser:[buf(.3),buf(.4)],explosion2:buf(2),explosion1:buf(1),stinger:buf(3),music:buf(60),ambience:buf(20),empty:[]}).sort(),
-  ['ambience','explosion1','explosion2','laser','music','stinger']);
- const loops=srcs.filter(s=>s.loop&&s.buffer&&s.buffer.duration>=20);assert.equal(loops.length,2,'music and ambience loop');
- const before=srcs.length,osc0=ctx.created.osc;
+  ['ambience','explosion1','explosion2','laser']);
+ const loops=srcs.filter(s=>s.loop&&s.buffer&&s.buffer.duration>=20);assert.equal(loops.length,1,'only ambience loops');
+ const before=srcs.length,osc0=ctx.created.osc||0;
  assert.equal(a.weapon('laser',0,0,-300),true);
- assert.equal(srcs.length,before+1,'laser plays one recording');assert.equal(ctx.created.osc,osc0,'no synth oscillators for a sampled laser');
+ assert.equal(srcs.length,before+1,'laser plays one recording');assert.equal(ctx.created.osc||0,osc0,'no synth oscillators for a sampled laser');
  assert.ok([.3,.4].includes(srcs.at(-1).buffer.duration));
  assert.equal(a.weapon('phaser',0,0,-300),true);assert.ok(ctx.created.osc>osc0,'phaser has no recording: synth');
  const n=srcs.length,info=a.explosion(2,0,0,-500);assert.ok(info&&info.tier===2);
- assert.equal(srcs.length,n+3,'capital death: main recording plus two secondary blasts');
- assert.equal(a.stinger(),true);assert.equal(srcs.at(-1).buffer.duration,3);
+ assert.ok(srcs.length>=n+2&&srcs.length<=n+7,'capital death has one primary and a bounded varied rupture sequence');
+ assert.equal(a.stinger(),false,'no musical stinger follows a death');
  for(let i=0;i<120;i++){ctx.currentTime+=1/60;a.update(1/60);}
 });
 
@@ -195,10 +199,44 @@ test('each fleet plays its own gun, beam and engine recordings, with shared and 
  ctx.currentTime+=.1;assert.equal(a.weapon('laser',0,0,-300,.8,5),true);assert.equal(last(),shot5,'fleet 5 gun');
  ctx.currentTime+=.1;assert.equal(a.weapon('phaser',0,0,-300,.8,5),true);assert.equal(last(),beam5,'coherent beams use the fleet beam');
  ctx.currentTime+=.1;assert.equal(a.weapon('rail',0,0,-300,.8,5),true);assert.equal(last(),rail,'shared hardware keeps its own role');
- const n=srcs.length,osc0=ctx.created.osc;ctx.currentTime+=.1;
+ const n=srcs.length,osc0=ctx.created.osc||0;ctx.currentTime+=.1;
  assert.equal(a.weapon('laser',0,0,-300,.8,6),true);assert.equal(srcs.length,n,'fleet 6 has no gun recording');assert.ok(ctx.created.osc>osc0,'synth fallback');
  assert.equal(a.engine('s1','hum',.5,5),true);const e=srcs.at(-1);assert.equal(e.buffer,eng5);assert.equal(e.loop,true,'engine recording loops');
  assert.equal(a.engine('s1','hum',.9,5),true);assert.equal(srcs.at(-1),e,'same ship keeps its loop');
  const osc1=ctx.created.osc;assert.equal(a.engine('s2','hum',.5,6),true);assert.ok(ctx.created.osc>osc1,'unrecorded fleet: synth drone');
  for(let i=0;i<60;i++){ctx.currentTime+=1/60;a.update(1/60);}
+});
+
+
+test('sampled shots avoid consecutive repeated takes',()=>{
+ const ctx=fakeContext(),played=[],make=ctx.createBufferSource;
+ ctx.createBufferSource=()=>{const s=make();s.start=()=>played.push(s.buffer);return s;};
+ const a=ArmadaAudio.create({context:ctx,maxVoices:64});a.unlock();
+ const takes=[.21,.22,.23].map(duration=>({duration}));a.useSamples({laser:takes});
+ for(let i=0;i<20;i++){ctx.currentTime+=.1;assert.equal(a.weapon('laser',0,0,-30),true);}
+ for(let i=1;i<played.length;i++)assert.notEqual(played[i],played[i-1]);
+ assert.equal(played.length,20);
+});
+
+test('ordnance categories are distinct, bounded, and artillery carries beyond a normal gun',()=>{
+ const {ctx,a}=setup({maxVoices:8});a.unlock();
+ const counts=[];
+ for(const k of ['missile','torpedo','flak','rail','bio','plasma','pulse','ion','shell']){
+  ctx.currentTime+=2;a.update(2);const before=count(ctx);
+  assert.equal(a.ordnance(k,0,0,-100,5,180,k==='shell'),true);counts.push(count(ctx)-before);
+ }
+ assert.ok(new Set(counts).size>=4,'hardware categories use distinct layers');
+ ctx.currentTime+=2;a.update(2);
+ const d=(a.range('gun',180)+a.range('artillery',180))/2;
+ assert.equal(a.ordnance('shell',0,0,-d,5,180,false),false);
+ assert.equal(a.ordnance('shell',0,0,-d,5,180,true),true);
+ for(let i=0;i<200;i++){ctx.currentTime+=.03;a.ordnance('shell',0,0,-50,5,180,true);assert.ok(a.stats().voices<=8);}
+});
+
+test('removed score assets are never requested from any streaming group',async()=>{
+ const old=global.fetch,asked=[],ctx=fakeContext();ctx.decodeAudioData=async()=>({duration:1});
+ global.fetch=async url=>{asked.push(url);return url.endsWith('manifest.json')?{ok:true,json:async()=>({roles:{music:['music.mp3'],stinger:['stinger.mp3'],'score-calm':['calm.mp3'],'score-battle':['battle.mp3'],'score-victory':['victory.mp3'],ambience:['ambience.mp3'],'shot-5':['shot.mp3']},groups:{core:['music','score-calm','ambience'],soon:['stinger'],later:['score-battle','score-victory'],fleet:{5:['shot-5','score-calm']}}})}:{arrayBuffer:async()=>new ArrayBuffer(8)};};
+ try{const a=ArmadaAudio.create({context:ctx});a.unlock();await a.loadSamples('audio/manifest.json');await a.prepare([5]);ctx.currentTime=30;a.setIntensity(1);a.update(1);await Promise.resolve();
+ assert.deepEqual(asked.sort(),['audio/ambience.mp3','audio/manifest.json','audio/shot.mp3']);
+ }finally{global.fetch=old;}
 });

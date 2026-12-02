@@ -1,8 +1,53 @@
 # Tribute New sound design
 
-The sound bible for `armada-war-tribute-new.html`: what plays, how it was made, how it's processed and how the engine places it. The measurements are in `AUDIO.md`; decisions and their reasons are in `DECISIONS.md` under Audio.
+This file separates the current sound behaviour from the earlier Version 4/5
+design and asset-generation record. Current and historical measurements are
+labelled separately in [AUDIO.md](AUDIO.md). The complete release is described in
+[CURATED-WAR.md](CURATED-WAR.md).
 
-## How the war sounds (Version 5: an object-based mix)
+## Current release, 1 December 2026
+
+- **Battle sound only.** Music, score stems, musical stingers and end-of-war codas
+  neither load nor play. The old public music setting remains fixed at zero for
+  compatibility, including when older saved preferences contain a nonzero value.
+  The procedural fallback has no pad score.
+- **Distinct ordnance.** Signature primary guns remain tied to the fleet. Secondary
+  weapons and artillery add separate missile, torpedo, rail, shell, flak, bio,
+  plasma, pulse and ion envelopes. Their sound follows the actual launched
+  projectile, with a separate heavy artillery body and hearing range. The
+  existing bounded voice pools limit dense salvos.
+- **Distinct failures.** Reactor, magazine, organic and crystal breakup select
+  different explosion layers and timing. Hull scale still controls the weight
+  of the blast. A close capital death briefly clears the surrounding battle
+  sound, then returns it, instead of imposing the old long near-silence.
+- **A drier mix.** Engines and ambience do not feed the halls. Capital rumble is
+  reduced, with a stronger low shelf, and effects send less energy into shorter
+  reverberation tails. The effects fader controls both the direct sound and the
+  wet return, so muting effects also mutes their reverb.
+- **Listening mode works throughout the graph.** Headphones retains selective
+  HRTF positioning. Speakers uses equal-power panning for both pooled emitters
+  and one-shots. Positions, actual velocity and the listener still determine
+  direction, distance and Doppler.
+- **Variation without simulation changes.** Recorded families avoid repeating
+  the immediately preceding take. Small sound variations draw from audio
+  randomness, separate from the battle's seeded decisions.
+- **Output paths.** The AudioWorklet limiter retains its existing implementation.
+  The fallback soft-clip ceiling is now 0.84, reduced from 0.89. A native Rust
+  WebAudio `OfflineAudioContext` capture of that revised fallback measured
+  -1.41 dBTP, -11.3 LUFS and zero clipped samples over 24 seconds, versus
+  -0.30 dBTP, -8.4 LUFS and zero clipped samples for the baseline with music
+  also forced off. This is a bounded comparison, not the historical 90-second
+  war test or a listening verdict. The focused audio/UI run passed 47 checks;
+  [CURATED-WAR.md](CURATED-WAR.md) records the complete release verification.
+
+The older recorded effects remain part of the asset library. The score prompts,
+generation costs and measured tables below preserve their provenance; inclusion
+in this document does not mean an archived music role is loaded by the game.
+
+## Historical Version 5 design: object-based mix
+
+This section describes the previous release. In particular, its score, streaming
+sizes, hall settings and long post-death dip do not describe the current runtime.
 
 - **Sound sources, not events.** Every ship near the ear is an emitter:
   - Fighters and frigates get one engine voice at the tail, with a cone out of the nozzles.
@@ -59,7 +104,7 @@ The sound bible for `armada-war-tribute-new.html`: what plays, how it was made, 
   - Everything else loads on first use. The whole set is 32.96 MB.
 - **Fallback.** From `file://`, or for any role without a recording, the synth in `armada-audio-new.js` plays instead: the fighter drone, the synth weapons and explosions, and the pad score. No synthesized tone sits or slides below 150 Hz.
 
-## Recordings
+## Historical recording generation
 
 Generated with ElevenLabs Sound Effects v2 and ElevenLabs Music on fal.ai by `scripts/gen-sfx-fal.py` and `scripts/gen-music-fal.py`, and built by `scripts/build-audio.py`. Every generation is in `bench/audio/ledger.csv`. Prompts describe sounds and never name a franchise.
 
@@ -71,7 +116,7 @@ Generated with ElevenLabs Sound Effects v2 and ElevenLabs Music on fal.ai by `sc
   - More takes of the whooshes and the bed.
   - The score stems.
 
-## Prompts
+## Historical generation prompts
 
 ### Version 4: per-fleet guns, beams and engine loops (engine-N is no longer shipped: engines by class replaced it)
 
@@ -320,7 +365,10 @@ Style suffixes by family:
 - event: "Cinematic sci-fi sound design, big and clean, high fidelity, no music, no speech" (prompt influence 0.5)
 - blast: "Cinematic blockbuster sound design, huge and clean, high fidelity, no music, no speech" (prompt influence 0.5)
 
-## Score (Version 5)
+## Archived score generation (Version 5, no longer played)
+
+These stems and codas are retained here only as a generation record. The current
+loader rejects their roles and the runtime does not schedule them.
 
 | Stem | Source | Cut | Loop |
 |---|---|---|---|
@@ -342,7 +390,7 @@ What came back:
 - **Not on the section lengths.** The calm opening was 15 s rather than 40, so the calm stem was generated on its own, from the same key, tempo and motif.
 - **The cuts.** They were placed on that measured grid, and the tension and battle loops are a whole number of bars apart in the original performance, so they stay on the same bar when crossfaded.
 
-## Processing (`scripts/build-audio.py`)
+## Historical asset processing (`scripts/build-audio.py`)
 
 - **Decode and resample.** Everything is decoded, resampled to 32 kHz (44.1 kHz stereo for the score and the bed), trimmed and faded.
 - **Zero-phase high-pass per family.**

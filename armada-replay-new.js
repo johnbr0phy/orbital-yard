@@ -8,6 +8,7 @@
    whole war survive after the ring has wrapped. Pure data; no DOM, no GL. */
 (function (root) {
   'use strict';
+  const Attitude=typeof module==='object'&&module.exports?require('./armada-battle-ai-new.js').Attitude:root.ArmadaBattleAI?.Attitude;
   const STRIDE = 8; // x, y, z, yaw, roll, pitch, flags(alive=1), hp fraction
 
   function createRing({seconds = 20, hz = 10, maxShips = 256, maxSegments = 700} = {}) {
@@ -35,6 +36,7 @@
           if (!s) { D[o + 6] = 0; continue; }
           D[o] = s.x; D[o + 1] = s.y; D[o + 2] = s.z; D[o + 3] = s.yaw || 0;
           D[o + 4] = s.roll || 0; D[o + 5] = s.pitch || 0; D[o + 6] = alive(s) ? 1 : 0;
+          if(s.bodyQ&&Attitude){const p=Attitude.angles(s.bodyQ);D[o+3]=p.yaw;D[o+4]=p.roll;D[o+5]=p.pitch;if(D[o+6])D[o+6]=3;}
           D[o + 7] = Math.max(0, Math.min(1, (s.hp ?? 1) / Math.max(1e-6, s.hpMax || 1)));
         }
         r.shipsAt[f] = ships.length; r.times[f] = t; r.lastT = t;
@@ -93,6 +95,13 @@
     // Shortest-arc yaw.
     let dy = D[b + 3] - D[a + 3]; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
     out[3] = D[a + 3] + dy * u;
+    // Preserve a full body-axis turn across an Euler pole. The stored layout
+    // stays compatible with older clips, while new body poses interpolate on
+    // the quaternion's shortest physical arc rather than yaw/roll separately.
+    if(Attitude&&((D[a+6]|D[b+6])&2)){
+      const q=Attitude.blend(Attitude.fromAngles(D[a+3],D[a+5],D[a+4]),Attitude.fromAngles(D[b+3],D[b+5],D[b+4]),u),p=Attitude.angles(q);
+      out[3]=p.yaw;out[4]=p.roll;out[5]=p.pitch;
+    }
     // A ship is visible only while both neighbours agree it is alive, except
     // the frame it dies on, which keeps it until the later snapshot.
     out[6] = u < 1 ? D[a + 6] : D[b + 6];

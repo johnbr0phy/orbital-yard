@@ -20,6 +20,7 @@ function loadBattle(options = {}) {
     if (/^[A-Z_0-9]+$/.test(k)) return 1;
     return noop;
   }});
+  let createdElement=0;
   function element(id) {
     if (elements.has(id)) return elements.get(id);
     const e = {id, style: {setProperty: noop}, classList: {add:noop,remove:noop,toggle:noop,contains:()=>false},
@@ -27,6 +28,17 @@ function loadBattle(options = {}) {
       focus:noop,appendChild:noop,setAttribute:noop,querySelectorAll:()=>[],querySelector:()=>null,
       getContext:()=>gl,getBoundingClientRect:()=>({width:1280,height:720,left:0,top:0}),
       closest:()=>null,setPointerCapture:noop,releasePointerCapture:noop};
+    if(options.interactive){
+      const classes=new Set(),listeners=new Map(),attrs=new Map();e.children=[];
+      const tag=html.match(new RegExp('<([a-z]+)[^>]*\\bid="'+id+'"[^>]*>','i'));e.tagName=(tag?.[1]||'div').toUpperCase();
+      e.classList={add:(...xs)=>xs.forEach(x=>classes.add(x)),remove:(...xs)=>xs.forEach(x=>classes.delete(x)),contains:x=>classes.has(x),toggle:(x,force)=>{const on=force??!classes.has(x);if(on)classes.add(x);else classes.delete(x);return on;}};
+      e.addEventListener=(type,fn)=>{if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(fn);};
+      e.dispatch=(type,event={})=>{for(const fn of listeners.get(type)||[])fn({target:e,currentTarget:e,preventDefault:noop,...event});if(typeof e['on'+type]==='function')e['on'+type]({target:e,...event});};
+      e.appendChild=child=>e.children.push(child);e.setAttribute=(k,v)=>attrs.set(k,String(v));e.getAttribute=k=>attrs.get(k)??null;
+      e.focus=()=>{element('body').activeElement=e;};e.blur=noop;
+      let markup='';Object.defineProperty(e,'innerHTML',{get:()=>markup,set:v=>{markup=v;e.children=[];}});
+      if(id==='body')e.classList.add('menu-start');
+    }
     elements.set(id,e);return e;
   }
   const storage = {getItem:()=>null,setItem:noop};
@@ -35,11 +47,11 @@ function loadBattle(options = {}) {
   const modules = options.modules ? {ArmadaBroadcast:require('../../armada-broadcast-new.js'),ArmadaReplay:require('../../armada-replay-new.js'),ArmadaPost:require('../../armada-post-new.js')} : {};
   const context = vm.createContext({console,ArmadaBattleAI:AI,ArmadaSystems:require('../../armada-systems-new.js'),...modules,performance:{now:()=>0},
     document:{getElementById:element,querySelectorAll:s=>s==='script'?[{textContent:source}]:[],
-      querySelector:s=>s==='script'?{textContent:source}:element(s),createElement:()=>element('new'),
+      querySelector:s=>s==='script'?{textContent:source}:element(s),createElement:tag=>element(options.interactive?'new-'+(++createdElement):'new'),
       documentElement:element('html'),body:element('body'),head:element('head')},
     location:{hostname:'localhost',protocol:'http:',search:'',pathname:'/'},
     localStorage:storage,sessionStorage:storage,URLSearchParams,
-    navigator:{hardwareConcurrency:options.cores||3},innerWidth:1280,innerHeight:720,devicePixelRatio:1,
+    navigator:{hardwareConcurrency:options.cores||3,userAgent:options.userAgent},innerWidth:1280,innerHeight:720,devicePixelRatio:1,
     addEventListener:(type,fn)=>{if(!events.has(type))events.set(type,[]);events.get(type).push(fn);},requestAnimationFrame:noop,cancelAnimationFrame:noop,
     setTimeout:noop,clearTimeout:noop,setInterval:noop,clearInterval:noop,
     matchMedia:()=>({matches:false,addEventListener:noop}),

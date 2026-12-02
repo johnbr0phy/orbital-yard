@@ -10,7 +10,7 @@ function fakeContext(){
  const ctx={currentTime:0,sampleRate:8000,destination:{connect(){},disconnect(){}},created:{},stops:[],sources:[],panners:[],gains:[]};
  const param=v=>({value:v,events:[],setValueAtTime(x,t){this.value=x;this.events.push(['set',x,t]);},linearRampToValueAtTime(x,t){this.events.push(['ramp',x,t]);},
   exponentialRampToValueAtTime(x,t){if(!(x>0))throw new RangeError('exp ramp to non-positive');this.events.push(['exp',x,t]);},setTargetAtTime(x,t,c){this.events.push(['target',x,t,c]);},cancelScheduledValues(t){this.events.push(['cancel',t]);}});
- const node=(kind,params,extra)=>{ctx.created[kind]=(ctx.created[kind]||0)+1;const n={kind,connect(){},disconnect(){},start(t,o){n.started=[t,o];},stop(t){n.stopAt=t;ctx.stops.push(t);},...extra};for(const [k,v] of Object.entries(params||{}))n[k]=param(v);return n;};
+ const node=(kind,params,extra)=>{ctx.created[kind]=(ctx.created[kind]||0)+1;const n={kind,connections:[],connect(to){this.connections.push(to);},disconnect(){this.connections=[];},start(t,o){n.started=[t,o];},stop(t){n.stopAt=t;ctx.stops.push(t);},...extra};for(const [k,v] of Object.entries(params||{}))n[k]=param(v);return n;};
  Object.assign(ctx,{
   createGain:()=>{const g=node('gain',{gain:1});ctx.gains.push(g);return g;},createOscillator:()=>node('osc',{frequency:440,detune:0}),
   createBufferSource:()=>{const s=node('buffer',{playbackRate:1});ctx.sources.push(s);return s;},
@@ -142,21 +142,24 @@ test('a beam sounds for as long as it fires: attack, a held loop, then a release
  assert.ok(v.g.gain.events.some(e=>e[0]==='target'&&e[1]===0&&Math.abs(e[3]-.35/4)<1e-9));
 });
 
-test('slow motion, set every frame by the page, moves its own stage only on a change and never cancels a duck on the score',()=>{
- const {ctx,a}=setup();const g=a._debug.graph(),mus=g.D.music.gain,sl=g.slowG.gain;
- a.setSlowMo(true);const n=sl.events.length;a.explosion(2,0,0,-500);const m=mus.events.length;
+test('slow motion changes the effect filter once without cancelling a battle-bed duck',()=>{
+ const {ctx,a}=setup();const g=a._debug.graph(),bed=g.D.engines.gain,lp=g.sfxLP.frequency;
+ a.setSlowMo(true);const n=lp.events.length;a.explosion(2,0,0,-500);const m=bed.events.length;
  for(let i=0;i<30;i++){a.setSlowMo(true);ctx.currentTime+=1/30;}
- assert.equal(sl.events.length,n,'no writes while the state holds');assert.equal(mus.events.length,m,'the duck on the score is untouched');
- a.setSlowMo(false);assert.ok(sl.events.length>n);assert.equal(mus.events.length,m);
+ assert.equal(lp.events.length,n,'no filter automation while the state holds');assert.equal(bed.events.length,m);
+ a.setSlowMo(false);assert.ok(lp.events.length>n);assert.equal(bed.events.length,m);
+ assert.equal(g.music,undefined,'there is no music bus');
 });
-test('a capital death close by is followed by a dip under a ringing tone; a far one is not; neither drops below the test floor',()=>{
- const {ctx,a}=setup();a.useSamples({explosion2:buf(4),ringing:buf(4)});
- const near=a.explosion(2,0,0,-500);assert.ok(near&&near.dip,'close: the dip');
- const deep=ctx.gains.some(g=>g.gain.events.some(e=>e[0]==='target'&&e[1]>0&&e[1]<=.07));assert.ok(deep,'close: the buses fall at least 23 dB');
- // a secondary blast inside the dip must not cancel it (each one used to duck the score and wipe the dip)
- const mus=a._debug.graph().D.music.gain,n=mus.events.length;ctx.currentTime+=1.5;a.explosion(2,0,0,-450);
- assert.ok(!mus.events.slice(n).some(e=>e[0]==='cancel'),'the dip holds through the secondaries');
- ctx.currentTime+=7;const far=a.explosion(2,0,0,-6000);assert.ok(far&&!far.dip,'far: no dip');
+test('a close capital strike briefly clears the battle bed while preserving the explosion tail',()=>{
+ const {ctx,a}=setup();a.useSamples({explosion2:buf(4),ringing:buf(4)});const g=a._debug.graph();
+ const near=a.explosion(2,0,0,-500);assert.ok(near&&near.dip);
+ for(const bus of ['weapons','engines','impacts','ambience']){
+  const events=g.D[bus].gain.events,ducks=events.filter(e=>e[0]==='target'&&e[1]<1);
+  assert.ok(ducks.some(e=>e[1]>=.24&&e[1]<=.55),'clear the bed without muting it');
+  assert.ok(events.some(e=>e[0]==='target'&&e[1]===1&&e[2]<.6),'restore battle quickly');
+ }
+ assert.ok(!g.D.explosions.gain.events.some(e=>e[0]==='target'&&e[1]<1),'blast tail remains audible');
+ ctx.currentTime+=7;const far=a.explosion(2,0,0,-6000);assert.ok(far&&!far.dip);
 });
 
 test('every engine, beam, cockpit and score loop in the manifest is seamless as decoded: the audio after the loop end is the audio at the loop start',{skip:spawnSync('ffmpeg',['-version']).status!==0&&'ffmpeg missing'},()=>{
@@ -211,4 +214,25 @@ test('the fal.ai ledger stops at $9.50 of the $10 and every generation is logged
   run+=+c[5];assert.ok(Math.abs(run-+c[6])<1e-3,'running total at '+c[2]);assert.ok(+c[4]>0&&c[9].length>10,c[2]);if(/not used/.test(c[7]))continue;// generated and paid for, but kept out of the build (see AUDIO.md)
   assert.ok(!names.test(c[9]),'franchise name in '+c[2]+': '+c[9]);}
  assert.ok(run<=9.5+1e-9,'total $'+run.toFixed(4));
+});
+
+
+test('Speakers mode applies to nearby ordnance and other one-shot sources',()=>{
+ const {ctx,a}=setup({hrtf:false});
+ assert.equal(a.ordnance('missile',0,0,-50,5,80),true);a.explosion(2,0,0,-80);
+ assert.ok(ctx.panners.length>=2);assert.ok(ctx.panners.every(p=>p.panningModel==='equalpower'));
+});
+
+test('effect and engine volume controls gate every dry and wet path',()=>{
+ const {ctx,a}=setup();const g=a._debug.graph();
+ a.shot('laser',0,0,-900,5,80);a.ships([fighter(1,0,-180)]);a.update(.1);
+ function paths(from){const out=[];function visit(n,seen){if(!n||seen.includes(n))return;if(n===ctx.destination){out.push(seen);return;}for(const next of n.connections||[])visit(next,[...seen,n]);}visit(from,[]);return out;}
+ for(const k of ['weapons','impacts','explosions']){
+  const ps=paths(g.B[k]);assert.ok(ps.length>=2,k+' has dry and reverberant paths');
+  assert.ok(ps.every(p=>p.includes(g.sfx)||p.includes(g.exVol)||p.includes(g.wetSfx)),k+' respects the effects volume');
+ }
+ for(const k of ['engines','ambience','rumble'])assert.ok(paths(g.B[k]).every(p=>p.includes(g.engVol)),k+' respects engine volume');
+ assert.ok(paths(g.farIn).every(p=>p.includes(g.wetSfx)),'distant effects also respect volume');
+ a.setVolume('sfx',0);a.setVolume('engines',0);
+ for(const node of [g.sfx,g.exVol,g.wetSfx,g.engVol,g.insideSfx,g.insideEng])assert.equal(node.gain.events.filter(e=>e[0]==='target').at(-1)[1],0);
 });

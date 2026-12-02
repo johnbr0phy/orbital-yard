@@ -123,10 +123,20 @@ export function createEffects(THREE, scene, runtime = {}) {
     }
     for(const tr of state.tracers||[]){
       if(tr.dead||tr.launch||now<tr.t0)continue;
-      const tail=Math.min(Math.max(0,now-tr.t0),tr.energy?(tr.battery?.06:.095):.035);
+      const tail=Math.min(Math.max(0,now-tr.t0),tr.energy?(tr.battery?.06:.095):tr.artillery?.065:.035);
       scratchA[0]=tr.x-tr.vx*tail;scratchA[1]=tr.y-tr.vy*tail;scratchA[2]=tr.z-tr.vz*tail;
       scratchB[0]=tr.x;scratchB[1]=tr.y;scratchB[2]=tr.z;
-      beam(scratchA,scratchB,tr.width||1.1,tr.col||color(tr.race));
+      const col=tr.col||color(tr.race);
+      if(tr.payload==='shell'){
+        ribbon(scratchA,scratchB,tr.artillery?2.8:1.2,EMBER,.75);
+        point(tr.x,tr.y,tr.z,tr.artillery?14:6,col,.95,20);
+      }else if(!tr.energy){
+        // Slugs read as narrow white darts; flak remains a string of short
+        // rounds. Neither inherits a laser's broad coloured bloom.
+        const d=Math.hypot(tr.x-camera.ex,tr.y-camera.ey,tr.z-camera.ez),width=Math.max(tr.artillery?2.1:.7,Math.min(4,d/viewport*.65));
+        ribbon(scratchA,scratchB,width,WHITE,.9);
+        if(tr.artillery)ribbon(scratchA,scratchB,width*1.9,col,.28);
+      }else beam(scratchA,scratchB,tr.width||1.1,col);
     }
     // Drive trails: about a second of each small craft's own track, fading astern.
     for(const s of state.ships||[]){
@@ -143,11 +153,24 @@ export function createEffects(THREE, scene, runtime = {}) {
     }
     for(const ms of state.missiles||[]){
       if(ms.dead||now<(ms.t0||0))continue;
-      scratchA[0]=ms.x-ms.vx*.12;scratchA[1]=ms.y-ms.vy*.12;scratchA[2]=ms.z-ms.vz*.12;
+      const torpedo=ms.payload==='torpedo',tail=torpedo?.065:.12,col=color(ms.race);
+      scratchA[0]=ms.x-ms.vx*tail;scratchA[1]=ms.y-ms.vy*tail;scratchA[2]=ms.z-ms.vz*tail;
       scratchB[0]=ms.x;scratchB[1]=ms.y;scratchB[2]=ms.z;
-      beam(scratchA,scratchB,1.5,color(ms.race),.65);point(ms.x,ms.y,ms.z,9,color(ms.race),1,20);
+      beam(scratchA,scratchB,torpedo?(ms.artillery?4.8:2.7):1.3,torpedo?col:EMBER,.65);
+      point(ms.x,ms.y,ms.z,ms.artillery?22:torpedo?14:8,col,1,20);
     }
-    for(const pl of state.plasmas||[])if(!pl.dead&&now>=pl.t0)point(pl.x,pl.y,pl.z,15+Math.sin(now*9+pl.ph)*3,color(pl.race),1,20);
+    for(const pl of state.plasmas||[]){
+      if(pl.dead||now<pl.t0)continue;
+      const organic=pl.kind==='spore',col=color(pl.race),phase=pl.ph||0;
+      const size=(pl.battery?6:pl.artillery?34:organic?(pl.big?25:18):15)+Math.sin(now*9+phase)*(pl.battery?1:3);
+      point(pl.x,pl.y,pl.z,size,col,1,organic?12:20,.08,phase);
+      if(organic||pl.artillery){
+        const tail=pl.battery?.07:pl.big||pl.artillery?.3:.2;
+        scratchA[0]=pl.x-pl.vx*tail;scratchA[1]=pl.y-pl.vy*tail;scratchA[2]=pl.z-pl.vz*tail;
+        scratchB[0]=pl.x;scratchB[1]=pl.y;scratchB[2]=pl.z;
+        ribbon(scratchA,scratchB,pl.artillery?4:pl.battery?.6:1.6,col,pl.battery?.35:.65);
+      }
+    }
     for(const mi of state.mines||[])if(!mi.dead)point(mi.x,mi.y,mi.z,6+Math.sin(now*4+(mi.ph||0))*2,color(mi.race),.85,20);
     // Keep explosion cleanup here because it belonged to the old render loop.
     let kept=0;
