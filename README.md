@@ -72,6 +72,21 @@ workers and drawing, but every vessel is grown — eight body plans of ribbed
 vertebral spines, membranes, scythes and tendrils, from plankton-small spore
 mines to hive queens trailing beards of hook tentacles.
 
+## Total War
+
+**[Open Total War](https://johnbr0phy.github.io/orbital-yard/armada-total-war.html)**
+
+All **23 fleets** fight at once, with **600 ships per fleet** and **13,800 individual
+ships** at launch. Each fleet fields fighters, frigates and capitals, including
+rear-line artillery. This page uses its own worker simulation and shared GPU hulls.
+All ships keep fighting when distant or outside the camera. Graphics quality
+changes detailed hulls and effects, never the starting population.
+
+Use **Action** for close fighting or **Overview** for the whole battlefield.
+**Fleets** follows a selected faction. Drag to orbit and pinch or scroll to zoom.
+**New war** restarts every fleet at 600. Sound starts only from its button.
+See [TOTAL-WAR.md](TOTAL-WAR.md) for the model, controls, budgets and measured limits.
+
 ## The Tribute War
 
 **[Fight it →](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute.html)**
