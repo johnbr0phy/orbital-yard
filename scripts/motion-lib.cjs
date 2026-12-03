@@ -274,7 +274,10 @@ function capitalLimits(S) {
     const r = Math.abs(yawRate(S, k)); if (r > maxTurn) maxTurn = r;
     // The limit at this step: full burn (of the drive in use, at either end of the step) over the spool.
     const burn = Math.max(get(k, 15), get(k - 1, 15), get(k, 10), meta.spd), acc = burn / spool;
-    const a = (get(k, 6) - get(k - 1, 6)) / DT;
+    // A pitched or drifting hull can gain horizontal speed while braking its
+    // descent. Measure the whole velocity, otherwise a legal counter-burn is
+    // misreported as excess forward acceleration.
+    const a = (Math.hypot(get(k, 6), get(k, 7)) - Math.hypot(get(k - 1, 6), get(k - 1, 7))) / DT;
     if (a > maxAcc) maxAcc = a; if (-a > maxDec) maxDec = -a;
     if (a / acc > accRatio) { accRatio = a / acc; accAt = k; }
     if (-a / (acc * 1.5) > decRatio) { decRatio = -a / (acc * 1.5); decAt = k; }

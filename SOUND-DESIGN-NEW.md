@@ -5,7 +5,122 @@ design and asset-generation record. Current and historical measurements are
 labelled separately in [AUDIO.md](AUDIO.md). The complete release is described in
 [CURATED-WAR.md](CURATED-WAR.md).
 
-## Current release, 1 December 2026
+## Current release, 2 December 2026
+
+The combat sound has a new event director, discharge builder, engine response and
+explosion sequence. Fleet recordings still provide each race's identity. Fresh
+ElevenLabs recordings add the physical attacks, exhaust and debris beneath them.
+There is no score, musical stinger, runtime provider call or client API key.
+
+### Fresh ElevenLabs effects
+
+The release ships **21 new takes in eight roles**, totaling **623,580 bytes** of
+compiled mono MP3 audio. These were generated for this pass through the connected
+ElevenLabs Sound Effects tool. This is separate from the earlier fal.ai library.
+Full prompts, generation IDs, exact model parameters, provider-reported prices,
+source hashes and file sizes are in
+[`bench/audio/elevenlabs-combat-2026-12-02.json`](bench/audio/elevenlabs-combat-2026-12-02.json).
+That audit file contains no signed download URLs. Raw inputs stay outside git.
+
+| Role | Takes | Runtime use |
+|---|---:|---|
+| `combat-pulse` | 4 | Dry energy-weapon discharge, blended with the fleet gun or beam texture |
+| `combat-cannon` | 2 | Mechanical cannon, kinetic and rail attack |
+| `artillery-shell` | 4 | Heavy battery discharge from the ship's actual gun position |
+| `combat-thruster` | 4 | Physical exhaust blended into the fleet engine's cached loop |
+| `combat-explosion` | 2 | Pressure body beneath scale and failure-specific blast layers |
+| `combat-debris` | 2 | Delayed metal fracture and debris after the blast attack |
+| `combat-impact` | 2 | Short armor contact beneath hull and shield identity |
+| `combat-rcs` | 1 | Quiet side, braking and attitude-control jets |
+
+`scripts/import-elevenlabs-combat.py` imports these local source files through the
+same high-pass, normalization, loop construction and validation functions used by
+`scripts/build-audio.py`. The import preserves every earlier fleet role. All 21
+takes passed validation. The decoded thruster and RCS loop seams also passed the
+existing full-library seam checks. Per-file measurements and hashes are in
+[`audio/combat-import-report.json`](audio/combat-import-report.json).
+
+### Combat behavior
+
+- **Shots have a start and an end.** Most fighter discharges last 130 to 350 ms.
+  A brief noise attack, the new physical recording and the fleet texture are
+  composed into one cached mono buffer. Laser, pulse, kinetic, plasma, organic,
+  beam and rail envelopes differ. Ship class changes body weight. Small take,
+  pitch and gain differences avoid a repeated sample cadence. A shot still uses
+  one spatial voice.
+- **Attacks get priority.** The event director admits fewer distant shots and
+  debris details than nearby gunfire. It limits repeated fire by ship and barrel,
+  protects close heavy attacks and lets brief shot tails finish. Sustained beams
+  keep a quieter body for exactly as long as the visual beam remains active.
+- **Speed and thrust are separate.** Main engine loudness, pitch and brightness
+  follow delivered forward thrust. Fighter, frigate and capital drive response
+  have different spool times. A fast ship with zero throttle settles to a quiet
+  idle. Braking, side thrust and attitude jets have a separate restrained RCS
+  sound. Velocity still determines Doppler and moving-source perspective.
+- **A pass rises and falls.** The close engine can move briefly into the
+  foreground while the distant bed recedes. Spatial position, actual radial
+  velocity and the exhaust cone control the pass. Additional whoosh layers are
+  limited so several nearby ships do not become a continuous roar.
+- **Explosions have distinct stages.** The first pressure crack is short and
+  bright. The body carries the ship's size. Magazine failures have irregular
+  secondary pops, a reactor has a delayed pressure release, crystal failures
+  have sharper lighter fractures, and organic failures vent. Debris and groans
+  arrive later and lower in level. Close capital deaths briefly clear room in
+  the surrounding battle; their own tails remain audible.
+- **Quiet moments stay quiet.** The distant bed has no permanent gain floor.
+  Engines and ambience stay dry. Short reflection tails replace the previous
+  long wash. Compression is gentler so attacks can stand above the average
+  level. Music settings remain fixed at zero, including old saved preferences.
+
+### Integration and limits
+
+Both renderers can call `ships()`, `shot()`, `beams()` and `cockpit()` before any
+recordings arrive. Bounded procedural sources cover missing assets and crossfade
+to the recordings once loaded. The existing public methods remain available.
+
+The ship and cockpit payloads accept `throttle`, `boost`, `braking` and `maneuver`.
+`throttle` is delivered forward engine output, not velocity. An explicit zero
+overrides the old `speed` field. `maneuver` combines translation jets and attitude
+thrusters. Shot options accept `category`, `ship`, `barrel` and `own` so one
+projectile creates one event and burst limits apply to its actual weapon.
+
+Retained decoded recordings are limited to **64 MiB**. Prepared discharge buffers
+are limited to **12 MiB**. Engine blends have at most **32 mono two-second buffers**.
+Engine, weapon and impact pools keep their existing quality budgets, and the
+separate one-shot pool remains capped at 24. Engine blends do not add another
+spatial voice. Pausing blocks new events; an unrelated unlock gesture cannot
+resume an explicit pause or override mute.
+
+### Measured verification
+
+The 50 focused audio checks pass. They cover throttle and coast behavior, mass
+response, separate RCS, dry discharge onset and decay, nearby attack priority,
+new-asset routing, missing-asset fallbacks, sample-memory limits, mobile lifecycle,
+mute paths, removed music, loop seams and the existing download budget.
+
+`scripts/render-combat-audio.cjs` renders a seeded 32-second native
+`OfflineAudioContext` scenario with idle, spool, coast, isolated weapons, a pass,
+dense combat and different capital failures. It uses the fallback output limiter,
+not the AudioWorklet, and does not automate a browser. Measurements and exact
+source hashes are in
+[`bench/audio/combat-dynamics-2026-12-02.json`](bench/audio/combat-dynamics-2026-12-02.json).
+
+| Measurement | Prior release | New release with fresh ElevenLabs effects |
+|---|---:|---:|
+| Integrated loudness | -10.7 LUFS | -17.5 LUFS |
+| True peak | -1.34 dBTP | -1.42 dBTP |
+| Clipped samples | 0 | 0 |
+| Powered engine segment | -17.92 dBFS RMS | -23.12 dBFS RMS |
+| Fast coast segment | -18.24 dBFS RMS | -47.88 dBFS RMS |
+| Peak simultaneous pooled weapon voices in this capture | 16 | 6 |
+| Peak simultaneous engine voices | 8 | 8 |
+
+The new powered engine is about 25 dB above its fast coast in this scenario. The
+capture retained 51,389,584 decoded sample bytes and 2,652,640 bytes of prepared
+discharges. These are bounded offline measurements, not a subjective listening
+verdict, a browser-performance result or a rerun of the historical 90-second war.
+
+## Previous release, 1 December 2026
 
 - **Battle sound only.** Music, score stems, musical stingers and end-of-war codas
   neither load nor play. The old public music setting remains fixed at zero for

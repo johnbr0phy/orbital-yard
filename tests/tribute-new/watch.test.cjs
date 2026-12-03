@@ -4,7 +4,7 @@ test('closing details keeps following; overview clears follow deliberately',()=>
 test('helm input rotates the stationary hull without changing momentum, then returns to follow',()=>{
  const b=loadBattle();b.start(5,6,42,24);
  const r=b.run(`(()=>{
-  const s=ships.find(s=>s.vao);s.arr=true;s.grace=false;select(s.id,false);setWatchView('fly');
+  const s=ships.find(s=>s.vao&&!s.hulls&&s.slen<60);s.arr=true;s.grace=false;select(s.id,false);setWatchView('fly');
   const right=battleAI.bodyDirection(s,[0,0,1]),up=battleAI.bodyDirection(s,[0,1,0]);
   const before=[s.x,s.y,s.z],course=s.yaw;keys.add('d');keys.add('arrowup');pilotStep(s,2,.2);
   const forward=battleAI.bodyDirection(s,[1,0,0]),turnedRight=V.dot(forward,right),pitchedUp=V.dot(forward,up);

@@ -8743,5 +8743,464 @@
    ],
    "kept": false
   }
+ ],
+ "combat-pulse": [
+  {
+   "take": "combat-pulse-1.mp3",
+   "source": "audio/src/elevenlabs-2026-12/pulse-1.mp3",
+   "source_sha256": "b5579d510975fe61b29694e38af06ccbe0cc89166416f549314ac90f012cc066",
+   "seconds": 0.42,
+   "sounding_s": 0.35,
+   "sub_lt120": 0.006,
+   "centroid_hz": 6411,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 8108,
+   "sha256": "d481c7a2cfb3f1d29f415f647d90d01be5ffc6dbee560bc1e3e0b9d7afe82e87"
+  },
+  {
+   "take": "combat-pulse-2.mp3",
+   "source": "audio/src/elevenlabs-2026-12/pulse-2.mp3",
+   "source_sha256": "b40d08b0b89e5c529ba3882f3628f48757d2cf9147593c69c574ef9ccdcbf8b7",
+   "seconds": 0.42,
+   "sounding_s": 0.35,
+   "sub_lt120": 0.004,
+   "centroid_hz": 1804,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 8108,
+   "sha256": "30464e20232ce6dd9c2946401fc61ec0340b35cbb6e23c44be87e762a769de13"
+  },
+  {
+   "take": "combat-pulse-3.mp3",
+   "source": "audio/src/elevenlabs-2026-12/pulse-3.mp3",
+   "source_sha256": "e5745cf85d20e9e202a20d471c284c47c6ed5847e273cab1a47b82b5ae5a47d6",
+   "seconds": 0.42,
+   "sounding_s": 0.4,
+   "sub_lt120": 0.018,
+   "centroid_hz": 7125,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 8108,
+   "sha256": "b2f9355371334040e73142cc702a5422b8b7f8a89548b6334c3106c26b8ad3c7"
+  },
+  {
+   "take": "combat-pulse-4.mp3",
+   "source": "audio/src/elevenlabs-2026-12/pulse-4.mp3",
+   "source_sha256": "4ca458c60927ead89b3e2a3789294c106c367eef91ad8658a7345f57952e349b",
+   "seconds": 0.42,
+   "sounding_s": 0.3,
+   "sub_lt120": 0.021,
+   "centroid_hz": 5745,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 8108,
+   "sha256": "192063c73175fc132a63cb702669ed761947e422977dea67ded89d3f59d4a6d5"
+  }
+ ],
+ "combat-cannon": [
+  {
+   "take": "combat-cannon-1.mp3",
+   "source": "audio/src/elevenlabs-2026-12/cannon-1.mp3",
+   "source_sha256": "d80067b61a8416a42271eaa08cd59fd442043537a6fa0147071db8528f5a4329",
+   "seconds": 0.32,
+   "sounding_s": 0.3,
+   "sub_lt120": 0.52,
+   "centroid_hz": 359,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 6380,
+   "sha256": "5b6ed980e8af2cd99c99150fb88c38920bfafa95a34cc916abd24cd54f58492e"
+  },
+  {
+   "take": "combat-cannon-2.mp3",
+   "source": "audio/src/elevenlabs-2026-12/cannon-2.mp3",
+   "source_sha256": "09f6e4fec63ddefbb813d0ac7f8f2af2dd3e1fd1ceb02d8431adaf905587701c",
+   "seconds": 0.32,
+   "sounding_s": 0.3,
+   "sub_lt120": 0.622,
+   "centroid_hz": 424,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 6380,
+   "sha256": "2b10b790e51f31cf963288f8a647fb97cdb5c773fb0664b99f7927d2121b9cd6"
+  }
+ ],
+ "artillery-shell": [
+  {
+   "take": "artillery-shell-1.mp3",
+   "source": "audio/src/elevenlabs-2026-12/artillery-1.mp3",
+   "source_sha256": "82cdbd0d699f92214c00edad7f029bfe4db6fcf2ee4815b42d58da80c72bf1c3",
+   "seconds": 1.15,
+   "sounding_s": 0.8,
+   "sub_lt120": 0.365,
+   "centroid_hz": 269,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 19628,
+   "sha256": "7af15755a47b7dc8fd95d3521ac92ed409c7367f7116f47c9946d137815262ec"
+  },
+  {
+   "take": "artillery-shell-2.mp3",
+   "source": "audio/src/elevenlabs-2026-12/artillery-2.mp3",
+   "source_sha256": "b9b28d217035fde8d65387d650af436121fdf87d210a314dabbc8740426bccf6",
+   "seconds": 1.15,
+   "sounding_s": 0.75,
+   "sub_lt120": 0.343,
+   "centroid_hz": 646,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 19628,
+   "sha256": "4cd80be1b8d7d25701666ec1ffa113368bdcf2af5a0c4ff9220eb4a40b131461"
+  },
+  {
+   "take": "artillery-shell-3.mp3",
+   "source": "audio/src/elevenlabs-2026-12/artillery-3.mp3",
+   "source_sha256": "df615f49750740f02a7bf71731e767511a11b2cc08a38df81ab97d07f9c5d890",
+   "seconds": 1.15,
+   "sounding_s": 1.0,
+   "sub_lt120": 0.341,
+   "centroid_hz": 1505,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 19628,
+   "sha256": "d649d3119cccfa2b655057f25b7a08b59267cfa942b23edd1375e9fad903a56e"
+  },
+  {
+   "take": "artillery-shell-4.mp3",
+   "source": "audio/src/elevenlabs-2026-12/artillery-4.mp3",
+   "source_sha256": "335e51c35d0982c6e3130f21ca519f958e18c8dcc03a62acd9aa0fbf4dc7762b",
+   "seconds": 1.15,
+   "sounding_s": 0.9,
+   "sub_lt120": 0.306,
+   "centroid_hz": 304,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 19628,
+   "sha256": "59e2291bfca4d23859725175647c365b2b25ed8c2c8a50852a24d4e375ab34f6"
+  }
+ ],
+ "combat-explosion": [
+  {
+   "take": "combat-explosion-1.mp3",
+   "source": "audio/src/elevenlabs-2026-12/explosion-1.mp3",
+   "source_sha256": "120da20738e0e2c1974ffbe9dbf34ecabf41e467e8e42a75ed94c33213d67dbf",
+   "seconds": 1.0,
+   "sounding_s": 0.25,
+   "sub_lt120": 0.587,
+   "centroid_hz": 409,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 17324,
+   "sha256": "ed232abc35c4a27785dbad596c4c29030e18e207462d611e73f1b6518be94b26"
+  },
+  {
+   "take": "combat-explosion-2.mp3",
+   "source": "audio/src/elevenlabs-2026-12/explosion-2.mp3",
+   "source_sha256": "178a51873cc8d9e46ff9f42b4818a6f1e01960c0e44b9f464005635c4fd0e85f",
+   "seconds": 2.4,
+   "sounding_s": 2.0,
+   "sub_lt120": 0.719,
+   "centroid_hz": 210,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 39788,
+   "sha256": "09aff012ef65a8cf94e7b3ce8392cb312bcfe6b2b2aa55d6e1af5a6287dbdf9b"
+  }
+ ],
+ "combat-debris": [
+  {
+   "take": "combat-debris-1.mp3",
+   "source": "audio/src/elevenlabs-2026-12/debris-1.mp3",
+   "source_sha256": "3a758213c707ce4e24c1ed90bc4cb2927cd0a632853015f640b6f5293232177a",
+   "seconds": 1.1,
+   "sounding_s": 0.7,
+   "sub_lt120": 0.49,
+   "centroid_hz": 327,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 19052,
+   "sha256": "331fda0a74c5ed94353148335319ee9131fe8e6477e5362a118085f472f36a9d"
+  },
+  {
+   "take": "combat-debris-2.mp3",
+   "source": "audio/src/elevenlabs-2026-12/debris-2.mp3",
+   "source_sha256": "a732a5babac64a1f7a2c5d75f746e3ede7d70a98f52eabeb166ed108ed761c3f",
+   "seconds": 1.1,
+   "sounding_s": 0.95,
+   "sub_lt120": 0.321,
+   "centroid_hz": 2807,
+   "clip": 0,
+   "falling": [
+    0.26,
+    0.28,
+    93,
+    78
+   ],
+   "bytes": 19052,
+   "sha256": "ab0873d6cce48367a4a7acb9fb817b259761a09baa32fd804c8471261ddec370"
+  }
+ ],
+ "combat-impact": [
+  {
+   "take": "combat-impact-1.mp3",
+   "source": "audio/src/elevenlabs-2026-12/impact-1.mp3",
+   "source_sha256": "1bea491070fd7d470cdf4a428e1ca4858cddebf83f837827a72fc08b3219bfa8",
+   "seconds": 0.32,
+   "sounding_s": 0.3,
+   "sub_lt120": 0.426,
+   "centroid_hz": 3147,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 6380,
+   "sha256": "15ad1d6156f914313f26dae9cfecfce8be4a767c0afabcc1ea76a7726c431919"
+  },
+  {
+   "take": "combat-impact-2.mp3",
+   "source": "audio/src/elevenlabs-2026-12/impact-2.mp3",
+   "source_sha256": "1e18bd1d009cfcf064a9f46ecb9e2f3d0284e60ca65cf06dc06ced8a3b2a4a7d",
+   "seconds": 0.32,
+   "sounding_s": 0.3,
+   "sub_lt120": 0.634,
+   "centroid_hz": 1215,
+   "clip": 0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "bytes": 6380,
+   "sha256": "b1a94c67b89f4f798b69ce6e701a2afa9561966610933a548f2a57c02ef1d479"
+  }
+ ],
+ "combat-rcs": [
+  {
+   "take": "combat-rcs-1.mp3",
+   "source": "audio/src/elevenlabs-2026-12/rcs-1.mp3",
+   "source_sha256": "640b7f7b71a55768976c96dc32711e81173abd34c0e86a38d5fe8869430295e1",
+   "seconds": 1.6,
+   "sounding_s": 1.6,
+   "sub_lt120": 0.0,
+   "centroid_hz": 5946,
+   "clip": 0,
+   "steady_db": 0.7,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "seam_raw": [
+    12.08,
+    0.63,
+    0.7
+   ],
+   "fold": "end",
+   "xfade": 0.4,
+   "seam": [
+    0.09,
+    0.54,
+    0.9
+   ],
+   "bytes": 35180,
+   "sha256": "7370455dc7fa25abbbd6530f4ae03061b130a0f2128deb21c774e5be8050a62d"
+  }
+ ],
+ "combat-thruster": [
+  {
+   "take": "combat-thruster-1.mp3",
+   "source": "audio/src/elevenlabs-2026-12/thruster-1.mp3",
+   "source_sha256": "ae0edd318fc01487e2463f5bbdf79fb5724ff64f8783551535d9d0da04e9045b",
+   "seconds": 5.1,
+   "sounding_s": 5.05,
+   "sub_lt120": 0.628,
+   "centroid_hz": 106,
+   "clip": 0,
+   "steady_db": 4.5,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "seam_raw": [
+    0.81,
+    3.1,
+    2.3
+   ],
+   "fold": "match",
+   "xfade": 0.8,
+   "seam": [
+    -0.17,
+    3.1,
+    0.6
+   ],
+   "bytes": 91052,
+   "sha256": "863e2950e8397a93261d0247d69bae44b07fcb87f74a31c65d69914647c4ca0f"
+  },
+  {
+   "take": "combat-thruster-2.mp3",
+   "source": "audio/src/elevenlabs-2026-12/thruster-2.mp3",
+   "source_sha256": "1a88c7fb5bb5c6688f184b4e9e2b84d10367d2a16a67aef5449d9e94e91d0e9b",
+   "seconds": 4.8,
+   "sounding_s": 4.8,
+   "sub_lt120": 0.454,
+   "centroid_hz": 128,
+   "clip": 0,
+   "steady_db": 4.0,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "seam_raw": [
+    0.15,
+    3.55,
+    30.4
+   ],
+   "fold": "end",
+   "xfade": 1.2,
+   "seam": [
+    0.42,
+    3.58,
+    0.7
+   ],
+   "bytes": 86444,
+   "sha256": "b5960c05a5c87365dee6d148d0d0bed0fbcaf54873007c3328e3ac756951a061"
+  },
+  {
+   "take": "combat-thruster-3.mp3",
+   "source": "audio/src/elevenlabs-2026-12/thruster-3.mp3",
+   "source_sha256": "5f423b8dfb75e34dd69d234e80b812e2f65a899fe6fdd75a7ea4af58daa3534c",
+   "seconds": 5.2,
+   "sounding_s": 5.2,
+   "sub_lt120": 0.318,
+   "centroid_hz": 149,
+   "clip": 0,
+   "steady_db": 4.8,
+   "falling": [
+    0.0,
+    0.0,
+    0,
+    0
+   ],
+   "seam_raw": [
+    -0.96,
+    1.71,
+    14.5
+   ],
+   "fold": "end",
+   "xfade": 0.8,
+   "seam": [
+    -0.23,
+    1.71,
+    0.9
+   ],
+   "bytes": 92780,
+   "sha256": "1f4441fd5d960c046920417a6dd4e0cb07e575d0a3eabcd708ad7ef79e77b957"
+  },
+  {
+   "take": "combat-thruster-4.mp3",
+   "source": "audio/src/elevenlabs-2026-12/thruster-4.mp3",
+   "source_sha256": "c2041fa889071b5561bfca216c4ed1e5d15ecccd25251a69f85ddcf72fd33f3a",
+   "seconds": 4.8,
+   "sounding_s": 4.8,
+   "sub_lt120": 0.822,
+   "centroid_hz": 97,
+   "clip": 0,
+   "steady_db": 5.3,
+   "falling": [
+    0.45,
+    0.3,
+    117,
+    85
+   ],
+   "seam_raw": [
+    2.54,
+    4.19,
+    20.1
+   ],
+   "fold": "end",
+   "xfade": 1.2,
+   "seam": [
+    -0.29,
+    4.24,
+    0.2
+   ],
+   "bytes": 86444,
+   "sha256": "6eb996069e55c48585243f99cda4d51c043e00c571436ca1b1d6efefb37491d0"
+  }
  ]
 }
