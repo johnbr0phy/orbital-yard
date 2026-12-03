@@ -32,8 +32,14 @@ model for every ship.
 | Fleets | Opens standings; choose a faction to follow its fighting. |
 | Pause / Resume | Stops or resumes the simulation and sound. |
 | Sound off / on | Explicitly starts or mutes the existing spatial combat mix. |
+| W / A / S / D | Takes manual control and flies forward, left, backward, or right. |
+| Q / E | Flies down or up. |
+| Shift | Boosts flight speed while held. |
 | Drag | Orbits the camera. |
 | Pinch or scroll | Changes the camera distance. |
+
+Keyboard flight keeps the current viewpoint and stops automatic camera tracking.
+Choose Action, Overview, or a fleet to resume automatic viewing.
 
 Canvas taps do not open a menu or unmute sound. Mobile controls use a compact two-row
 dock, 44-pixel tap targets, safe-area spacing, and a bounded fleet dialog. Returning

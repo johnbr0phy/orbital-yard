@@ -28,7 +28,7 @@
   </style>
 </head>
 <body>
-  <canvas id="battle" aria-label="A live battle between all 23 fleets. Drag to orbit. Pinch or scroll to zoom."></canvas>
+  <canvas id="battle" aria-label="A live battle between all 23 fleets. WASD to fly, Q/E down/up, Shift to boost. Drag to orbit. Pinch or scroll to zoom."></canvas>
   <div class="top-shade" aria-hidden="true"></div>
   <header class="hud">
     <div>
@@ -39,7 +39,7 @@
     <div class="readout"><div><span class="live" id="liveDot"></span><span id="battleState">ALL AGAINST ALL</span></div><div id="frameRate">Starting</div><span id="mapBadge" class="map-badge" hidden>Map fallback · 3D unavailable</span></div>
   </header>
   <div class="bottom-shade" aria-hidden="true"></div>
-  <div class="caption"><strong id="cameraTitle">In the crossfire</strong><span id="cameraSubtitle">Every fleet is in this fight.</span><span class="hint">Drag to orbit · Scroll to zoom</span></div>
+  <div class="caption"><strong id="cameraTitle">In the crossfire</strong><span id="cameraSubtitle">Every fleet is in this fight.</span><span class="hint">WASD to fly · Q/E down/up · Shift to boost · Drag to orbit · Scroll to zoom</span></div>
   <nav class="toolbar" aria-label="Battle controls">
     <button id="newWar" class="primary" type="button">New war</button>
     <div class="mode-switch" role="group" aria-label="Camera view"><button id="actionView" type="button" aria-pressed="true">Action</button><button id="overviewView" type="button" aria-pressed="false">Overview</button></div>
@@ -61,6 +61,6 @@
   <script src="./armada-total-war-fleets.js?v=total-war-1"></script>
   <script src="./armada-total-war-state.js?v=total-war-1"></script>
   <script src="./armada-audio-new.js?v=thruster-combat-2"></script>
-  <script type="module" src="./armada-total-war.js?v=total-war-1"></script>
+  <script type="module" src="./armada-total-war.js?v=total-war-wasd-2"></script>
 </body>
 </html>

@@ -17,6 +17,7 @@ let seed=randomSeed(),lastStats={},snapshotMessages=0;
 const camera={eye:[0,0,0],target:[3950,0,540],desiredTarget:[3950,0,540],
   yaw:.65,pitch:.24,radius:1300,desiredRadius:1300};
 const fleetRows=[];
+const flightKeys=new Set(),flightCodes=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE']);
 
 function randomSeed(){const values=new Uint32Array(1);crypto.getRandomValues(values);return values[0]||1;}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;toastUntil=performance.now()+4200;}
@@ -42,7 +43,10 @@ function setCameraMode(mode,fleet=-1){
   cameraMode=mode;selectedFleet=fleet;manualUntil=0;
   $('actionView').setAttribute('aria-pressed',String(mode==='action'));
   $('overviewView').setAttribute('aria-pressed',String(mode==='overview'));
-  if(mode==='overview'){
+  if(mode==='free'){
+    camera.desiredTarget.splice(0,3,...camera.target);
+    camera.desiredRadius=camera.radius;
+  }else if(mode==='overview'){
     camera.desiredTarget[0]=camera.desiredTarget[1]=camera.desiredTarget[2]=0;
     camera.desiredRadius=15000;camera.pitch=.83;
   }else{
@@ -56,10 +60,31 @@ function setCameraMode(mode,fleet=-1){
   fleetRows.forEach((row,index)=>row.button.setAttribute('aria-pressed',String(index===fleet)));
 }
 function syncCameraCaption(){
+  if(cameraMode==='free'){
+    $('cameraTitle').textContent='Free flight';
+    $('cameraSubtitle').textContent='WASD to fly · Q/E down/up · Shift to boost';
+    return;
+  }
   $('cameraTitle').textContent=cameraMode==='overview'?'The whole war':selectedFleet<0?'In the crossfire':fleets[selectedFleet].short+' in battle';
   $('cameraSubtitle').textContent=cameraMode==='overview'?'23 fleets. One battlefield.':selectedFleet<0?'Every fleet is in this fight.':'Following the nearest fighting.';
 }
 function updateCamera(dt,now){
+  if(cameraMode==='free'){
+    const forward=Number(flightKeys.has('KeyW'))-Number(flightKeys.has('KeyS'));
+    const right=Number(flightKeys.has('KeyD'))-Number(flightKeys.has('KeyA'));
+    const up=Number(flightKeys.has('KeyE'))-Number(flightKeys.has('KeyQ'));
+    const cy=Math.cos(camera.yaw),sy=Math.sin(camera.yaw),cp=Math.cos(camera.pitch);
+    const movement=[-cy*cp*forward+sy*right,-Math.sin(camera.pitch)*forward+up,-sy*cp*forward-cy*right];
+    const length=Math.hypot(...movement);
+    if(length>0){
+      const boost=flightKeys.has('ShiftLeft')||flightKeys.has('ShiftRight');
+      const speed=clamp(camera.radius*.65,300,6000)*(boost?3:1)*dt/length;
+      for(let axis=0;axis<3;axis++){
+        camera.target[axis]+=movement[axis]*speed;
+        camera.desiredTarget[axis]+=movement[axis]*speed;
+      }
+    }
+  }
   const blend=1-Math.exp(-dt/.9),zoomBlend=1-Math.exp(-dt/.65);
   for(let axis=0;axis<3;axis++)camera.target[axis]+=(camera.desiredTarget[axis]-camera.target[axis])*blend;
   camera.radius+=(camera.desiredRadius-camera.radius)*zoomBlend;
@@ -167,7 +192,7 @@ function updateAudio(frame,dt,now){
 function startNewWar(){
   if(!worker||failed)return;
   seed=randomSeed();snapshots.beginReset();renderer.reset();activeBeams=[];engineSelection=[];
-  nextAudioSelection=nextPrepare=nextHud=0;lastPrepareKey='';setCameraMode(cameraMode);
+  nextAudioSelection=nextPrepare=nextHud=0;lastPrepareKey='';flightKeys.clear();setCameraMode(cameraMode==='free'?'action':cameraMode);
   worker.postMessage({type:'reset',seed,perFleet:PER_FLEET,fleets,paused:session.paused});
 }
 function onWorkerMessage({data:message}){
@@ -209,6 +234,18 @@ function animate(now){
 
 // Camera gestures are registered only on the canvas. Controls and drawer scrolling
 // cannot leak into orbit/zoom, and a tap does not have a selection or popup action.
+window.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||document.hidden||failed||
+    $('fleetsDialog').open||event.target?.isContentEditable||event.target?.closest?.('input,textarea,select'))return;
+  if(event.code==='ShiftLeft'||event.code==='ShiftRight'){flightKeys.add(event.code);return;}
+  if(!flightCodes.has(event.code))return;
+  event.preventDefault();
+  if(cameraMode!=='free')setCameraMode('free');
+  flightKeys.add(event.code);
+});
+window.addEventListener('keyup',event=>flightKeys.delete(event.code));
+window.addEventListener('blur',()=>flightKeys.clear());
+document.addEventListener('focusin',()=>flightKeys.clear());
 const pointers=new Map();let pinchDistance=0;
 canvas.addEventListener('pointerdown',event=>{
   if(event.pointerType==='mouse'&&event.button!==0)return;
@@ -239,14 +276,14 @@ $('actionView').addEventListener('click',()=>setCameraMode('action'));
 $('overviewView').addEventListener('click',()=>setCameraMode('overview'));
 $('pauseBattle').addEventListener('click',()=>{session.userPaused=!session.userPaused;syncSession();});
 $('toggleSound').addEventListener('click',()=>{if(session.sound){session.sound=false;activeBeams=[];syncSession();}else enableSound();});
-$('openFleets').addEventListener('click',()=>{$('fleetsDialog').showModal();$('openFleets').setAttribute('aria-expanded','true');nextHud=0;});
+$('openFleets').addEventListener('click',()=>{flightKeys.clear();$('fleetsDialog').showModal();$('openFleets').setAttribute('aria-expanded','true');nextHud=0;});
 $('closeFleets').addEventListener('click',closeFleets);
 $('fleetsDialog').addEventListener('close',()=>{$('openFleets').setAttribute('aria-expanded','false');});
 $('fleetsDialog').addEventListener('click',event=>{if(event.target===$('fleetsDialog')){const r=$('fleetsDialog').getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)closeFleets();}});
 $('retry').addEventListener('click',()=>location.reload());
-document.addEventListener('visibilitychange',()=>{session.hidden=document.hidden;pointers.clear();pinchDistance=0;syncSession();});
+document.addEventListener('visibilitychange',()=>{session.hidden=document.hidden;flightKeys.clear();pointers.clear();pinchDistance=0;syncSession();});
 window.addEventListener('resize',()=>renderer?.resize());
-window.addEventListener('pagehide',()=>{worker?.postMessage({type:'pause'});audio?.suspend();});
+window.addEventListener('pagehide',()=>{flightKeys.clear();worker?.postMessage({type:'pause'});audio?.suspend();});
 window.addEventListener('pageshow',()=>{session.hidden=document.hidden;syncSession();});
 
 // Read-only diagnostics for performance captures and regression checks.
