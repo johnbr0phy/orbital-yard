@@ -46,7 +46,8 @@ test('weapon and impact budgets hold under a flood of shots and hits, and a capi
   const {ctx,a}=setup({quality:q});
   for(let k=0;k<60;k++){a.shot('laser',(k%30-15)*15,0,-100-k,5,10);a.impact('hull',(k%30-15)*10,0,-80,10);a.update(1/60);ctx.currentTime+=.012;
    const s=a.stats();assert.ok(s.weapons<=w&&s.impacts<=im,JSON.stringify(s));}
-  assert.ok(a.stats().weapons>=w-1,'the budget fills: '+a.stats().weapons);
+  assert.ok(a.stats().weapons>0,'the battle remains audible');
+  assert.ok(a.stats().directed>0,'dense salvos leave room between attacks instead of filling every voice');
   ctx.currentTime+=.5;assert.equal(a.shot('laser',0,0,-600,5,1000),true,'a destroyer battery 600 units away');a.update(1/30);
   const big=[...a._debug.EM.values()].find(e=>e.bus==='weapons'&&e.x===0&&e.z===-600);assert.ok(big&&big.voice&&!big.voice.dying,'the capital shot took a voice from a fighter');
  }
@@ -235,4 +236,98 @@ test('effect and engine volume controls gate every dry and wet path',()=>{
  assert.ok(paths(g.farIn).every(p=>p.includes(g.wetSfx)),'distant effects also respect volume');
  a.setVolume('sfx',0);a.setVolume('engines',0);
  for(const node of [g.sfx,g.exVol,g.wetSfx,g.engVol,g.insideSfx,g.insideEng])assert.equal(node.gain.events.filter(e=>e[0]==='target').at(-1)[1],0);
+});
+
+test('engine sound follows delivered thrust, spools with mass and stays quiet during a fast coast',()=>{
+ const {ctx,a}=setup({hrtf:false});const moving=fighter(1,0,-40,{speed:1,vx:400,throttle:0});
+ step(ctx,a,[moving],30);const idle=a._debug.EM.get('n1').gain;
+ step(ctx,a,[{...moving,throttle:1}],1);const first=a._debug.EM.get('n1').burn;
+ assert.ok(first>0&&first<.3,'one frame does not jump to full engine output');
+ step(ctx,a,[{...moving,throttle:1}],40);const powered=a._debug.EM.get('n1');assert.ok(powered.burn>.97&&powered.gain>idle*10);
+ const loud=powered.gain;step(ctx,a,[moving],50);const coast=a._debug.EM.get('n1');
+ assert.ok(coast.gain<loud*.08,'fast drift returns to idle');assert.ok(coast.cut<2400,'quiet exhaust also loses its high roar');
+ const cap=ArmadaAudio.driveStep(0,1,.1,'c'),fighterBurn=ArmadaAudio.driveStep(0,1,.1,'f');
+ assert.ok(cap<fighterBurn*.5,'a capital drive takes longer to spool');
+ step(ctx,a,[{...moving,braking:1}],20);assert.ok(a._debug.EM.get('n1').burn<.02,'counter-thrust does not roar through the rear drive');
+ assert.ok(a._debug.EM.get('r1')?.gain>0,'separate maneuvering jets provide the restrained counter-thrust sound');
+});
+
+test('missing recordings still provide spatial engines, sustained beams and a working cockpit',()=>{
+ const ctx=fakeContext(),a=ArmadaAudio.create({context:ctx,quality:'Low',hrtf:false});a.unlock();a.setListener(0,0,0,0,0,-1);
+ step(ctx,a,[fighter(1,0,-30,{fleet:99,throttle:.8})],5);
+ const e=a._debug.EM.get('n1');assert.ok(e.voice&&e.voice.src.loop,'procedural drive stays in the same bounded engine pool');
+ const beam={key:'fallback',ax:0,ay:0,az:-60,bx:100,by:0,bz:-60,fleet:99,len:35};
+ a.beams([beam]);a.update(1/30);assert.ok(a._debug.EM.get('bfallback').voice.src.loop,'a held beam has a sustained procedural body');
+ a.cockpit({fleet:99,cls:'f',throttle:.8});assert.equal(a.stats().cockpit,true);
+ a.useSamples({'eng-f-99':buf(7)});step(ctx,a,[fighter(1,0,-30,{fleet:99,throttle:.8})],2);
+ assert.equal(a._debug.EM.get('n1').voice.src.buffer.duration,7,'the real recording replaces the fallback when it arrives');
+ assert.ok(a.stats().engines<=4);
+});
+
+test('discharges have an immediate dry attack, bounded tail and different weapon character',()=>{
+ const {ctx,a}=setup({hrtf:false}),captures=[];
+ for(const style of ['laser','pulse','kinetic','plasma','rail']){
+  ctx.currentTime+=.5;assert.equal(a.shot(style,0,0,-30,5,14,1,{category:style,ship:5}),true);a.update(.05);
+  const e=[...a._debug.EM.values()].filter(e=>e.id.startsWith('w')).at(-1),d=e.buf.getChannelData(0),sr=e.buf.sampleRate;
+  let peak=0,at=0,tail=0;for(let i=0;i<d.length;i++){if(Math.abs(d[i])>peak){peak=Math.abs(d[i]);at=i;}if(i>d.length-sr*.015)tail+=d[i]*d[i];}
+  assert.ok(peak>.7&&peak<=.79,style+' preserves attack headroom');assert.ok(at/sr<.03,style+' attack is audible immediately');
+  assert.ok(e.buf.duration<.4,style+' tail is compact');assert.ok(Math.sqrt(tail/(sr*.015))<peak*.12,style+' ends cleanly');
+  captures.push(d);
+ }
+ const difference=(a,b)=>{let s=0;for(let i=0;i<Math.min(a.length,b.length);i++)s+=Math.abs(a[i]-b[i]);return s/Math.min(a.length,b.length);};
+ assert.ok(captures.every((d,i)=>!i||difference(d,captures[i-1])>.02),'categories are audibly different waveforms');
+});
+
+test('distant salvos cannot occupy the space reserved for a close attack',()=>{
+ const {ctx,a}=setup({quality:'Low',hrtf:false});
+ let far=0;for(let i=0;i<40;i++)far+=!!a.shot('laser',i,0,-1000,5,14,1,{ship:i});
+ assert.ok(far<=2&&a.stats().directed>=38,'distant simultaneous fire is summarized');
+ assert.equal(a.shot('rail',0,0,-30,5,700,1,{ship:90,own:true}),true);
+ a.update(1/30);const close=[...a._debug.EM.values()].find(e=>e.z===-30);assert.ok(close.voice&&!close.voice.dying,'the close heavy attack is voiced immediately');
+ ctx.currentTime+=1;a.update(1);assert.equal(a.stats().weapons,0,'discharges leave silence after their tails');
+});
+
+test('pause suppresses new attacks and emitters, then a mobile resume accepts the next gesture',()=>{
+ const {ctx,a}=setup();a.suspend();const before=a.stats().played;
+ a.unlock();assert.equal(a.shot('laser',0,0,-30,5,12),false,'an unrelated gesture does not resume a paused battle');
+ assert.equal(a.shot('laser',0,0,-30,5,12),false);assert.equal(a.impact('hull',0,0,-30,12),false);
+ assert.equal(a.explosion(2,0,0,-30),false);assert.equal(a.ordnance('shell',0,0,-30,5,500,true),false);
+ assert.equal(a.ships([fighter(1,0,-30)]),0);a.update(.1);assert.equal(a.stats().played,before);
+ a.resume();assert.equal(a.shot('laser',0,0,-30,5,12),true);a.update(.1);assert.ok(a.stats().played>before);
+ a.setVolume('master',0);a.unlock();assert.equal(a.volumes().master,0,'unlock never overrides mute');
+});
+
+test('retained decoded recordings obey a fixed memory budget and leave procedural fallback available',async()=>{
+ const ctx=fakeContext(),previous=global.fetch;ctx.decodeAudioData=async()=>buf(100);
+ const roles=Object.fromEntries(Array.from({length:10},(_,i)=>['sample'+i,['s'+i+'.mp3']]));
+ global.fetch=async url=>url.endsWith('manifest.json')?{ok:true,json:async()=>({roles,groups:{core:Object.keys(roles)}})}:{ok:true,arrayBuffer:async()=>new ArrayBuffer(64)};
+ try{const a=ArmadaAudio.create({context:ctx,sampleBudgetBytes:4*1024*1024});a.unlock();await a.loadSamples('audio/manifest.json');
+  assert.ok(a.stats().decodedBytes<=4*1024*1024,'retained decoded PCM is bounded');assert.ok(a.stats().decodedBytes>0);
+  assert.equal(a.shot('plasma',0,0,-30,99,20),true,'unloaded hardware still has a fallback');
+ }finally{global.fetch=previous;}
+});
+
+test('fresh ElevenLabs material is used under fleet identity with one voice per discharge and drive',()=>{
+ const {ctx,a}=setup({hrtf:false});a.useSamples({'combat-pulse':buf(.4),'combat-cannon':buf(.3),'combat-impact':buf(.3),'combat-thruster':buf(5),'combat-rcs':buf(2)});
+ a.shot('laser',0,0,-30,5,14);a.update(.03);const gun=[...a._debug.EM.values()].find(e=>e.id.startsWith('w'));
+ assert.equal(gun.role,'shot-5','the fleet gun still supplies its body');assert.equal(gun.freshRole,'combat-pulse');assert.ok(gun.voice);
+ ctx.currentTime+=.1;a.shot('kinetic',0,0,-30,5,14);a.impact('hull',0,0,-30,14);a.update(.03);
+ assert.ok([...a._debug.EM.values()].some(e=>e.freshRole==='combat-cannon'));
+ assert.ok([...a._debug.EM.values()].some(e=>e.freshRole==='combat-impact'));
+ step(ctx,a,[fighter(1,0,-35,{throttle:.8,maneuver:.6})],3);
+ const drive=a._debug.EM.get('n1');assert.equal(drive.role,'eng-f-5');assert.equal(drive.freshRole,'combat-thruster');
+ assert.equal(drive.voice.src.buffer.duration,2,'fleet and fresh exhaust share one cached loop');
+ assert.equal(a._debug.EM.get('r1').role,'combat-rcs','reaction control uses the new jet recording');
+});
+
+test('all 21 new effects ship with provenance, loop validation and bounded downloads',()=>{
+ const man=JSON.parse(fs.readFileSync(path.join(root,'audio/manifest.json'))),report=JSON.parse(fs.readFileSync(path.join(root,'audio/combat-import-report.json'))),provenance=JSON.parse(fs.readFileSync(path.join(root,'bench/audio/elevenlabs-combat-2026-12-02.json')));
+ const counts={'combat-pulse':4,'combat-cannon':2,'artillery-shell':4,'combat-thruster':4,'combat-explosion':2,'combat-debris':2,'combat-impact':2,'combat-rcs':1};
+ assert.equal(report.shipped_takes,21);assert.equal(provenance.records.length,21);assert.ok(report.shipped_bytes<750000);
+ for(const [role,n] of Object.entries(counts)){
+  assert.equal(man.roles[role].length,n,role);assert.ok(man.groups.core.includes(role));
+  for(const take of report.roles[role]){assert.ok(!take.rejected);assert.equal(take.clip,0);assert.match(take.sha256,/^[a-f0-9]{64}$/);}
+ }
+ for(const r of provenance.records){assert.ok(r.prompt.length>100);assert.match(r.source_sha256,/^[a-f0-9]{64}$/);}
+ assert.ok(!/https?:\/\//.test(JSON.stringify(provenance)),'the audit record never retains signed download URLs');
 });

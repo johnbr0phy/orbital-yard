@@ -1,0 +1,490 @@
+{
+ "provider": "ElevenLabs",
+ "product": "Sound Effects",
+ "generated_for": "Orbital Yard combat audio rewrite",
+ "records": [
+  {
+   "role": "cannon",
+   "prompt": "Original isolated spacecraft rail cannon shot for a game. Exactly one instantaneous sharp steel clack and compressed concussive crack with a heavy low mechanical punch, a fast sizzling projectile release, very short loose-metal rattle dying to silence. A dry close-miked physical machine with weight and stored energy, not a musical laser pew. No repeat, no speech, no ambience, no music. Approximately one second.",
+   "id": "kYBHGaEqY6wbjXyRpthz",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 2,
+   "created_at_unix_ms": 1796275273546,
+   "price": {
+    "credits": 16.665,
+    "price_cents": 0.303,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "d80067b61a8416a42271eaa08cd59fd442043537a6fa0147071db8528f5a4329",
+   "source_bytes": 50187,
+   "model_parameters": {
+    "duration_seconds": null,
+    "prompt_influence": 0.3,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/cannon-1.mp3"
+  },
+  {
+   "role": "cannon",
+   "prompt": "Original isolated spacecraft rail cannon shot for a game. Exactly one instantaneous sharp steel clack and compressed concussive crack with a heavy low mechanical punch, a fast sizzling projectile release, very short loose-metal rattle dying to silence. A dry close-miked physical machine with weight and stored energy, not a musical laser pew. No repeat, no speech, no ambience, no music. Approximately one second.",
+   "id": "y8etmmBjWBRUyZIk2qF5",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 2,
+   "created_at_unix_ms": 1796275273742,
+   "price": {
+    "credits": 16.665,
+    "price_cents": 0.303,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "09f6e4fec63ddefbb813d0ac7f8f2af2dd3e1fd1ceb02d8431adaf905587701c",
+   "source_bytes": 50187,
+   "model_parameters": {
+    "duration_seconds": null,
+    "prompt_influence": 0.3,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/cannon-2.mp3"
+  },
+  {
+   "role": "explosion",
+   "prompt": "Original cinematic spaceship hull explosion, isolated sound effect for a game. One violent immediate impact crack, a large compressed low-end blast with clear midrange body, then a short rough tearing metal decay. Intense and physical, not a long endless rumble. The blast begins immediately and fades to silence within about two seconds. No other battle, no secondary explosions, no music, no voices, no ambience.",
+   "id": "sp9WxCeNilEKOwnEC2HB",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 1,
+   "created_at_unix_ms": 1796275304199,
+   "price": {
+    "credits": 16.665,
+    "price_cents": 0.303,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "120da20738e0e2c1974ffbe9dbf34ecabf41e467e8e42a75ed94c33213d67dbf",
+   "source_bytes": 34305,
+   "model_parameters": {
+    "duration_seconds": null,
+    "prompt_influence": 0.3,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/explosion-1.mp3"
+  },
+  {
+   "role": "explosion",
+   "prompt": "Original cinematic spaceship hull explosion, isolated sound effect for a game. One violent immediate impact crack, a large compressed low-end blast with clear midrange body, then a short rough tearing metal decay. Intense and physical, not a long endless rumble. The blast begins immediately and fades to silence within about two seconds. No other battle, no secondary explosions, no music, no voices, no ambience.",
+   "id": "nIEGMmp9fnABTNGi8tQJ",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 4,
+   "created_at_unix_ms": 1796275304227,
+   "price": {
+    "credits": 16.665,
+    "price_cents": 0.303,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "178a51873cc8d9e46ff9f42b4818a6f1e01960c0e44b9f464005635c4fd0e85f",
+   "source_bytes": 82370,
+   "model_parameters": {
+    "duration_seconds": null,
+    "prompt_influence": 0.3,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/explosion-2.mp3"
+  },
+  {
+   "role": "debris",
+   "prompt": "Original isolated sound effect of armored spacecraft hull plates rupturing after an explosion. One brief heavy torsional metal tear followed by several irregular sharp fragments, brittle metallic cracks and rapidly thinning rattles. Distinct pieces separating with varied spacing. Dry close sound with no big bass explosion underneath, no ongoing background sound, no music, no speech. About two seconds, start immediately and decay to silence.",
+   "id": "RQQPx8IWUbFYJciGM9v0",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 2,
+   "created_at_unix_ms": 1796275307684,
+   "price": {
+    "credits": 16.665,
+    "price_cents": 0.303,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "3a758213c707ce4e24c1ed90bc4cb2927cd0a632853015f640b6f5293232177a",
+   "source_bytes": 50187,
+   "model_parameters": {
+    "duration_seconds": null,
+    "prompt_influence": 0.3,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/debris-1.mp3"
+  },
+  {
+   "role": "debris",
+   "prompt": "Original isolated sound effect of armored spacecraft hull plates rupturing after an explosion. One brief heavy torsional metal tear followed by several irregular sharp fragments, brittle metallic cracks and rapidly thinning rattles. Distinct pieces separating with varied spacing. Dry close sound with no big bass explosion underneath, no ongoing background sound, no music, no speech. About two seconds, start immediately and decay to silence.",
+   "id": "aMudgFyUyVYOxmRPo4pC",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 2,
+   "created_at_unix_ms": 1796275307725,
+   "price": {
+    "credits": 16.665,
+    "price_cents": 0.303,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "a732a5babac64a1f7a2c5d75f746e3ede7d70a98f52eabeb166ed108ed761c3f",
+   "source_bytes": 50187,
+   "model_parameters": {
+    "duration_seconds": null,
+    "prompt_influence": 0.3,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/debris-2.mp3"
+  },
+  {
+   "role": "impact",
+   "prompt": "Original isolated spaceship armor impact. One fast projectile hits a thick metal hull panel: immediate hard punch and bright jagged crack, a short gritty electrical spit, followed by a brief low panel resonance and two tiny fragments. Strong physical impact, compact, under one second, clean attack from silence. No repeating fire, no ambience, no music, no voices, no cartoon tone.",
+   "id": "rFImp565V8bXxszyPwIi",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 0.48,
+   "created_at_unix_ms": 1796275311213,
+   "price": {
+    "credits": 16.665,
+    "price_cents": 0.303,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "1bea491070fd7d470cdf4a428e1ca4858cddebf83f837827a72fc08b3219bfa8",
+   "source_bytes": 25946,
+   "model_parameters": {
+    "duration_seconds": null,
+    "prompt_influence": 0.3,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/impact-1.mp3"
+  },
+  {
+   "role": "impact",
+   "prompt": "Original isolated spaceship armor impact. One fast projectile hits a thick metal hull panel: immediate hard punch and bright jagged crack, a short gritty electrical spit, followed by a brief low panel resonance and two tiny fragments. Strong physical impact, compact, under one second, clean attack from silence. No repeating fire, no ambience, no music, no voices, no cartoon tone.",
+   "id": "sNJXxt8ABdyQpJZxyDhF",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 2,
+   "created_at_unix_ms": 1796275311252,
+   "price": {
+    "credits": 16.665,
+    "price_cents": 0.303,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "1e18bd1d009cfcf064a9f46ecb9e2f3d0284e60ca65cf06dc06ced8a3b2a4a7d",
+   "source_bytes": 50187,
+   "model_parameters": {
+    "duration_seconds": null,
+    "prompt_influence": 0.3,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/impact-2.mp3"
+  },
+  {
+   "role": "rcs",
+   "prompt": "Original isolated small spacecraft reaction-control thruster texture. A steady tightly pressurized gas jet, dry fine broadband hiss with a small gritty mechanical valve texture. Constant level for a loopable source, no rhythmic pulsing, no engine whine, no big bass roar, no ambience, no voices, no music. Approximately five seconds of continuous stationary gas jet.",
+   "id": "E3uOrr1xmKU4xFOGrj1U",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 2,
+   "created_at_unix_ms": 1796275315529,
+   "price": {
+    "credits": 16.665,
+    "price_cents": 0.303,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "640b7f7b71a55768976c96dc32711e81173abd34c0e86a38d5fe8869430295e1",
+   "source_bytes": 50187,
+   "model_parameters": {
+    "duration_seconds": null,
+    "prompt_influence": 0.3,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/rcs-1.mp3"
+  },
+  {
+   "role": "pulse",
+   "prompt": "Original isolated spacecraft pulse cannon. One hard electrical crack at the start, a dense ionized snap with a restrained mechanical kick, then a fast dry decay to silence. Powerful tactile energy discharge. No cartoon pew, no musical pitch sweep, no sustained beam, no repeating fire, no reverb wash, no background ambience, no music, no voices.",
+   "id": "nSraU3PeEqMcHAi37xul",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 0.6,
+   "created_at_unix_ms": 1796275390398,
+   "price": {
+    "credits": 1.9998000000000002,
+    "price_cents": 0.03636,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "b5579d510975fe61b29694e38af06ccbe0cc89166416f549314ac90f012cc066",
+   "source_bytes": 27618,
+   "model_parameters": {
+    "duration_seconds": 0.6,
+    "prompt_influence": 0.6,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/pulse-1.mp3"
+  },
+  {
+   "role": "pulse",
+   "prompt": "Original isolated spacecraft pulse cannon. One hard electrical crack at the start, a dense ionized snap with a restrained mechanical kick, then a fast dry decay to silence. Powerful tactile energy discharge. No cartoon pew, no musical pitch sweep, no sustained beam, no repeating fire, no reverb wash, no background ambience, no music, no voices.",
+   "id": "2U169puIPyuems1s3LNO",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 0.6,
+   "created_at_unix_ms": 1796275390439,
+   "price": {
+    "credits": 1.9998000000000002,
+    "price_cents": 0.03636,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "b40d08b0b89e5c529ba3882f3628f48757d2cf9147593c69c574ef9ccdcbf8b7",
+   "source_bytes": 27618,
+   "model_parameters": {
+    "duration_seconds": 0.6,
+    "prompt_influence": 0.6,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/pulse-2.mp3"
+  },
+  {
+   "role": "pulse",
+   "prompt": "Original isolated spacecraft pulse cannon. One hard electrical crack at the start, a dense ionized snap with a restrained mechanical kick, then a fast dry decay to silence. Powerful tactile energy discharge. No cartoon pew, no musical pitch sweep, no sustained beam, no repeating fire, no reverb wash, no background ambience, no music, no voices.",
+   "id": "4cuTgf4qMCNDwFgxeiGO",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 0.6,
+   "created_at_unix_ms": 1796275390478,
+   "price": {
+    "credits": 1.9998000000000002,
+    "price_cents": 0.03636,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "e5745cf85d20e9e202a20d471c284c47c6ed5847e273cab1a47b82b5ae5a47d6",
+   "source_bytes": 27618,
+   "model_parameters": {
+    "duration_seconds": 0.6,
+    "prompt_influence": 0.6,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/pulse-3.mp3"
+  },
+  {
+   "role": "pulse",
+   "prompt": "Original isolated spacecraft pulse cannon. One hard electrical crack at the start, a dense ionized snap with a restrained mechanical kick, then a fast dry decay to silence. Powerful tactile energy discharge. No cartoon pew, no musical pitch sweep, no sustained beam, no repeating fire, no reverb wash, no background ambience, no music, no voices.",
+   "id": "3iJuKc85KYomzQtBsXmz",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 0.6,
+   "created_at_unix_ms": 1796275390523,
+   "price": {
+    "credits": 1.9998000000000002,
+    "price_cents": 0.03636,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "4ca458c60927ead89b3e2a3789294c106c367eef91ad8658a7345f57952e349b",
+   "source_bytes": 27618,
+   "model_parameters": {
+    "duration_seconds": 0.6,
+    "prompt_influence": 0.6,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/pulse-4.mp3"
+  },
+  {
+   "role": "artillery",
+   "prompt": "Original isolated heavy spacecraft artillery shot. One enormous percussive cannon report, hard electrical ignition, thick pneumatic recoil and deep chamber pressure, then a short steel recoil clunk and rumble decay. Dry powerful heavy machinery. Immediate attack from silence, single shot only. No musical tones, no background battle, no ambience, no music, no voices.",
+   "id": "37tPEGoCM6NC6tBd5sHe",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 2,
+   "created_at_unix_ms": 1796275390401,
+   "price": {
+    "credits": 6.666,
+    "price_cents": 0.1212,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "82cdbd0d699f92214c00edad7f029bfe4db6fcf2ee4815b42d58da80c72bf1c3",
+   "source_bytes": 50187,
+   "model_parameters": {
+    "duration_seconds": 2,
+    "prompt_influence": 0.6,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/artillery-1.mp3"
+  },
+  {
+   "role": "artillery",
+   "prompt": "Original isolated heavy spacecraft artillery shot. One enormous percussive cannon report, hard electrical ignition, thick pneumatic recoil and deep chamber pressure, then a short steel recoil clunk and rumble decay. Dry powerful heavy machinery. Immediate attack from silence, single shot only. No musical tones, no background battle, no ambience, no music, no voices.",
+   "id": "4hXTb1e7qCOWWla52tsb",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 2,
+   "created_at_unix_ms": 1796275390438,
+   "price": {
+    "credits": 6.666,
+    "price_cents": 0.1212,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "b9b28d217035fde8d65387d650af436121fdf87d210a314dabbc8740426bccf6",
+   "source_bytes": 50187,
+   "model_parameters": {
+    "duration_seconds": 2,
+    "prompt_influence": 0.6,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/artillery-2.mp3"
+  },
+  {
+   "role": "artillery",
+   "prompt": "Original isolated heavy spacecraft artillery shot. One enormous percussive cannon report, hard electrical ignition, thick pneumatic recoil and deep chamber pressure, then a short steel recoil clunk and rumble decay. Dry powerful heavy machinery. Immediate attack from silence, single shot only. No musical tones, no background battle, no ambience, no music, no voices.",
+   "id": "6PnVujrpDxZhmIdBRXUw",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 2,
+   "created_at_unix_ms": 1796275390473,
+   "price": {
+    "credits": 6.666,
+    "price_cents": 0.1212,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "df615f49750740f02a7bf71731e767511a11b2cc08a38df81ab97d07f9c5d890",
+   "source_bytes": 50187,
+   "model_parameters": {
+    "duration_seconds": 2,
+    "prompt_influence": 0.6,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/artillery-3.mp3"
+  },
+  {
+   "role": "artillery",
+   "prompt": "Original isolated heavy spacecraft artillery shot. One enormous percussive cannon report, hard electrical ignition, thick pneumatic recoil and deep chamber pressure, then a short steel recoil clunk and rumble decay. Dry powerful heavy machinery. Immediate attack from silence, single shot only. No musical tones, no background battle, no ambience, no music, no voices.",
+   "id": "aSKQqDmkoFAnxL1tvWfM",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 2,
+   "created_at_unix_ms": 1796275390518,
+   "price": {
+    "credits": 6.666,
+    "price_cents": 0.1212,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "335e51c35d0982c6e3130f21ca519f958e18c8dcc03a62acd9aa0fbf4dc7762b",
+   "source_bytes": 50187,
+   "model_parameters": {
+    "duration_seconds": 2,
+    "prompt_influence": 0.6,
+    "loop": false
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/artillery-4.mp3"
+  },
+  {
+   "role": "thruster",
+   "prompt": "Original steady spacecraft main thruster burn. Dense pressurized rocket exhaust, gritty turbine harmonics, controlled low pressure and detailed midrange rush. Stable power throughout for a seamless loop. Powerful machinery audible on phone speakers. No start or stop, no pitch sweep, no flyby, no rhythmic pulses, no music, no voices, no ambience.",
+   "id": "7tKJ9e3g1fNEo8UoNP9I",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 6,
+   "created_at_unix_ms": 1796275390399,
+   "price": {
+    "credits": 19.998,
+    "price_cents": 0.36360000000000003,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "ae0edd318fc01487e2463f5bbdf79fb5724ff64f8783551535d9d0da04e9045b",
+   "source_bytes": 114135,
+   "model_parameters": {
+    "duration_seconds": 6,
+    "prompt_influence": 0.5,
+    "loop": true
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/thruster-1.mp3"
+  },
+  {
+   "role": "thruster",
+   "prompt": "Original steady spacecraft main thruster burn. Dense pressurized rocket exhaust, gritty turbine harmonics, controlled low pressure and detailed midrange rush. Stable power throughout for a seamless loop. Powerful machinery audible on phone speakers. No start or stop, no pitch sweep, no flyby, no rhythmic pulses, no music, no voices, no ambience.",
+   "id": "9RXpOmeYhNnQ7uOGePOx",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 6,
+   "created_at_unix_ms": 1796275390436,
+   "price": {
+    "credits": 19.998,
+    "price_cents": 0.36360000000000003,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "1a88c7fb5bb5c6688f184b4e9e2b84d10367d2a16a67aef5449d9e94e91d0e9b",
+   "source_bytes": 114135,
+   "model_parameters": {
+    "duration_seconds": 6,
+    "prompt_influence": 0.5,
+    "loop": true
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/thruster-2.mp3"
+  },
+  {
+   "role": "thruster",
+   "prompt": "Original steady spacecraft main thruster burn. Dense pressurized rocket exhaust, gritty turbine harmonics, controlled low pressure and detailed midrange rush. Stable power throughout for a seamless loop. Powerful machinery audible on phone speakers. No start or stop, no pitch sweep, no flyby, no rhythmic pulses, no music, no voices, no ambience.",
+   "id": "ygMFkWheQpZQi4naTwiQ",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 6,
+   "created_at_unix_ms": 1796275390477,
+   "price": {
+    "credits": 19.998,
+    "price_cents": 0.36360000000000003,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "5f423b8dfb75e34dd69d234e80b812e2f65a899fe6fdd75a7ea4af58daa3534c",
+   "source_bytes": 114135,
+   "model_parameters": {
+    "duration_seconds": 6,
+    "prompt_influence": 0.5,
+    "loop": true
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/thruster-3.mp3"
+  },
+  {
+   "role": "thruster",
+   "prompt": "Original steady spacecraft main thruster burn. Dense pressurized rocket exhaust, gritty turbine harmonics, controlled low pressure and detailed midrange rush. Stable power throughout for a seamless loop. Powerful machinery audible on phone speakers. No start or stop, no pitch sweep, no flyby, no rhythmic pulses, no music, no voices, no ambience.",
+   "id": "BkVhxFr8MGXQkbNEC5Oq",
+   "status": "completed",
+   "model_id": "eleven_text_to_sound_v2",
+   "modality": "audio",
+   "duration_secs": 6,
+   "created_at_unix_ms": 1796275390528,
+   "price": {
+    "credits": 19.998,
+    "price_cents": 0.36360000000000003,
+    "cost_fiat_currency": "usd"
+   },
+   "source_sha256": "c2041fa889071b5561bfca216c4ed1e5d15ecccd25251a69f85ddcf72fd33f3a",
+   "source_bytes": 114135,
+   "model_parameters": {
+    "duration_seconds": 6,
+    "prompt_influence": 0.5,
+    "loop": true
+   },
+   "source_file": "audio/src/elevenlabs-2026-12/thruster-4.mp3"
+  }
+ ]
+}

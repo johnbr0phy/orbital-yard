@@ -908,5 +908,42 @@
    "start": 157.81,
    "end": 172.5
   }
+ ],
+ "combat-pulse": [
+  "elevenlabs-2026-12/pulse-1.mp3",
+  "elevenlabs-2026-12/pulse-2.mp3",
+  "elevenlabs-2026-12/pulse-3.mp3",
+  "elevenlabs-2026-12/pulse-4.mp3"
+ ],
+ "combat-cannon": [
+  "elevenlabs-2026-12/cannon-1.mp3",
+  "elevenlabs-2026-12/cannon-2.mp3"
+ ],
+ "artillery-shell": [
+  "elevenlabs-2026-12/artillery-1.mp3",
+  "elevenlabs-2026-12/artillery-2.mp3",
+  "elevenlabs-2026-12/artillery-3.mp3",
+  "elevenlabs-2026-12/artillery-4.mp3"
+ ],
+ "combat-explosion": [
+  "elevenlabs-2026-12/explosion-1.mp3",
+  "elevenlabs-2026-12/explosion-2.mp3"
+ ],
+ "combat-debris": [
+  "elevenlabs-2026-12/debris-1.mp3",
+  "elevenlabs-2026-12/debris-2.mp3"
+ ],
+ "combat-impact": [
+  "elevenlabs-2026-12/impact-1.mp3",
+  "elevenlabs-2026-12/impact-2.mp3"
+ ],
+ "combat-rcs": [
+  "elevenlabs-2026-12/rcs-1.mp3"
+ ],
+ "combat-thruster": [
+  "elevenlabs-2026-12/thruster-1.mp3",
+  "elevenlabs-2026-12/thruster-2.mp3",
+  "elevenlabs-2026-12/thruster-3.mp3",
+  "elevenlabs-2026-12/thruster-4.mp3"
  ]
 }

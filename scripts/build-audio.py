@@ -37,7 +37,7 @@ DROP = lambda r: r == 'music' or r.startswith('engine-')  # replaced by score st
 
 def family(role):
     if role.startswith('score-'): return 'stem'
-    if role.startswith(('eng-', 'beamloop-', 'cockpit-')) or role in ('vent', 'ambience'): return 'loop'
+    if role.startswith(('eng-', 'beamloop-', 'cockpit-')) or role in ('vent', 'ambience', 'combat-thruster', 'combat-rcs'): return 'loop'
     return 'oneshot'
 is_loop = lambda role: family(role) in ('loop', 'stem') and role not in ('score-victory', 'score-defeat')
 stereo = lambda role: role.startswith('score-') or role == 'ambience'
@@ -45,6 +45,14 @@ stereo = lambda role: role.startswith('score-') or role == 'ambience'
 # (high-pass Hz, level target, kind) per role: kind 'rms' matches loudness of the sounding part, 'peak' normalizes the peak.
 def spec(role):
     r = role
+    if r == 'combat-pulse': return 140, -3, 'peak'
+    if r == 'combat-cannon': return 100, -3, 'peak'
+    if r == 'artillery-shell': return 45, -2, 'peak'
+    if r == 'combat-thruster': return 95, -21.5, 'rms'
+    if r == 'combat-explosion': return 40, -2, 'peak'
+    if r == 'combat-debris': return 160, -22, 'rms'
+    if r == 'combat-impact': return 90, -3, 'peak'
+    if r == 'combat-rcs': return 700, -24, 'rms'
     if r.startswith('eng-f-'): return 90, -20, 'rms'
     if r.startswith('eng-m-'): return 55, -21, 'rms'
     if r.startswith('eng-c-'): return 32, -20, 'rms'
@@ -75,7 +83,9 @@ def spec(role):
     if r.startswith('explosion') or r in ('ion-fire', 'stinger'): return 45, -1, 'peak'
     if r.startswith('boom-'): return 70, -2, 'peak'
     return 80, -4, 'peak'
-MAXLEN = {'xcrack': 1.0, 'xsub': 3.0, 'whizz-e': 1.5, 'whizz-k': 1.5, 'hit-light': 1.0, 'hit-heavy': 2.0}
+MAXLEN = {'xcrack': 1.0, 'xsub': 3.0, 'whizz-e': 1.5, 'whizz-k': 1.5, 'hit-light': 1.0, 'hit-heavy': 2.0,
+          'combat-pulse': .42, 'combat-cannon': .32, 'artillery-shell': 1.15,
+          'combat-explosion': 2.4, 'combat-debris': 1.1, 'combat-impact': .32}
 
 def read_wav(path):
     b = pathlib.Path(path).read_bytes()

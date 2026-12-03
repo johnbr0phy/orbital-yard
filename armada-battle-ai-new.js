@@ -614,6 +614,7 @@
       return [o.x-px*k,o.y-py*k,o.z-pz*k];
     }
     moveCapital(s,now,dt) {
+      s.bodyQ??=this.bodyQuaternion(s);
       const p=this.destination(s,now,true),a=s.ai;
       // Traffic only requests a passing altitude, and it blends in and out rather than toggling.
       const avoiding=!!(s.trafficGoal&&now<s.trafficUntil);
@@ -667,24 +668,20 @@
         velocity*=(1-.25*turnUse)*(.65+.35*hp);
       }
       const spool=p.mode==='RAM'?4:Math.min(30,8+(s.slen||300)/200);
-      // The drive in use: the transit drive while burning or still above top speed after one.
-      const onTransit=transit||(s.v||0)>Math.max(dash,s.spd)*1.02;
+      // Keep the transit drive available until its counter-burn has settled.
+      // Crossing combat dash must not cut the force rating beneath an active
+      // braking burn, which would create a discontinuity in thrust.
+      const settling=(s.fullBurn||0)>dash&&Math.hypot(...(s.thrustA||[]))>dash/spool*.8;
+      const onTransit=transit||settling||(s.v||0)>Math.max(dash,s.spd)*1.02;
       const burn=onTransit?Math.max(transitV,dash,s.fullBurn||0):p.mode==='RAM'?Math.max(velocity,dash):Math.max(dash,s.spd);
-      const acc=burn/spool,dec=burn/spool*1.5;
+      const dec=burn/spool*1.5;
       if(holding)velocity=Math.min(velocity,Math.sqrt(2*dec*.55*Math.max(0,dist-(s.slen||300)*.2)));
-      s.fullBurn=burn;
-      {const v=s.v||0,dv=(velocity-v)*Math.min(1,dt*(p.mode==='RAM'?1.4:.65));
-       // Braking from a transit burn is still braking: it takes the main drive's spool.
-       const want=clamp(dv/dt,-dec,acc);
-       const jerk=(acc+dec)/Math.max(.5,spool*.3);
-       // The burn builds under a jerk limit, but never outside what the drive in use can give.
-       s.vA=clamp((s.vA||0)+clamp(want-(s.vA||0),-jerk*dt,jerk*dt),-dec,acc);
-       s.v=Math.max(0,v+s.vA*dt);if(velocity===0&&s.v<.05){s.v=0;s.vA=0;}}
+      s.fullBurn=burn;s.throttleWant=velocity;
       // Thrusters can translate a capital vertically without turning its bow
       // into its travel direction. The body answers its firing solution below.
       const climbLim=Math.min(s.spd*.65,Math.max(6,Math.abs(s.v||0)*.8));
-      s.vy=(s.vy||0)+(clamp(dy*.15,-climbLim,climbLim)-(s.vy||0))*Math.min(1,dt*.8);
-      this.moveShip(s,dt);
+      s.navVy=clamp(dy*.15,-climbLim,climbLim);
+      this.moveShip(s,dt,{speed:velocity,vertical:s.navVy,power:burn,spool});
       this.helmBank(s,dt,now,{});
       const pitch=Math.atan2(s.vy,Math.max(12,s.v));s.pitch=(s.pitch||0)+(pitch-(s.pitch||0))*Math.min(1,dt*.6);
       this.helmAttitude(s,now,dt,{mode:p.mode,target:p.target,formed:!!p.slot});
@@ -1474,12 +1471,42 @@
   Object.assign(FleetMinds.prototype,{
     bodyQuaternion(s){return s.bodyQ||Attitude.fromAngles(s.yaw||0,s.pitch||0,s.roll||0);},
     bodyDirection(s,v){return Attitude.rotate(this.bodyQuaternion(s),v);},
+    bodyLimits(s){
+      const L=s.slen||20,rate=s.bodyTurn||Math.max(.025,Math.min(1.7,1.9/(1+L/100)));
+      const acceleration=rate/(.65+Math.sqrt(L/100)*.7);
+      return {rate,acceleration,jerk:acceleration/(.18+Math.min(.9,L/1000)),response:.22+Math.min(.4,L/2000)};
+    },
+    bodyRate(s,command,dt){
+      // RCS changes angular velocity through a finite burn. Releasing or
+      // reversing the stick first counter-fires, then the hull settles.
+      const lim=this.bodyLimits(s),n=Math.hypot(...command),k=Math.min(1,lim.rate/Math.max(1e-9,n)),want=command.map(v=>v*k);
+      const w=s.bodyOmega||(s.bodyOmega=[0,0,0]),a=s.bodyAlpha||(s.bodyAlpha=[0,0,0]);
+      let [qx,qy,qz,qw]=this.bodyQuaternion(s),remaining=Math.max(0,dt);
+      while(remaining>1e-8){
+        const step=Math.min(1/60,remaining),tx=(want[0]-w[0])/lim.response,ty=(want[1]-w[1])/lim.response,tz=(want[2]-w[2])/lim.response;
+        const tk=Math.min(1,lim.acceleration/Math.max(1e-9,Math.hypot(tx,ty,tz))),dx=tx*tk-a[0],dy=ty*tk-a[1],dz=tz*tk-a[2];
+        const ck=Math.min(1,lim.jerk*step/Math.max(1e-9,Math.hypot(dx,dy,dz))),px=w[0],py=w[1],pz=w[2];
+        a[0]+=dx*ck;a[1]+=dy*ck;a[2]+=dz*ck;
+        w[0]+=a[0]*step;w[1]+=a[1]*step;w[2]+=a[2]*step;
+        const wk=Math.min(1,lim.rate/Math.max(1e-9,Math.hypot(...w)));w[0]*=wk;w[1]*=wk;w[2]*=wk;
+        const mx=(w[0]+px)*.5,my=(w[1]+py)*.5,mz=(w[2]+pz)*.5,speed=Math.hypot(mx,my,mz);
+        if(speed>1e-10){
+          // Integrate in the hull frame without allocating temporary vectors
+          // for every substep of every ship in a large battle.
+          const half=speed*step*.5,rk=Math.sin(half)/speed,rx=mx*rk,ry=my*rk,rz=mz*rk,rw=Math.cos(half);
+          const nx=qw*rx+qx*rw+qy*rz-qz*ry,ny=qw*ry-qx*rz+qy*rw+qz*rx,nz=qw*rz+qx*ry-qy*rx+qz*rw,nw=qw*rw-qx*rx-qy*ry-qz*rz;
+          qx=nx;qy=ny;qz=nz;qw=nw;
+        }
+        remaining-=step;
+      }
+      const qn=Math.hypot(qx,qy,qz,qw)||1,q=[qx/qn,qy/qn,qz/qn,qw/qn];
+      s.bodyQ=q;s.bodyTrimQ=q;s.bodyThrust=clamp(Math.hypot(...a)/lim.acceleration);
+      return q;
+    },
     spinBody(s,roll,yaw,pitch,dt){
       // Angular velocity lives in the hull's own frame, including when inverted.
-      const rate=[roll,-yaw,pitch],n=Math.hypot(...rate);
-      s.bodyQ=Attitude.normal(Attitude.multiply(this.bodyQuaternion(s),Attitude.axis(rate,n*dt)));
-      s.bodyTrimQ=s.bodyQ;s.bodyManeuver=null;
-      return s.bodyQ;
+      s.bodyManeuver=null;
+      return this.bodyRate(s,[roll,-yaw,pitch],dt);
     },
     helmAttitude(s,now,dt,o={}){
       const L=s.slen||20,h=this.hand(s),contact=s.ai?.contacts.get(o.target),combat=!o.formed&&['ATTACK','FLANK','STRIKE','EVADE'].includes(o.mode);
@@ -1490,39 +1517,54 @@
         const dx=contact.x-s.x,dy=contact.y-s.y,dz=contact.z-s.z;
         yaw=Math.atan2(dz,dx);pitch=Math.atan2(dy,Math.hypot(dx,dz));
       }
-      const rate=s.bodyTurn||Math.max(.12,Math.min(2.8,3/(1+L/240))),target=Attitude.fromAngles(yaw,pitch,roll),base=s.bodyTrimQ||this.bodyQuaternion(s),arc=Attitude.angle(base,target);
-      s.bodyTrimQ=Attitude.blend(base,target,Math.min(1,rate*dt/Math.max(1e-8,arc)));
-      s.maneuverNext??=now+7+(s.seed||s.id||0)%17;
-      if(combat&&L<300&&h.bank>.12&&now>=s.maneuverNext&&!s.bodyManeuver){
-        const seed=((s.seed||1)+Math.floor(now/8))>>>0,sign=(seed&1)?1:-1;
-        s.bodyManeuver={axis:seed%3===0?[0,0,1]:[1,0,0],start:now,duration:Math.max(3,Math.PI*2/rate*1.7),sign};
-        s.maneuverNext=now+16+seed%19;
+      // A roll must answer a threat. Ordinary attack passes and formation
+      // flight never acquire a repeating aerobatic animation.
+      const evading=o.mode==='EVADE',hit=s.hurtT??-Infinity,freshHit=now-hit<.45&&hit!==(s.bodyLastHit??-Infinity);
+      if(combat&&L<=95&&!s.hulls&&h.bank>.12&&now>=(s.bodyEvadeAfter||0)&&((evading&&!s.bodyEvading)||freshHit)){
+        const sign=((s.seed||s.id||1)&1)?1:-1;
+        s.bodyManeuver={roll:sign*(evading?Math.PI*.7:.75)*Math.min(1,h.bank+.3),until:now+(evading?2.8:1.4)};
+        s.bodyEvadeAfter=now+9;
       }
-      const m=s.bodyManeuver;
-      if(m){
-        const u=clamp((now-m.start)/m.duration),a=m.sign*Math.PI*2*u*u*(3-2*u);
-        s.bodyQ=Attitude.normal(Attitude.multiply(s.bodyTrimQ,Attitude.axis(m.axis,a)));
-        if(u>=1)s.bodyManeuver=null;
-      }else s.bodyQ=s.bodyTrimQ;
+      s.bodyEvading=evading;s.bodyLastHit=hit;
+      if(s.bodyManeuver&&now>=s.bodyManeuver.until)s.bodyManeuver=null;
+      roll+=s.bodyManeuver?.roll||0;
+      const target=Attitude.fromAngles(yaw,pitch,roll),q=this.bodyQuaternion(s),inverse=[-q[0],-q[1],-q[2],q[3]],error=Attitude.multiply(inverse,target);
+      if(error[3]<0)for(let i=0;i<4;i++)error[i]*=-1;
+      const n=Math.hypot(error[0],error[1],error[2]),arc=2*Math.atan2(n,Math.max(0,error[3])),lim=this.bodyLimits(s);
+      // Brake before alignment. A disappearing or changing target cannot
+      // discard angular momentum, and the same limits apply to a full flip.
+      const rate=Math.min(lim.rate,Math.sqrt(2*lim.acceleration*arc)*.7,arc/(.45+Math.min(.9,L/2200)));
+      this.bodyRate(s,error.slice(0,3).map(v=>v*rate/Math.max(1e-9,n)),dt);
     },
     moveShip(s,dt,o={}){
       // Navigation asks for a velocity, not a position. A body turn never
       // rotates existing momentum. Thrusters spend time bending the trajectory.
-      const want=o.velocity||[Math.cos(s.yaw)*(s.v||0),s.vy||0,Math.sin(s.yaw)*(s.v||0)];
-      let vx=s.vx??Math.cos(s.yaw)*(s.v||0),vy=s.vy||0,vz=s.vz??Math.sin(s.yaw)*(s.v||0);
-      if(!o.drift){
-        const oldCourse=Math.hypot(vx,vz)>1e-8?Math.atan2(vz,vx):s.yaw;
-        const L=s.slen||20,tau=o.brake?.24:o.pilot?Math.min(2.2,.65+L/2500):L<80?.24:L<300?.6:Math.min(2.2,.9+L/10000),response=1-Math.exp(-dt/tau);
-        const dx=(want[0]-vx)*response,dy=(want[1]-vy)*response,dz=(want[2]-vz)*response,n=Math.hypot(dx,dy,dz);
-        const power=Math.max(s.spdMax||s.spd||20,s.fullBurn||0,o.power||0),limit=power/(o.brake?.28:Math.max(.45,tau*.8))*dt,k=Math.min(1,limit/Math.max(1e-9,n));
-        vx+=dx*k;vy+=dy*k;vz+=dz*k;
-        // The AI throttle already integrated engine acceleration. Preserve
-        // that new speed while bending its direction, rather than applying a
-        // second spool to the tiny per-tick speed change.
-        if(!o.velocity){const speed=Math.hypot(want[0],want[2]),maxTurn=limit/Math.max(1,speed),course=oldCourse+clamp(angle(s.yaw-oldCourse)*response,-maxTurn,maxTurn);vx=Math.cos(course)*speed;vz=Math.sin(course)*speed;}
+      const L=s.slen||20,power=Math.max(s.spdMax||s.spd||20,s.fullBurn||0,o.power||0),spool=o.spool||(L<60?1.5:L<180?4:Math.min(30,8+L/200));
+      const acceleration=power/spool*(o.accel||1),response=Math.max(.4,Math.min(4,spool*.18)),rise=L<60?.24:L<180?.5:Math.min(1.8,.7+L/3500);
+      const speed=o.speed??s.throttleWant??s.v??0,want=o.velocity||[Math.cos(s.yaw)*speed,o.vertical??s.navVy??s.vy??0,Math.sin(s.yaw)*speed];
+      const a=s.thrustA||(s.thrustA=[0,0,0]);
+      let vx=s.vx??Math.cos(s.yaw)*(s.v||0),vy=s.vy||0,vz=s.vz??Math.sin(s.yaw)*(s.v||0),remaining=Math.max(0,dt);
+      if(o.drift){
+        // Closing the thrust valves preserves the entire velocity vector,
+        // even while attitude jets roll or flip the ship.
+        a.fill(0);s.x+=vx*dt;s.y+=vy*dt;s.z+=vz*dt;
+      }else while(remaining>1e-8){
+        const step=Math.min(1/60,remaining),tx=(want[0]-vx)/response,ty=(want[1]-vy)/response,tz=(want[2]-vz)/response;
+        const braking=tx*vx+ty*vy+tz*vz<0,limit=acceleration*(braking?1.5:1),k=Math.min(1,limit/Math.max(1e-9,Math.hypot(tx,ty,tz)));
+        const dx=tx*k-a[0],dy=ty*k-a[1],dz=tz*k-a[2],ck=Math.min(1,acceleration/rise*step/Math.max(1e-9,Math.hypot(dx,dy,dz)));
+        a[0]+=dx*ck;a[1]+=dy*ck;a[2]+=dz*ck;
+        s.x+=(vx+a[0]*step*.5)*step;s.y+=(vy+a[1]*step*.5)*step;s.z+=(vz+a[2]*step*.5)*step;
+        vx+=a[0]*step;vy+=a[1]*step;vz+=a[2]*step;
+        remaining-=step;
       }
       s.vx=vx;s.vy=vy;s.vz=vz;s.v=Math.hypot(vx,vz);s.speed3d=Math.hypot(vx,vy,vz);
-      s.x+=vx*dt;s.y+=vy*dt;s.z+=vz*dt;
+      const along=(a[0]*vx+a[1]*vy+a[2]*vz)/Math.max(1,s.speed3d);
+      const forward=this.bodyDirection(s,[1,0,0]),main=a[0]*forward[0]+a[1]*forward[1]+a[2]*forward[2];
+      // The stern plume only shows thrust the main engines could produce.
+      // Sideways drift correction and reverse thrust belong to maneuvering jets.
+      s.vA=along;s.engineBurn=clamp(main/acceleration);s.engineBrake=clamp(-along/(acceleration*1.5));
+      s.engineManeuver=clamp(Math.hypot(a[0]-forward[0]*Math.max(0,main),a[1]-forward[1]*Math.max(0,main),a[2]-forward[2]*Math.max(0,main))/acceleration);
+      s.engineBoost=s.engineBurn*clamp((Math.hypot(...want)-(s.spd||power))/Math.max(1,power-(s.spd||power)));
     },
     // A pilot's own hands: drawn once from a stream seeded by the hull, never shared.
     hand(s){
@@ -1746,6 +1788,7 @@
        response time and damping, with the hull's angular acceleration and jerk
        limits, plus the pilot's weave. o.max is the rate the hull allows now. */
     helmTurn(s,err,dt,now,o){
+      s.bodyQ??=this.bodyQuaternion(s);
       const h=this.hand(s),L=s.slen||20,w=this.turnLimit(s);
       /* Commitment: a pilot who has just swung through more than 100 degrees holds the new line for the
          rest of seven seconds; they may correct by a few tens of degrees but never swing back within 75
@@ -1851,9 +1894,10 @@
       // back at 60 degrees retraces its own path.
       {const lim=o.urgent?Math.max(6,Math.abs(s.v||0)*1.2):Math.max(3,Math.abs(s.v||0)*.6);wv=clamp(wv,-lim,lim);}
       const h=this.hand(s),L=s.slen||20,wn=(L>=80?.9:1.6)/(.4+.5*h.smooth)*(o.fast?1.6:1);
-      s.vyA=(s.vyA||0)+(wn*wn*(wv-(s.vy||0))-2*wn*(s.vyA||0))*dt;
-      s.vy=(s.vy||0)+s.vyA*dt;
-      const pt=Math.atan2(s.vy,Math.max(18,Math.abs(s.v||0))),pn=wn*1.2;
+      s.navVy??=s.vy||0;
+      s.vyA=(s.vyA||0)+(wn*wn*(wv-s.navVy)-2*wn*(s.vyA||0))*dt;
+      s.navVy+=s.vyA*dt;
+      const pt=Math.atan2(s.vy||0,Math.max(18,Math.abs(s.v||0))),pn=wn*1.2;
       s.pitchV=(s.pitchV||0)+(pn*pn*(pt-(s.pitch||0))-2*pn*(s.pitchV||0))*dt;
       s.pitch=(s.pitch||0)+s.pitchV*dt;
     },

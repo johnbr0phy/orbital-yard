@@ -1124,6 +1124,43 @@
   "eng-f-22": [
    "eng-f-22-3.mp3",
    "eng-f-22-4.mp3"
+  ],
+  "combat-pulse": [
+   "combat-pulse-1.mp3",
+   "combat-pulse-2.mp3",
+   "combat-pulse-3.mp3",
+   "combat-pulse-4.mp3"
+  ],
+  "combat-cannon": [
+   "combat-cannon-1.mp3",
+   "combat-cannon-2.mp3"
+  ],
+  "artillery-shell": [
+   "artillery-shell-1.mp3",
+   "artillery-shell-2.mp3",
+   "artillery-shell-3.mp3",
+   "artillery-shell-4.mp3"
+  ],
+  "combat-explosion": [
+   "combat-explosion-1.mp3",
+   "combat-explosion-2.mp3"
+  ],
+  "combat-debris": [
+   "combat-debris-1.mp3",
+   "combat-debris-2.mp3"
+  ],
+  "combat-impact": [
+   "combat-impact-1.mp3",
+   "combat-impact-2.mp3"
+  ],
+  "combat-rcs": [
+   "combat-rcs-1.mp3"
+  ],
+  "combat-thruster": [
+   "combat-thruster-1.mp3",
+   "combat-thruster-2.mp3",
+   "combat-thruster-3.mp3",
+   "combat-thruster-4.mp3"
   ]
  },
  "loops": {
@@ -1830,6 +1867,26 @@
   "eng-f-22-4.mp3": [
    0.25,
    6.8385
+  ],
+  "combat-rcs-1.mp3": [
+   0.25,
+   1.85
+  ],
+  "combat-thruster-1.mp3": [
+   0.25,
+   5.347844
+  ],
+  "combat-thruster-2.mp3": [
+   0.25,
+   5.05
+  ],
+  "combat-thruster-3.mp3": [
+   0.25,
+   5.45
+  ],
+  "combat-thruster-4.mp3": [
+   0.25,
+   5.05
   ]
  },
  "groups": {
@@ -1851,7 +1908,15 @@
    "xsub",
    "whizz-k",
    "xdebris",
-   "vent"
+   "vent",
+   "combat-pulse",
+   "combat-cannon",
+   "artillery-shell",
+   "combat-explosion",
+   "combat-debris",
+   "combat-impact",
+   "combat-rcs",
+   "combat-thruster"
   ],
   "soon": [
    "score-tension",
@@ -2147,7 +2212,7 @@
   }
  },
  "sizes": {
-  "core_mb": 2.87,
+  "core_mb": 3.47,
   "soon_mb": 2.4,
   "later_mb": 2.63,
   "fleet_mb": {
@@ -2175,6 +2240,6 @@
    "21": 1.3,
    "22": 1.02
   },
-  "total_mb": 31.43
+  "total_mb": 32.02
  }
 }

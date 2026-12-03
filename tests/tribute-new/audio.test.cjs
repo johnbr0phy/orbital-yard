@@ -11,7 +11,7 @@ function fakeContext(){
   createGain:()=>node('gain',{gain:1}),createOscillator:()=>node('osc',{frequency:440,detune:0}),createBufferSource:()=>node('buffer',{playbackRate:1}),
   createBiquadFilter:()=>node('filter',{frequency:350,Q:1,gain:0}),createStereoPanner:()=>node('panner',{pan:0}),
   createDynamicsCompressor:()=>node('comp',{threshold:-24,knee:30,ratio:12,attack:.003,release:.25}),createDelay:()=>node('delay',{delayTime:0}),
-  createBuffer:(ch,len,sr)=>({length:len,sampleRate:sr,getChannelData:(()=>{const d=new Float32Array(len);return()=>d;})()}),
+  createBuffer:(ch,len,sr)=>({length:len,sampleRate:sr,duration:len/sr,numberOfChannels:ch,getChannelData:(()=>{const d=Array.from({length:ch},()=>new Float32Array(len));return c=>d[c];})()}),
   resume(){ctx.resumed++;return Promise.resolve();},suspend(){return Promise.resolve();}
  });
  return ctx;
@@ -32,7 +32,7 @@ test('voice cap is never exceeded under 500 rapid weapon calls',()=>{
  const {ctx,a}=setup({maxVoices:24});a.unlock();const styles=['laser','phaser','pulse','kinetic','plasma','organic','ion-fire','arc','rail','beam','bogus'];
  for(let i=0;i<500;i++){ctx.currentTime+=.003+(i%7)*.002;a.weapon(styles[i%styles.length],Math.sin(i)*800,Math.cos(i*3)*200,-Math.abs(Math.cos(i))*900);if(i%10===0)a.update(.016);
   const s=a.stats();assert.ok(s.voices<=24,`voices ${s.voices}`);}
- const s=a.stats();assert.ok(s.peak<=24&&s.peak>=20,JSON.stringify(s));assert.ok(s.dropped>0);assert.ok(s.played>24);
+ const s=a.stats();assert.ok(s.peak<=24&&s.peak>=4,JSON.stringify(s));assert.ok(s.dropped>0);assert.ok(s.played>24);
 });
 
 test('identical style is rate limited to two per 25ms and counts as dropped',()=>{
@@ -64,9 +64,9 @@ test('volumes default, clamp and persist',()=>{
 });
 
 test('explosion delay grows and lowpass cutoff and gain fall with distance, to silence at the radius',()=>{
- const {a}=setup({maxVoices:64});a.unlock();a.setListener(0,0,0,0,0,-1);
+ const {ctx,a}=setup({maxVoices:64});a.unlock();a.setListener(0,0,0,0,0,-1);
  const R=a.range('explosion',2);assert.equal(R,9000);
- const r=[0,1500,3000,5000,7000,8900].map(d=>a.explosion(2,0,0,-d));
+ const r=[0,1500,3000,5000,7000,8900].map(d=>{ctx.currentTime+=.25;return a.explosion(2,0,0,-d);});
  for(let i=1;i<r.length;i++){assert.ok(r[i].delay>=r[i-1].delay);assert.ok(r[i].cutoff<=r[i-1].cutoff);assert.ok(r[i].gain<=r[i-1].gain);}
  assert.equal(r[0].delay,0);assert.ok(r[0].cutoff>=10000&&r[5].cutoff<=600,JSON.stringify(r));assert.ok(r[5].gain<.01,'fades to nothing at the edge');
  const t0=a.explosion(0,0,0,-1000),t3=a.explosion(3,0,0,-1000);assert.ok(t3.gain>t0.gain,'a First One death at 1k is louder than a fighter at 1k');
@@ -168,10 +168,11 @@ test('no audible tone sits or slides below 150 Hz (low falling tones read as ras
  // Modulators (LFOs) run below 20 Hz and are inaudible as tones; everything else must stay >= 150 Hz.
  const bad=[];for(const o of oscs){const f=o.frequency,vals=[f.value,...f.events.map(e=>e[1])];if(vals.some(v=>v>=20&&v<150))bad.push(vals.map(v=>+(+v).toFixed(1)));}
  assert.deepEqual(bad,[],'low tones: '+JSON.stringify(bad.slice(0,5)));
- assert.ok(oscs.length>=a.styles.length*2,'weapon and engine oscillators were exercised');
+ assert.ok(oscs.length>=8,'charge, engine and UI oscillators were exercised');
+ assert.ok(ctx.created.buffer>=a.styles.length,'short discharges also exercised the bounded PCM fallback');
 });
 
-test('recorded samples replace the synth per role and fall back where a role has none',()=>{
+test('recorded texture and procedural fallback each produce one compact discharge voice',()=>{
  const ctx=fakeContext(),srcs=[],make=ctx.createBufferSource;ctx.createBufferSource=()=>{const s=make();srcs.push(s);return s;};
  const a=ArmadaAudio.create({context:ctx,maxVoices:64});a.unlock();
  const buf=n=>({duration:n,length:n*8000,sampleRate:8000});
@@ -181,29 +182,29 @@ test('recorded samples replace the synth per role and fall back where a role has
  const before=srcs.length,osc0=ctx.created.osc||0;
  assert.equal(a.weapon('laser',0,0,-300),true);
  assert.equal(srcs.length,before+1,'laser plays one recording');assert.equal(ctx.created.osc||0,osc0,'no synth oscillators for a sampled laser');
- assert.ok([.3,.4].includes(srcs.at(-1).buffer.duration));
- assert.equal(a.weapon('phaser',0,0,-300),true);assert.ok(ctx.created.osc>osc0,'phaser has no recording: synth');
+ assert.ok(srcs.at(-1).buffer.duration<=.25,'the recording is rebuilt as a short discharge');
+ const beforeFallback=srcs.length;assert.equal(a.weapon('phaser',0,0,-300),true);assert.equal(srcs.length,beforeFallback+1,'an unrecorded discharge is also one bounded buffer source');
  const n=srcs.length,info=a.explosion(2,0,0,-500);assert.ok(info&&info.tier===2);
- assert.ok(srcs.length>=n+2&&srcs.length<=n+7,'capital death has one primary and a bounded varied rupture sequence');
+ assert.ok(srcs.length>=n+2&&srcs.length<=n+10,'capital death has a primary and a bounded varied rupture sequence');
  assert.equal(a.stinger(),false,'no musical stinger follows a death');
  for(let i=0;i<120;i++){ctx.currentTime+=1/60;a.update(1/60);}
 });
 
-test('each fleet plays its own gun, beam and engine recordings, with shared and synth fallbacks',()=>{
+test('fleets keep distinct compact gun bodies, category envelopes and recorded engines',()=>{
  const ctx=fakeContext(),srcs=[],make=ctx.createBufferSource;ctx.createBufferSource=()=>{const s=make();srcs.push(s);return s;};
  const a=ArmadaAudio.create({context:ctx,maxVoices:64});a.unlock();
  const buf=n=>({duration:n,length:n*8000,sampleRate:8000});
  const shot5=buf(.21),beam5=buf(.51),rail=buf(.61),eng5=buf(6.5);
  a.useSamples({'shot-5':shot5,'beam-5':beam5,rail,'engine-5':eng5});
  const last=()=>srcs.at(-1).buffer;
- ctx.currentTime+=.1;assert.equal(a.weapon('laser',0,0,-300,.8,5),true);assert.equal(last(),shot5,'fleet 5 gun');
- ctx.currentTime+=.1;assert.equal(a.weapon('phaser',0,0,-300,.8,5),true);assert.equal(last(),beam5,'coherent beams use the fleet beam');
- ctx.currentTime+=.1;assert.equal(a.weapon('rail',0,0,-300,.8,5),true);assert.equal(last(),rail,'shared hardware keeps its own role');
+ ctx.currentTime+=.1;assert.equal(a.weapon('laser',0,0,-300,.8,5),true);const gun=last();assert.ok(gun.duration<shot5.duration,'gun body ends before the old recording tail');
+ ctx.currentTime+=.1;assert.equal(a.weapon('phaser',0,0,-300,.8,5),true);assert.ok(last().duration>gun.duration&&last().duration<beam5.duration,'beam discharge has its own longer envelope');
+ ctx.currentTime+=.1;assert.equal(a.weapon('rail',0,0,-300,.8,5),true);assert.ok(last().duration<rail.duration&&last()!==gun,'rail hardware keeps a separate transient');
  const n=srcs.length,osc0=ctx.created.osc||0;ctx.currentTime+=.1;
- assert.equal(a.weapon('laser',0,0,-300,.8,6),true);assert.equal(srcs.length,n,'fleet 6 has no gun recording');assert.ok(ctx.created.osc>osc0,'synth fallback');
+ assert.equal(a.weapon('laser',0,0,-300,.8,6),true);assert.equal(srcs.length,n+1,'an unrecorded fleet gets a procedural buffer');assert.notEqual(last(),gun,'fleets retain separate discharge character');assert.equal(ctx.created.osc||0,osc0,'the fallback is cached PCM, with no extra oscillator graph per shot');
  assert.equal(a.engine('s1','hum',.5,5),true);const e=srcs.at(-1);assert.equal(e.buffer,eng5);assert.equal(e.loop,true,'engine recording loops');
  assert.equal(a.engine('s1','hum',.9,5),true);assert.equal(srcs.at(-1),e,'same ship keeps its loop');
- const osc1=ctx.created.osc;assert.equal(a.engine('s2','hum',.5,6),true);assert.ok(ctx.created.osc>osc1,'unrecorded fleet: synth drone');
+ const osc1=ctx.created.osc||0;assert.equal(a.engine('s2','hum',.5,6),true);assert.ok(ctx.created.osc>osc1,'unrecorded fleet: synth drone');
  for(let i=0;i<60;i++){ctx.currentTime+=1/60;a.update(1/60);}
 });
 

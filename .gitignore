@@ -21,3 +21,4 @@ bench/motion/sw4/
 bench/motion/sw5/
 bench/variety/*/hulls-*.json
 bench/variety/dev*/
+audio/src/elevenlabs-2026-12/

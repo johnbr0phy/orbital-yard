@@ -94,7 +94,7 @@ function loadBattle(options = {}) {
   // Broadcast / replay / quality modules are optional: older suites run the
   // page exactly as before, new suites opt in with {modules:true}.
   const modules = options.modules ? {ArmadaBroadcast:require('../../armada-broadcast-new.js'),ArmadaReplay:require('../../armada-replay-new.js'),ArmadaPost:require('../../armada-post-new.js')} : {};
-  const context = vm.createContext({console,ArmadaBattleAI:AI,ArmadaSystems:require('../../armada-systems-new.js'),...modules,performance:{now:()=>0},
+  const context = vm.createContext({console,ArmadaBattleAI:AI,ArmadaCombatCamera:require('../../armada-combat-camera-new.js'),ArmadaSystems:require('../../armada-systems-new.js'),...modules,performance:{now:()=>0},
     document:{getElementById:element,querySelectorAll:s=>s==='script'?[{textContent:source}]:options.interactive?element('body').querySelectorAll(s):[],
       querySelector:s=>s==='script'?{textContent:source}:options.interactive?element('body').querySelector(s):element(s),createElement:tag=>{const e=element(options.interactive?'new-'+(++createdElement):'new');if(options.interactive)e.tagName=tag.toUpperCase();return e;},
       addEventListener:options.interactive?(type,fn)=>{if(!documentEvents.has(type))documentEvents.set(type,[]);documentEvents.get(type).push(fn);}:noop,

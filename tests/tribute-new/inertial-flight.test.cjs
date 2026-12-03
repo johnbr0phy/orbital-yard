@@ -32,8 +32,8 @@ test('a capital can track a fresh contact while its course carries it sideways',
 });
 
 test('autopilot recovers momentum opposite its intended course without a velocity snap',()=>{
-  const b=scene(),r=b.run(`(()=>{const s=ships[0];s.vx=-100;let largest=0;for(let i=0;i<150;i++){const old=trafficVelocity(s);battleAI.moveShip(s,1/30);largest=Math.max(largest,V.len(V.sub(trafficVelocity(s),old)));}return {vx:s.vx,speed:s.v,largest};})()`);
-  assert.ok(r.vx>99&&Math.abs(r.speed-100)<1e-7);assert.ok(r.largest<15,'the course recovery remains a continuous turn');
+  const b=scene(),r=b.run(`(()=>{const s=ships[0];s.vx=-100;let largest=0;for(let i=0;i<180;i++){const old=trafficVelocity(s);battleAI.moveShip(s,1/30,{speed:100});largest=Math.max(largest,V.len(V.sub(trafficVelocity(s),old)));}return {vx:s.vx,speed:s.v,largest};})()`);
+  assert.ok(r.vx>99&&Math.abs(r.speed-100)<.1);assert.ok(r.largest<6,'the engines cancel the old momentum before establishing the new course');
 });
 
 test('continuous hull contact catches a rotating tip even when both endpoint boxes are clear',()=>{

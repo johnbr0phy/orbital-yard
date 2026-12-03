@@ -12576,13 +12576,14 @@ out float vA;out float vC;out float vO;out float vSeed;
 void main(){
   float age=uT-aF.w;
   float kind=aS.y;
-  float life=kind>=29.5&&kind<35.5?(kind<30.5?.7:kind<34.5?1.8:.55):kind>=10.0?1.35:kind>2.5?2.15:kind>1.5?1.25:0.8;
+  float life=kind>16.5&&kind<17.5?.075:kind>15.5&&kind<16.5?1.05:kind>=29.5&&kind<35.5?(kind<30.5?.7:kind<34.5?1.8:.55):kind>=10.0?1.35:kind>2.5?2.15:kind>1.5?1.25:0.8;
   if(age<0.0||age>life){gl_Position=vec4(2.0,2.0,2.0,1.0);gl_PointSize=0.0;vA=0.0;vC=0.0;vO=0.0;vSeed=0.0;return;}
   gl_Position=uVP*vec4(aF.xyz,1.0);
   float o2=age/life;
   vA=exp(-age*(kind>=10.0?3.0:kind>2.5?1.8:kind>1.5?2.3:5.0))*(1.0-smoothstep(0.70,1.0,o2));
   vC=kind;vO=o2;vSeed=aS.z;
   gl_PointSize=clamp(aS.x*(kind>1.5&&kind<2.5?.45+2.4*sqrt(o2):0.25+2.6*o2)*uPx/max(gl_Position.w,1.0),1.0,kind>=10.0?420.0:kind>2.5?640.0:kind>1.5?760.0:320.0);
+  if(kind>15.5&&kind<17.5){vA=kind>16.5?pow(1.0-o2,2.0):exp(-o2*3.0);gl_PointSize=clamp(aS.x*(.75+.25*o2)*uPx/max(gl_Position.w,1.0),1.0,420.0);}
   if(kind>11.5&&kind<12.5)gl_PointSize=clamp(aS.x*(1.1-.7*o2)*uPx/max(gl_Position.w,1.0),1.0,240.0);
   if(kind>29.5&&kind<35.5){vA=1.0;gl_PointSize=clamp(aS.x*(kind<30.5?.35+1.65*o2:kind<34.5?.9+.2*o2:.6+.5*o2)*uPx/max(gl_Position.w,1.0),1.0,720.0);}
   if(kind>=20.0&&kind<29.5){vA=1.0;gl_PointSize=clamp(aS.x*uPx/max(gl_Position.w,1.0),1.0,72.0);}
@@ -12631,6 +12632,11 @@ void main(){
     // Three nested sprites per outlet stack additively: keep drives at
     // display energy so a Star Destroyer's stern glows blue, not white.
     o=vec4(flame,exp(-r*r*6.0)*(1.0-vSeed*.8)*.5);return;
+  }else if(vC>15.5&&vC<17.5){
+    if(r>1.0)discard;
+    if(vC>16.5){float core=exp(-r*r*19.0);o=vec4(mix(vec3(1.0,.65,.28),vec3(1.0,.98,.92),core)*(1.0+uHdr*core),exp(-r*r*7.0)*vA);return;}
+    float grain=.65+.35*sin(d.x*35.0+vSeed*31.0)*sin(d.y*27.0-vSeed*21.0);
+    float hot=exp(-r*r*12.0)*(1.0-vO);o=vec4(mix(vec3(.9,.16,.025),vec3(1.0,.85,.52),hot),(exp(-r*r*5.0)*grain+hot*.3)*vA);return;
   }else if(vC>=10.0){
     // Uneven expanding ejecta cool rapidly in vacuum; no persistent fireball ring.
     float lobe=.84+.10*sin(a*5.0+vSeed*37.0)+.06*sin(a*9.0-vO*3.0);
@@ -13745,7 +13751,8 @@ function fireAtDebris(s,now){
     pushFork(s,shot.muz,o,lerp3(o,end,first.u),{t0:now,target:t.id,debrisUid:w.uid,life:Math.min(.4,p.duration),wid:p.width,col:p.color});
     damageDebris(w,damage,now,lerp3(o,end,first.u));
   }else{
-    tracers.push({x:o[0],y:o[1],z:o[2],vx:shot.direction[0]*p.speed,vy:shot.direction[1]*p.speed,vz:shot.direction[2]*p.speed,t0:now,life:Math.min(8,distance/p.speed+.6),side:s.side,race:s.race,from:s.id,energy:true,damage,width:p.width,col:p.color,clearing:true});
+    const velocity=shotVelocity(s,shot.direction,p.speed);
+    tracers.push({x:o[0],y:o[1],z:o[2],vx:velocity[0],vy:velocity[1],vz:velocity[2],boltLength:p.boltLength,t0:now,life:Math.min(8,distance/p.speed+.6),side:s.side,race:s.race,from:s.id,energy:true,damage,width:p.width,col:p.color,clearing:true});
   }
   return true;
 }
@@ -13819,7 +13826,7 @@ function resolveTraffic(a,b,now){
       const o=box.o,q=Q.blend(o.trafficPreviousRotation||box.rotation,box.rotation,u);
       o.x=previous[0]+delta[0]*u;o.y=previous[1]+delta[1]*u;o.z=previous[2]+delta[2]*u;
       if(o.uid!=null){const p=Q.pose(q,o.yaw||0);o.bax=p.ax;o.bang=p.ang;o.ax=[0,1,0];o.ang=0;o.spin=0;}
-      else{o.bodyQ=q;o.bodyTrimQ=q;o.bodyManeuver=null;o.pilotYawRate=o.pilotPitchRate=o.pilotRollRate=0;}
+      else{o.bodyQ=q;o.bodyTrimQ=q;o.bodyManeuver=null;o.bodyOmega=[0,0,0];o.bodyAlpha=[0,0,0];o.pilotYawRate=o.pilotPitchRate=o.pilotRollRate=0;}
       o.trafficPreviousRotation=q;
       const next=trafficBox(o,now);box.axes=next.axes;box.rotation=next.rotation;
     }
@@ -14459,6 +14466,7 @@ function updateHullDamage(s,now){
     }
     s.damagePods[j]=null;
   }
+  damageVent(s,now,stage);
 }
 function leakHullDust(s,now){
   if(!s.damageStage||s.dead||now<(s.nextLeak||0)||dusts.length>=480)return;
@@ -14536,10 +14544,10 @@ function setShipPace(s){
   // Cruise, dash and angular thrusters all retain class scale. Large hulls
   // now cross a battlefield under their own engines instead of barely moving.
   const fast=!s.hulls&&!s.steadyCapital&&(L<=95||(s.hero&&L<=300));
-  const sprint=s.steadyCapital?(L>5000?10:4):s.hulls?(s.hulls>=50?8:2.8):fast?(L<=42?1.45:1.25):L<300?2.4:3.2;
+  const sprint=s.steadyCapital?(L>5000?10:4):s.hulls?(s.hulls>=50?8:2.8):fast?(L<=42?1.7:1.4):L<300?2.4:3.2;
   s.spd=cruise*PACE*sprint;
-  s.spdMax=Math.max(dash,cruise*1.15)*PACE*sprint*(fast?1.12:1);
-  s.bodyTurn=Math.max(.12,Math.min(2.8,3/(1+L/240)));
+  s.spdMax=Math.max(dash,cruise*1.15)*PACE*sprint*(fast?1.25:1);
+  s.bodyTurn=Math.max(.025,Math.min(1.7,1.9/(1+L/100)));
 }
 function craftWant(s,now,sq,mood,dist,boost){
   const cruise=s.spd,dash=s.spdMax||cruise*1.3;
@@ -16461,12 +16469,57 @@ function flash(x,y,z,t0,size,c,vel){
   const f={x,y,z,t0,size,c,seed:Math.random()};
   if(vel){f.vx=vel[0];f.vy=vel[1];f.vz=vel[2];}
   if(flashes.length<MAX_FLASHES)flashes.push(f);
-  else if(size>=60||(c>=10&&c<20)||c>=30){
+  else if(size>=60||(c>=10&&c<16)||c>=30){
     // A full budget must not swallow a death: evict the smallest queued flash.
     let k=-1,min=size;for(let i=0;i<flashes.length;i++)if(flashes[i].size<min){min=flashes[i].size;k=i;}
     if(k>=0)flashes[k]=f;
   }
   if(bc.ring&&bc.flashLog.length<6000)bc.flashLog.push(f);
+  return f;
+}
+// Impact heat follows the struck panel as its hull drifts and turns.
+function flashPosition(f,now,list=ships){
+  const hull=f.hull==null?null:list[f.hull];
+  if(hull&&f.local){
+    // The corpse position is already integrated by the render loop. Match
+    // its captured death rotation and tumble, not the old live body attitude.
+    return gunWorld(hull.dead?cinemaHull(hull,now):hull,f.local,now,true);
+  }
+  const age=f.vx===undefined?0:Math.max(0,now-f.t0);
+  return [f.x+(f.vx||0)*age,f.y+(f.vy||0)*age,f.z+(f.vz||0)*age];
+}
+function muzzleFlash(s,muz,now,heavy=false){
+  const p=weaponMuzzle(s,muz,now),profile=weaponProfile(s);
+  const f=flash(...p,now,Math.max(2,Math.min(heavy?28:12,profile.width*(heavy?9:6))),17);
+  f.hull=s.id;f.local=weaponLocal(s,p,now);
+}
+function impactNormal(t,point,now){
+  const local=weaponLocal(t,point,now),ext=weaponExtents(t),n=V.norm(local.map((v,i)=>v/(ext[i]*ext[i])));
+  return V.norm(V.sub(gunWorld(t,n,now,true),[t.x,t.y,t.z]));
+}
+function impactFlourish(t,point,now,incoming,heavy=false,quiet=false){
+  const local=weaponLocal(t,point,now),normal=impactNormal(t,point,now);
+  t.lastImpact={local,normal,at:now};
+  if(now<(t.impactFxAt||0))return;
+  t.impactFxAt=now+(heavy?.16:quiet?.22:.09);
+  const velocity=trafficVelocity(t),hitSize=Math.max(5,Math.min(heavy?30:13,(t.slen||20)*(heavy?.045:.018)));
+  const mark=flash(...point,now,hitSize,16);mark.hull=t.id;mark.local=local;
+  const direction=incoming&&V.len(incoming)>0?V.norm(incoming):V.mul(normal,-1);
+  const reflected=V.sub(direction,V.mul(normal,2*V.dot(direction,normal))),axis=V.norm(V.add(V.mul(normal,.8),V.mul(reflected,.45))),[u,v]=basis(axis);
+  const count=heavy?7:quiet?2:4;
+  for(let i=0;i<count&&beams.length<2400;i++){
+    const dir=V.norm(V.add(axis,V.add(V.mul(u,(Math.random()-.5)*.6),V.mul(v,(Math.random()-.5)*.6))));
+    const life=.25+Math.random()*.17,speed=(heavy?180:85)*(1+Math.random());
+    beams.push({a:point.slice(),b:V.add(point,V.mul(V.add(velocity,V.mul(dir,speed)),life)),t0:now,life,spark:true,ejecta:true,impact:true});
+  }
+}
+function damageVent(s,now,stage){
+  if(!s.slen||!Number.isFinite(s.x+s.y+s.z))return;
+  const hit=s.lastImpact,local=hit&&now-hit.at<.5?hit.local:s.leakPort||[-(s.slen||20)*.2,0,(s.exZ||4)*.7];
+  const p=gunWorld(s,local,now,true),way=trafficVelocity(s),size=Math.max(16,Math.min(170,(s.slen||20)*(.06+.025*stage)));
+  const first=flash(...p,now,size,2,way);first.hull=s.id;first.local=local.slice();
+  const second=flash(...p,now+.12,size*.72,deathEffectKind(s.race),way);second.hull=s.id;second.local=local.slice();
+  audioBlast(s,p);shakeFrom(...p,size*.55);
 }
 function deathEffectKind(race){return race===8||race===1?12:race===12||race===21?13:race===10||race===18?11:race===2||race===7||race===15?14:10;}
 function ruptureProfile(s){
@@ -16474,9 +16527,9 @@ function ruptureProfile(s){
   const reactor=[4,10,11,12,13,17,18,19,22].includes(s.race);
   const style=organic?'organic':crystal?'crystal':reactor?'reactor':'magazine';
   return {style,kind:deathEffectKind(s.race),fragmentK:crystal?1.28:organic?.8:reactor?1.12:1,
-    thermal:organic?.72:reactor?.85:1,variant:((s.seed||0)>>>11)%4};
+    thermal:organic?.72:reactor?.85:1,variant:((s.seed||0)>>>11)%4,pattern:((s.seed||0)>>>7)%4};
 }
-function effectLife(kind){return kind>=30&&kind<36?(kind<31?.7:kind<35?1.8:.55):kind>=10?1.35:kind>2.5?2.15:kind>1.5?1.25:.8;}
+function effectLife(kind){return kind===17?.075:kind===16?1.05:kind>=30&&kind<36?(kind<31?.7:kind<35?1.8:.55):kind>=10?1.35:kind>2.5?2.15:kind>1.5?1.25:.8;}
 // Three nested glow samples per outlet; shared flash buffer and draw call, no particles.
 function appendEngineBurns(now,planes,offset){
   let count=0;
@@ -16484,14 +16537,14 @@ function appendEngineBurns(now,planes,offset){
     if(s.dead||!s.vao||!s.arr||s.grace||s.cloakAmt>.05||!s.exhaust?.length)continue;
     if(now-warT0<(s.delay||0)||!sphereVis(planes,s.x,s.y,s.z,hullBerth(s)))continue;
     const distance=Math.hypot(s.x-cam.ex,s.y-cam.ey,s.z-cam.ez);
-    const throttle=Math.max(.18,Math.min(1.4,(s.v||0)/Math.max(1,s.spd||1)));
+    const throttle=Math.max(.03,Math.min(1.4,(s.engineBurn??((s.v||0)/Math.max(1,s.spd||1)))+(s.engineBoost||0)*.35));
     for(const port of s.exhaust){
       if(count+3>MAX_ENGINE_SPRITES)return offset+count;
       if(port[3]*cvs.height/Math.max(1,distance)<1.2)continue;
       for(let j=0;j<3;j++){
-        const local=[port[0]-port[3]*j*(1+throttle)*.8,port[1],port[2]],pos=gunWorld(s,local,now),i=(offset+count++)*7;
+        const local=[port[0]-port[3]*j*(.35+throttle*1.65)*.8,port[1],port[2]],pos=gunWorld(s,local,now),i=(offset+count++)*7;
         flPool[i]=pos[0];flPool[i+1]=pos[1];flPool[i+2]=pos[2];flPool[i+3]=now;
-        flPool[i+4]=port[3]*(j===0?3.8:j===1?2.8:1.6)*(1+.04*Math.sin(now*13+(s.wf||0)));
+        flPool[i+4]=port[3]*(j===0?3.8:j===1?2.8:1.6)*(.4+.6*throttle)*(1+.04*Math.sin(now*13+(s.wf||0)));
         flPool[i+5]=20+s.race*.01;flPool[i+6]=j/3;
       }
     }
@@ -16565,40 +16618,51 @@ function shieldEffect(t,hit,now){
    blasts that walks the keel while the pieces come apart. Lobed fire and
    streaks only: no clean ring to hide the wreck behind. */
 function deathFlourish(t,now){
-  const L=t.slen||20,big=L>=180,mid=L>=60,signature=ruptureProfile(t);
-  t.ruptureStyle=signature.style;
-  const R=Math.max(30,Math.min(1400,big?L*.72:L*2.2));
-  const way=[t.dvx||0,t.dvy||0,t.dvz||0];
+  const L=t.slen||20,big=L>=180,mid=L>=60,signature=ruptureProfile(t),pattern=signature.pattern;
+  t.ruptureStyle=signature.style;t.rupturePattern=pattern;
+  const R=Math.max(30,Math.min(1400,big?L*.72:L*2.2)),way=[t.dvx||0,t.dvy||0,t.dvz||0];
+  // A brief white attack gives way to separate hot gas lobes and visible wrecks.
+  // Sister ships can vent, unzip along the keel, or lose two reactor sections.
+  flash(t.x,t.y,t.z,now,R*.6,17,way);
   flash(t.x,t.y,t.z,now,R*signature.thermal,2,way);
   flash(t.x,t.y,t.z,now+.035,R*.95,signature.kind,way);
-  if(mid)flash(t.x,t.y,t.z,now+.10,R*.75,2,way);
-  // Vents tear out through the sides in the hull's own frame. They inherit
-  // the ship's actual drift, then throw hot gas away from the moving wreck.
-  const vents=big?4:mid?2:1;
+  if(mid){
+    const cores=pattern===3?2:1;
+    for(let i=0;i<cores;i++){
+      const local=[pattern===3?(i?1:-1)*L*.22:(pattern===2?-.16:.1)*L,0,0],delay=.10+i*.12;
+      const p=V.add(gunWorld(t,local,now,true),V.mul(way,delay));
+      flash(...p,now+delay,R*(pattern===3?.55:.75),2,way);
+    }
+  }
+  // Vents leave the hull in its own frame and carry the wreck's momentum.
+  const vents=big?(pattern===1?6:4):mid?3:2;
   for(let i=0;i<vents;i++){
-    const sign=i%2?1:-1,local=[(i/Math.max(1,vents-1)-.5)*L*.65,sign*Math.min(t.exY||L*.12,L*.08),0];
-    const p=gunWorld(t,local,now),axis=V.norm(V.sub(gunWorld(t,[0,sign,((i+signature.variant)%3-1)*.55],now),[t.x,t.y,t.z]));
-    const delay=.08+i*.09,velocity=V.add(way,V.mul(axis,big?125:70));
-    const origin=V.add(p,V.mul(way,delay));
+    const angle=(i/vents+pattern*.17)*Math.PI*2,cy=Math.cos(angle),sz=Math.sin(angle);
+    const local=[(i/Math.max(1,vents-1)-.5)*L*.65,cy*(t.exY||L*.1)*.8,sz*(t.exZ||L*.14)*.8];
+    const p=gunWorld(t,local,now,true),axis=V.norm(V.sub(gunWorld(t,[(pattern-1.5)*.14,cy,sz],now,true),[t.x,t.y,t.z]));
+    const delay=.065+i*(pattern===1?.065:.09),velocity=V.add(way,V.mul(axis,big?155:90)),origin=V.add(p,V.mul(way,delay));
     flash(...origin,now+delay,R*(big?.36:.42),i%2?2:signature.kind,velocity);
   }
-  // embers: streaks thrown off the blast, carrying some of the hull's own way
-  const vx=way[0]*.4,vy=way[1]*.4,vz=way[2]*.4,n=big?32:mid?16:9,reach=R*(big?1.7:2.6);
+  const n=big?32:mid?16:9,reach=R*(big?1.9:2.8);
   for(let i=0;i<n&&beams.length<2400;i++){
-    const az=Math.random()*6.283,el=(Math.random()-.5)*2.2,k=reach*(.45+Math.random()*.75);
-    beams.push({a:[t.x,t.y,t.z],b:[t.x+Math.cos(el)*Math.cos(az)*k+vx,t.y+Math.sin(el)*k+vy,t.z+Math.cos(el)*Math.sin(az)*k+vz],t0:now+Math.random()*.08,spark:true,ejecta:true});
+    const az=Math.random()*Math.PI*2,el=(Math.random()-.5)*2.2,k=reach*(.45+Math.random()*.75),life=.28+Math.random()*.28;
+    beams.push({a:[t.x,t.y,t.z],b:[t.x+Math.cos(el)*Math.cos(az)*k+way[0]*life,t.y+Math.sin(el)*k+way[1]*life,t.z+Math.cos(el)*Math.sin(az)*k+way[2]*life],t0:now+Math.random()*.08,life,spark:true,ejecta:true});
   }
-  dustBurst(t.x,t.y,t.z,vx,vy,vz,big?18:mid?9:5,now);
+  dustBurst(t.x,t.y,t.z,...way,big?18:mid?9:5,now);
   if(mid){
-    // secondaries: magazines and reactors letting go along the keel
     const m=big?Math.min(22,8+Math.round(L/220)):4,span=big?4.2+signature.variant*.3:1.1;
     for(let i=0;i<m;i++){
-      const local=[(i/Math.max(1,m-1)-.5)*L*.85,(Math.random()-.5)*L*.1,(Math.random()-.5)*L*.2],at=now+.18+i/m*span+Math.random()*.18;
-      const p=V.add(gunWorld(t,local,now),V.mul(way,at-now));
+      const q=i/Math.max(1,m-1),bank=i%2?1:-1;
+      const axial=pattern===0?q-.5:pattern===1?((i*7)%m)/Math.max(1,m-1)-.5:pattern===2?bank*q*.45:bank*(.18+q*.22);
+      const delay=pattern===1?Math.floor(i/2)/Math.ceil(m/2)*span:pattern===2?Math.pow(q,1.35)*span:q*span;
+      const local=[axial*L*.85,(Math.random()-.5)*(t.exY||L*.1)*1.1,(pattern===1?bank*.65:Math.random()-.5)*(t.exZ||L*.14)*1.2];
+      const at=now+.18+delay+Math.random()*.16,p=V.add(gunWorld(t,local,now,true),V.mul(way,at-now));
       flash(...p,at,R*(.25+Math.random()*.38),i%3?2:signature.kind,way);
       if(i%2===0)flash(...p,at+.06,R*.32,signature.kind,way);
-      if(i%3===0)for(let j=0;j<4&&beams.length<2400;j++){const az=Math.random()*6.283,el=(Math.random()-.5)*2,k=R*(.5+Math.random()*.6);
-        beams.push({a:p,b:[p[0]+Math.cos(el)*Math.cos(az)*k,p[1]+Math.sin(el)*k,p[2]+Math.cos(el)*Math.sin(az)*k],t0:at,spark:true,ejecta:true});}
+      if(i%3===0)for(let j=0;j<4&&beams.length<2400;j++){
+        const az=Math.random()*Math.PI*2,el=(Math.random()-.5)*2,k=R*(.5+Math.random()*.6),life=.34+Math.random()*.16;
+        beams.push({a:p,b:[p[0]+Math.cos(el)*Math.cos(az)*k+way[0]*life,p[1]+Math.sin(el)*k+way[1]*life,p[2]+Math.cos(el)*Math.sin(az)*k+way[2]*life],t0:at,life,spark:true,ejecta:true});
+      }
     }
   }
   shakeFrom(t.x,t.y,t.z,R*(big?1.5:1));
@@ -16606,17 +16670,23 @@ function deathFlourish(t,now){
 /* The camera feels a blast by how big it looks from where it stands: an
    angular shake, laid on the view only for the frame and never on the
    camera's own state, so it cannot drift a shot or fight the director. */
-let camShake=0,shakeYaw=0,shakePitch=0;
-// The shake is added after the camera has moved and taken back before it moves again.
+const combatCamera=typeof ArmadaCombatCamera!=="undefined"?ArmadaCombatCamera.create():null;
+let shakeYaw=0,shakePitch=0;
+// These view-only offsets are removed before the next camera move.
 function unshakeView(){cam.yaw-=shakeYaw;cam.pitch-=shakePitch;shakeYaw=shakePitch=0;}
-function shakeView(elapsed){
-  if(camShake>.0004&&!reducedMotion&&!replayState){shakeYaw=(Math.random()-.5)*2*camShake;shakePitch=(Math.random()-.5)*1.4*camShake;camShake*=Math.exp(-elapsed*5.5);}
-  else camShake=0;
-  cam.yaw+=shakeYaw;cam.pitch+=shakePitch;
+function shakeView(elapsed,driving=false){
+  if(!combatCamera)return;
+  const [forward,right,up]=camBasis(),mounted=audioInterior();
+  const view=combatCamera.step(elapsed,{eye:[cam.ex,cam.ey,cam.ez],forward,right,up},ships,{
+    enabled:!reducedMotion&&!replayState&&!driving&&Number.isFinite(warT0)&&warClock.rate>0,
+    epoch:genId+":"+watchMode+":"+String(pilotId??sel??actionCamera?.subject??""),
+    mounted,velocity:trafficVelocity
+  });
+  shakeYaw=view.yaw;shakePitch=view.pitch;cam.yaw+=shakeYaw;cam.pitch+=shakePitch;
 }
 function shakeFrom(x,y,z,R){
-  const d=Math.hypot(x-cam.ex,y-cam.ey,z-cam.ez);
-  camShake=Math.max(camShake,Math.min(.03,R/Math.max(40,d)*.05));
+  if(!combatCamera||reducedMotion||replayState||warClock.rate===0)return;
+  const [,right,up]=camBasis();combatCamera.impact([x,y,z],R,[cam.ex,cam.ey,cam.ez],right,up);
 }
 // A capital below 35% hull starts to die before it dies: internal blasts
 // march along the keel and it vents; the rate rises as the hull fails.
@@ -16632,8 +16702,6 @@ function dyingCapitals(now){
     const v=s.v||0;dustBurst(p[0],p[1],p[2],Math.cos(s.yaw)*v,s.vy||0,Math.sin(s.yaw)*v,3,now);
   }
 }
-let camKick=0;
-function kickCam(n){camKick=Math.max(camKick,n);}
 function dustBurst(x,y,z,vx,vy,vz,n,t0){
   for(let i=0;i<n&&dusts.length<1800;i++)
     dusts.push({x:x+(Math.random()-0.5)*10,y:y+(Math.random()-0.5)*10,z:z+(Math.random()-0.5)*10,
@@ -16705,11 +16773,12 @@ function weaponProfile(s){
   const fixed=isOptimus(s)?false:s.race===6?/\b[ABUXY]-WING\b/i.test(name):!s.hulls&&s.slen<120&&!/FALCON|CORVETTE|TRANSPORT|SHUTTLE/i.test(name);
   const beam=['phaser','song','neutron','slicer','cutter'].includes(fx)&&!(/DEFIANT/i.test(name));
   const profile={fx,fixed,mode:beam?'beam':'bolt',
-    width:Math.max(.65,Math.min(12,(s.slen||20)*(beam?.004:.008))),
-    speed:fixed&&(s.race===5||s.race===6)?800:fx==='pulse'?850:fx==='disruptor'?1000:fx==='smart'||fx==='junk'?650:1400,
+    width:beam?Math.max(.65,Math.min(12,(s.slen||20)*.004)):Math.max(.28,Math.min(5,(s.slen||20)*.006)),
+    boltLength:Math.max(8,Math.min(46,(s.slen||20)*.12+(fixed?7:12))),
+    speed:fixed&&(s.race===5||s.race===6)?1650:fx==='pulse'?1550:fx==='disruptor'?1800:fx==='smart'||fx==='junk'?950:2100,
     duration:fx==='neutron'?.75:fx==='song'?.65:fx==='phaser'?.48:.32,
     color:(RACE_DEFS[s.race]||RACE_DEFS[0]).beam};
-  if(isOptimus(s)){profile.width=1.15;profile.speed=1050;}
+  if(isOptimus(s)){profile.width=.75;profile.speed=1750;}
   s.weaponHardware={meta:s.meta,race:s.race,hulls:s.hulls,length:s.slen,profile};return profile;
 }
 // A fleet supplies a family of weapons, while the class supplies the mounts.
@@ -16796,8 +16865,8 @@ function launchPayload(s,t,now,spec,artillery=false){
   const [u,v]=basis(sol.direction),spread=artillery?.0015:spec.kind==='flak'?.025:.006;
   for(let i=0;i<(spec.rounds||1);i++){
     const dir=V.norm(V.add(sol.direction,V.add(V.mul(u,(combatRandom()-.5)*spread),V.mul(v,(combatRandom()-.5)*spread))));
-    const o=sol.o,speed=spec.speed,life=Math.min(22,spec.range/speed+5),common={x:o[0],y:o[1],z:o[2],vx:dir[0]*speed,vy:dir[1]*speed,vz:dir[2]*speed,
-      side:s.side,race:s.race,from:s.id,t0:now+i*.07,life,dead:false,damage:spec.damage,payload:spec.kind,secondary:!artillery,artillery,
+    const o=sol.o,speed=spec.speed,velocity=shotVelocity(s,dir,speed),life=Math.min(22,spec.range/speed+5),common={x:o[0],y:o[1],z:o[2],vx:velocity[0],vy:velocity[1],vz:velocity[2],boltLength:artillery?46:20,
+      side:s.side,race:s.race,from:s.id,t0:now+i*.07,life,dead:false,pending:i>0,muz:sol.muz.slice(),launchSpeed:speed,damage:spec.damage,payload:spec.kind,secondary:!artillery,artillery,
       splash:artillery?spec.kind==='rail'?0:65:spec.kind==='shell'?32:guided?20:0};
     if(guided)missiles.push({...common,spd:speed,tgt:t.id,trackRange:spec.range+(t.slen||0),turn:spec.kind==='torpedo'?1.65:2.6,width:artillery?5:2.5});
     else if(plasma)plasmas.push({...common,ph:combatRandom()*6.283,kind:spec.kind==='bio'?'spore':'plasma',seek:spec.kind==='bio'?t.id:null,big:artillery,width:artillery?6:3});
@@ -16805,9 +16874,23 @@ function launchPayload(s,t,now,spec,artillery=false){
       width:artillery?4:Math.max(.8,weaponProfile(s).width*.75),col:RACE_DEFS[s.race].beam,disrupt:spec.kind==='ion'?(artillery?1.4:.45):0});
   }
   s.lastFire=now;s.weaponShot=(s.weaponShot||0)+1;
-  flash(...sol.o,now,artillery?Math.min(110,Math.max(32,(s.slen||20)*.04)):12,s.side);
+  muzzleFlash(s,sol.muz,now,artillery);
   s.weaponFired=s.weaponFired||{};s.weaponFired[artillery?'artillery':'secondary']=(s.weaponFired[artillery?'artillery':'secondary']||0)+1;
   return true;
+}
+function launchPayloadRound(p,now){
+  const s=ships[p.from];if(!s||s.dead||!s.vao){p.dead=true;return;}
+  const frame=barrelFrame(s,p.muz,now),end=V.add(frame.tip,V.mul(frame.dir,p.launchSpeed));
+  if(!ownHullClear(s,frame.tip,end,now)){p.dead=true;return;}
+  [p.x,p.y,p.z]=frame.tip;[p.vx,p.vy,p.vz]=shotVelocity(s,frame.dir,p.launchSpeed);
+  p.pending=false;p.t0=now;muzzleFlash(s,p.muz,now,p.artillery);
+}
+function prepareProjectileLaunches(pool,now,maxAge){
+  for(const p of pool){
+    if(p.dead||now<p.t0||now-p.t0>(p.life||maxAge))continue;
+    if(p.pending)launchPayloadRound(p,now);
+    if(!p.dead&&p.launch)launchRound(p,now);
+  }
 }
 function layeredFire(s,now,aimTarget){
   if(aimTarget===null||s.cloaked||s.abandoned||s.grace||winner!=null||now<(s.clearingUntil||0)||(s.stunT&&now<s.stunT))return;
@@ -16830,7 +16913,7 @@ function layeredFire(s,now,aimTarget){
 }
 function payloadImpact(p,t,now,point){
   const heavy=!!p.artillery,damage=p.damage??2;
-  audioHit(t,point,heavy);shieldEffect(t,point,now);wound(t,damage,p.from,now);
+  audioHit(t,point,heavy);shieldEffect(t,point,now);impactFlourish(t,point,now,[p.vx,p.vy,p.vz],heavy);wound(t,damage,p.from,now);
   flash(...point,now,heavy?Math.max(72,Math.min(180,(t.slen||20)*.12)):p.payload==='rail'?18:38,2);
   if(heavy||p.payload==='bio'||p.payload==='torpedo')flash(...point,now,heavy?105:34,deathEffectKind(p.race));
   if(p.disrupt)t.stunT=Math.max(t.stunT||0,now+p.disrupt);
@@ -16895,7 +16978,7 @@ function trackBarrels(now){
       const t=dw?debrisProxy(dw):ships[track.target];
       if(!t||t.dead||(!dw&&!battleAI.fireable(s,t,now))||!mountFaces(s,t,track.muz,now))continue;
       const p=track.payloadUntil>now?track.payloadHardware:weaponProfile(s),origin=gunWorld(s,track.muz,now);
-      const aim=p.mode==='bolt'?interceptPoint(s,t,p.speed,origin):aimSkin({x:origin[0],y:origin[1],z:origin[2]},t);
+      const aim=p.mode==='bolt'?interceptPoint(s,t,p.speed,origin,true):aimSkin({x:origin[0],y:origin[1],z:origin[2]},t);
       turretTrack(s,track.muz,aim,now,t.id);
     }
   }
@@ -17003,9 +17086,20 @@ function turretTrack(s,muz,aim,now,target){
   }
   return Math.acos(Math.max(-1,Math.min(1,V.dot(track.dir,desired))))<.025;
 }
-function interceptPoint(s,t,speed,origin){
+function shotVelocity(s,direction,speed){return V.add(V.mul(direction,speed),trafficVelocity(s));}
+function boltTailTime(tr,now){
+  const speed=Math.max(1,Math.hypot(tr.vx,tr.vy,tr.vz));
+  return Math.min(Math.max(0,now-tr.t0),(tr.boltLength||(tr.artillery?46:tr.battery?12:20))/speed);
+}
+function spentBolt(tr,point,now){
+  if(!tr.energy||beams.length>=2400)return;
+  const tail=boltTailTime(tr,now);
+  beams.push({a:[point[0]-tr.vx*tail,point[1]-tr.vy*tail,point[2]-tr.vz*tail],b:point.slice(),
+    t0:now,life:.045,coherent:true,spent:true,quiet:true,wid:tr.width||.6,col:tr.col||RACE_DEFS[tr.race].beam,side:tr.side,race:tr.race});
+}
+function interceptPoint(s,t,speed,origin,inherit=false){
   const o=origin||[s.x,s.y,s.z],r=V.sub([t.x,t.y,t.z],o);
-  const v=trafficVelocity(t);
+  const v=inherit?V.sub(trafficVelocity(t),trafficVelocity(s)):trafficVelocity(t);
   const a=V.dot(v,v)-speed*speed,b=2*V.dot(r,v),c=V.dot(r,r),disc=b*b-4*a*c;
   let time=0;
   if(Math.abs(a)<1e-6){if(b<0)time=-c/b;}
@@ -17095,7 +17189,7 @@ function weaponSolution(s,t,now,muz,hardware){
   const profile=hardware||weaponProfile(s);muz=muz||weaponMount(s,t,now);if(!muz)return null;
   if(ionState.some(lock=>lock&&lock.gun===s.id&&lock.muz&&lock.muz.join(',')===muz.join(',')))return null;
   const held=s.weaponTracks&&s.weaponTracks.get(muz.join(','));if(held&&(held.holdUntil>now||(!hardware&&held.payloadUntil>now)))return null;
-  const o=gunWorld(s,muz,now),aim=profile.mode==='bolt'?interceptPoint(s,t,profile.speed,o):aimSkin({x:o[0],y:o[1],z:o[2]},t);
+  const o=gunWorld(s,muz,now),aim=profile.mode==='bolt'?interceptPoint(s,t,profile.speed,o,true):aimSkin({x:o[0],y:o[1],z:o[2]},t);
   const desired=V.norm(V.sub(aim,o));
   if(profile.fixed){
     const forward=V.norm(V.sub(gunWorld(s,[1,0,0],now),[s.x,s.y,s.z]));
@@ -17213,7 +17307,7 @@ function stepTrails(now){
   for(const s of ships){
     if(s.dead||!s.vao||!s.arr||s.hulls||(s.slen||20)>TRAIL.maxLen||s.cloaked){if(s.trail)s.trail=null;continue;}
     const back=(s.slen||20)*.42,t=s.trail||(s.trail=[]);
-    t.push(s.x-Math.cos(s.yaw)*back,s.y,s.z-Math.sin(s.yaw)*back);
+    t.push(...gunWorld(s,[-back,0,0],now,true));
     if(t.length>TRAIL.points*3)t.splice(0,3);
   }
 }
@@ -17225,7 +17319,7 @@ function drawTrails(now){
     const t=s.trail;if(!t||t.length<6||s.dead||s.id===pilotId)continue;
     const dx=s.x-cam.ex,dy=s.y-cam.ey,dz=s.z-cam.ez,d=Math.hypot(dx,dy,dz);if(d>reach)continue;
     const n=t.length/3,width=Math.max(Math.min(.45,(s.slen||20)*.012),d*pixelScale*.8),back=(s.slen||20)*.42;
-    let prev=[s.x-Math.cos(s.yaw)*back,s.y,s.z-Math.sin(s.yaw)*back];
+    let prev=gunWorld(s,[-back,0,0],now,true);
     for(let i=n-1;i>=0;i--){
       const p=[t[i*3],t[i*3+1],t[i*3+2]],age=(n-1-i)/TRAIL.points,band=age<.3?0:age<.62?1:2;
       if(count[band]+18<=trailBands[band].length&&(p[0]!==prev[0]||p[2]!==prev[2])&&Math.abs(p[0]-prev[0])+Math.abs(p[2]-prev[2])<120){writeWeaponRibbon(trailBands[band],count[band],prev,p,width*(1-age*.6));count[band]+=18;}
@@ -17244,18 +17338,18 @@ function drawCoherentWeapons(now){
   const cull=gl.isEnabled(gl.CULL_FACE);gl.disable(gl.CULL_FACE);
   for(const g of coherentGroups.values())g.count=0;
   const pixelScale=2*Math.tan(.44)/Math.max(1,rtH);
-  function add(a,b,width,col){
+  function add(a,b,width,col,compact=false){
     const distance=Math.hypot(cam.ex-(a[0]+b[0])*.5,cam.ey-(a[1]+b[1])*.5,cam.ez-(a[2]+b[2])*.5);
-    width=Math.max(width,Math.min(24,distance*pixelScale*1.5));
+    width=Math.max(width,Math.min(compact?2.4:24,distance*pixelScale*(compact?.60:1.5)));
     const key=col.join(',');let g=coherentGroups.get(key);
     if(!g){g={col,count:0,outer:new Float32Array(1152),core:new Float32Array(1152)};coherentGroups.set(key,g);}
     if(g.count+18>g.outer.length){const size=g.outer.length*2,outer=new Float32Array(size),core=new Float32Array(size);outer.set(g.outer);core.set(g.core);g.outer=outer;g.core=core;}
     writeWeaponRibbon(g.outer,g.count,a,b,width);writeWeaponRibbon(g.core,g.count,a,b,width*.28);g.count+=18;
   }
-  for(const b of beams)if(b.coherent&&now>=b.t0&&now-b.t0<(b.life||.5))add(b.a,b.b,b.wid||2,b.col||RACE_DEFS[b.race].beam);
+  for(const b of beams)if(b.coherent&&now>=b.t0&&now-b.t0<(b.life||.5))add(b.a,b.b,b.wid||2,b.col||RACE_DEFS[b.race].beam,!!b.spent);
   for(const tr of tracers)if(tr.energy&&!tr.dead&&now>=tr.t0){
-    const tail=Math.min(Math.max(0,now-tr.t0),tr.battery?.06:.095);
-    add([tr.x-tr.vx*tail,tr.y-tr.vy*tail,tr.z-tr.vz*tail],[tr.x,tr.y,tr.z],tr.width,tr.col);
+    const tail=boltTailTime(tr,now);
+    add([tr.x-tr.vx*tail,tr.y-tr.vy*tail,tr.z-tr.vz*tail],[tr.x,tr.y,tr.z],tr.width,tr.col,true);
   }
   for(const g of coherentGroups.values())if(g.count)for(let core=0;core<2;core++){
     const vertices=core?g.core:g.outer;
@@ -17271,16 +17365,17 @@ function fireBeam(s,t,now,ox,oy,oz,dmg,heavy,muz){
   const shot=weaponSolution(s,t,now,muz);if(!shot)return false;
   dmg=(dmg||1)*.42; // More discharges without multiplying sustained lethality.
   const {o,profile}=shot;s.lastFire=now;s.weaponShot=(s.weaponShot||0)+1;
+  muzzleFlash(s,shot.muz,now,heavy);
   const dist=V.len(V.sub(shot.aim,o));
   if(profile.mode==='bolt'){
-    const speed=profile.speed,dir=shot.direction;
-    tracers.push({x:o[0],y:o[1],z:o[2],vx:dir[0]*speed,vy:dir[1]*speed,vz:dir[2]*speed,
+    const speed=profile.speed,dir=shot.direction,velocity=shotVelocity(s,dir,speed);
+    tracers.push({x:o[0],y:o[1],z:o[2],vx:velocity[0],vy:velocity[1],vz:velocity[2],boltLength:profile.boltLength,
       t0:now,life:Math.min(10,Math.max(.6,dist/speed+.35)),side:s.side,race:s.race,from:s.id,
       dead:false,energy:true,damage:dmg||1,heavy:!!heavy,width:profile.width,col:profile.color});
     if(profile.fixed&&s.guns&&s.guns.length>1){
       // linked fire: the next barrel speaks with this one and the charge is shared between the two bolts
       const g2=s.guns[((s.weaponShot||0))%s.guns.length],o2=weaponMuzzle(s,g2,now),first=tracers[tracers.length-1];
-      if(Math.hypot(o2[0]-o[0],o2[1]-o[1],o2[2]-o[2])>.2){first.damage*=.5;tracers.push({...first,x:o2[0],y:o2[1],z:o2[2],quiet:true});}
+      if(Math.hypot(o2[0]-o[0],o2[1]-o[1],o2[2]-o[2])>.2){first.damage*=.5;tracers.push({...first,x:o2[0],y:o2[1],z:o2[2],quiet:true});muzzleFlash(s,g2,now,false);}
     }
     return true;
   }
@@ -17300,8 +17395,9 @@ function fireBeam(s,t,now,ox,oy,oz,dmg,heavy,muz){
   if(!miss&&impact!==null)weaponImpact(s,t,now,lerp3(o,aim,impact),dmg||1,heavy);
   return true;
 }
-function weaponImpact(s,t,now,hit,dmg,heavy){
+function weaponImpact(s,t,now,hit,dmg,heavy,incoming){
   audioHit(t,hit,heavy);
+  impactFlourish(t,hit,now,incoming||V.sub(hit,[s.x,s.y,s.z]),heavy);
   flash(hit[0],hit[1],hit[2],now,Math.max(heavy?48:12,Math.min(90,t.slen*(heavy?0.08:0.04))),heavy?3:s.side);
   shieldEffect(t,hit,now);
   wound(t,dmg||1,s,now);
@@ -17337,11 +17433,12 @@ function launchRound(tr,now){
   // independent, target-sized scatter on all three world axes.
   const [u,v]=basis(dir);dir=V.norm(V.add(dir,V.add(V.mul(u,tr.spread[0]),V.mul(v,tr.spread[1]))));
   if(!ownHullClear(s,o,V.add(o,V.mul(dir,tr.speed)),now)){tr.dead=true;return;}
-  [tr.x,tr.y,tr.z]=o;[tr.vx,tr.vy,tr.vz]=V.mul(dir,tr.speed);tr.launch=false;
+  [tr.x,tr.y,tr.z]=o;[tr.vx,tr.vy,tr.vz]=shotVelocity(s,dir,tr.speed);tr.launch=false;tr.t0=now;
+  muzzleFlash(s,tr.muz,now);
 }
 function plasmaShot(s,t,now,solution,speed,kind){
-  const o=solution.o,dir=solution.direction;
-  plasmas.push({x:o[0],y:o[1],z:o[2],vx:dir[0]*speed,vy:dir[1]*speed,vz:dir[2]*speed,
+  const o=solution.o,dir=solution.direction,velocity=shotVelocity(s,dir,speed);
+  plasmas.push({x:o[0],y:o[1],z:o[2],vx:velocity[0],vy:velocity[1],vz:velocity[2],
     t0:now,life:Math.min(12,Math.max(6,V.len(V.sub(solution.aim,o))/speed+.5)),side:s.side,race:s.race,
     ph:combatRandom()*6.283,dead:false,kind,hero:!!s.hero,from:s.id});
 }
@@ -17595,7 +17692,7 @@ function foRelease(s,c,now,w){
  flash(c[0],c[1],c[2],now+.45,spec[4]*1.9,3);
  // A slow shockwave: the blast keeps growing for two seconds, so the aftermath shot still sees it.
  for(let k=1;k<=4;k++)flash(c[0],c[1],c[2],now+.45+k*.45,spec[4]*(1.9+k*.35),k%2?4:3);
- kickCam(40);
+ shakeFrom(c[0],c[1],c[2],spec[4]);
  // Exactly one damage pass, over every enemy in the blast (not just what this
  // ancient happens to be tracking). No teleporting victims or speed edits.
  let unmade=0,hit=0;
@@ -17899,7 +17996,7 @@ function fireIonFrom(g,side,now,lock){
     wound(t,t.hpMax*(t.hulls?.25+.4*fall:.5+.6*fall),g,now);
     if(!t.dead){t.stunT=now+1.2+fall*1.8;flash(t.x,t.y,t.z,now,Math.min(70,Math.max(12,t.slen*.12)),10);}
   }
-  kickCam(15);
+  shakeFrom(p[0],p[1],p[2],blast*.6);
 }
 // The ion lance as a column of light: soft faction-coloured sprites strung along the beam,
 // never thinner than 10 px so it reads from across the battle, flaring in its first instant.
@@ -18074,11 +18171,12 @@ function batteryFire(s,now,dt){
       if((q[0]-s.x)*(t.x-q[0])+(q[1]-s.y)*(t.y-q[1])+(q[2]-s.z)*(t.z-q[2])>0||!ports)o=q;
     }
     if(!o)continue;
-    const aim=interceptPoint(s,t,speed,o),d=V.sub(aim,o),dist=V.len(d)||1;
+    const aim=interceptPoint(s,t,speed,o,true),d=V.sub(aim,o),dist=V.len(d)||1;
     // loose aim: flak against small craft mostly misses, a capital is hard to miss
     const err=(t.slen||20)<60?.05:.014,[u,v]=basis(V.mul(d,1/dist));
     const dir=V.norm(V.add(V.mul(d,1/dist),V.add(V.mul(u,(combatRandom()-.5)*err*2),V.mul(v,(combatRandom()-.5)*err*2))));
-    const round={x:o[0],y:o[1],z:o[2],vx:dir[0]*speed,vy:dir[1]*speed,vz:dir[2]*speed,
+    const velocity=shotVelocity(s,dir,speed);
+    const round={x:o[0],y:o[1],z:o[2],vx:velocity[0],vy:velocity[1],vz:velocity[2],boltLength:12,
       t0:now,life:Math.min(3.5,dist/speed+.5),side:s.side,race:s.race,from:s.id,dead:false,energy:defense==='pulse',battery:true,
       quiet:(s.batN=(s.batN||0)+1)%5!==0,damage:BATTERY.damage,heavy:false,width:Math.max(.8,profile.width*.45),col:profile.color};
     if(defense==='spore'){
@@ -18536,9 +18634,9 @@ function simStep(now,dt){
       // its wingmen can actually fly even when it first sees a distant target.
       want=Math.min(want,transit?approachPace:Infinity,battleAI.leadCap(s,now));
       s.throttleWant=want;
-      s.fullBurn=transit||s.v>dash*1.02?Math.max(burn,s.fullBurn||dash):dash;
-      s.v=approachSpeed(s,want,dt,s.hero?1.5:1,s.fullBurn);
-      battleAI.moveShip(s,dt);
+      const spool=s.slen<60?1.5:s.slen<180?4:Math.min(30,8+s.slen/200),settling=(s.fullBurn||0)>dash&&Math.hypot(...(s.thrustA||[]))>dash/spool*.8;
+      s.fullBurn=transit||settling||s.v>dash*1.02?Math.max(burn,s.fullBurn||dash):dash;
+      battleAI.moveShip(s,dt,{speed:want,power:s.fullBurn,accel:s.hero?1.5:1});
       battleAI.helmAttitude(s,now,dt,{mode:plan.mode,target:prefer,formed:!!plan.slot});
     }
     leakHullDust(s,now);
@@ -18587,20 +18685,27 @@ function simStep(now,dt){
     /* the cutter's burn: a held beam that tracks and eats */
     cutHold(s,now,dt);
   }
+  // Resolve due salvos at their current muzzles, then admit sound before
+  // even a zero-travel contact can damage a hull and retire its projectile.
+  prepareProjectileLaunches(plasmas,now,6);
+  prepareProjectileLaunches(tracers,now,1.4);
+  prepareProjectileLaunches(missiles,now,8);
+  audioShots(now);
   if(plasmas.length||tracers.length||missiles.length)
     for(let side=0;side<2;side++)projectileIndex[side].build(foeCache[side]);
   // Plasma retains splash damage, with a swept direct hit on the actual
   // hull envelope rather than a sphere as wide as a capital is long.
   for(const pl of plasmas){
     if(pl.dead||now<pl.t0)continue;if(now-pl.t0>(pl.life||6)){pl.dead=true;continue;}
+    const step=Math.min(dt,Math.max(0,now-pl.t0));
     if(pl.seek!=null){
       // Spores steer onto their prey, 1.1 rad/s at most, and lose it when it dies.
       const q=ships[pl.seek];
       if(!q||q.dead||q.cloaked)pl.seek=null;
-      else{const sp=Math.hypot(pl.vx,pl.vy,pl.vz),to=V.norm([q.x-pl.x,q.y-pl.y,q.z-pl.z]),k=Math.min(1,1.1*dt);
+      else{const sp=Math.hypot(pl.vx,pl.vy,pl.vz),to=V.norm([q.x-pl.x,q.y-pl.y,q.z-pl.z]),k=Math.min(1,1.1*step);
         const d=V.norm([pl.vx/sp+to[0]*k,pl.vy/sp+to[1]*k,pl.vz/sp+to[2]*k]);pl.vx=d[0]*sp;pl.vy=d[1]*sp;pl.vz=d[2]*sp;}
     }
-    const a=[pl.x,pl.y,pl.z],b=[pl.x+pl.vx*dt,pl.y+pl.vy*dt,pl.z+pl.vz*dt];
+    const a=[pl.x,pl.y,pl.z],b=[pl.x+pl.vx*step,pl.y+pl.vy*step,pl.z+pl.vz*step];
     let hit=null,u=Infinity;
     for(const t of projectileIndex[1-pl.side].query(a,b,pl.width||3)){if(t.dead||t.grace)continue;const h=weaponSegmentHit(a,b,t,now,pl.width||3);if(h!==null&&h<u){hit=t;u=h;}}
     const rock=fieldHit(a,b);if(rock<u){const p=lerp3(a,b,rock);[pl.x,pl.y,pl.z]=p;flash(...p,now,40,2);pl.dead=true;continue;}
@@ -18609,9 +18714,9 @@ function simStep(now,dt){
     const point=hit?lerp3(a,b,u):b;[pl.x,pl.y,pl.z]=point;
     if(hit){
       pl.dead=true;
-      if(pl.battery){if(!pl.quiet){audioHit(hit,point,false);shieldEffect(hit,point,now);}flash(...point,now,10,pl.side);wound(hit,pl.damage,pl.from,now);}
+      if(pl.battery){if(!pl.quiet){audioHit(hit,point,false);shieldEffect(hit,point,now);}impactFlourish(hit,point,now,[pl.vx,pl.vy,pl.vz],false,true);flash(...point,now,10,pl.side);wound(hit,pl.damage,pl.from,now);}
       else if(pl.payload)payloadImpact(pl,hit,now,point);
-      else{flash(...point,now,70,2);wound(hit,2,pl.from,now);
+      else{impactFlourish(hit,point,now,[pl.vx,pl.vy,pl.vz],true);flash(...point,now,70,2);wound(hit,2,pl.from,now);
         for(const t of foeCache[1-pl.side])if(t!==hit&&!t.dead&&Math.hypot(t.x-pl.x,t.y-pl.y,t.z-pl.z)<40)wound(t,2,pl.from,now);}
     }
   }
@@ -18619,30 +18724,31 @@ function simStep(now,dt){
   // Sweep each step through oriented hull volumes; fast rounds cannot tunnel.
   for(const tr of tracers){
     if(tr.dead||now<tr.t0)continue;
-    if(tr.launch){launchRound(tr,now);if(tr.dead)continue;}
     if(now-tr.t0>(tr.life||1.4)){tr.dead=true;continue;}
-    const a=[tr.x,tr.y,tr.z],step=Math.min(dt,now-tr.t0),b=[tr.x+tr.vx*step,tr.y+tr.vy*step,tr.z+tr.vz*step];
+    const a=[tr.x,tr.y,tr.z],step=Math.min(dt,Math.max(0,now-tr.t0)),b=[tr.x+tr.vx*step,tr.y+tr.vy*step,tr.z+tr.vz*step];
     let hit=null,u=Infinity;
     for(const t of projectileIndex[1-tr.side].query(a,b,tr.width||1)){
       if(t.dead||t.grace)continue;
       const h=weaponSegmentHit(a,b,t,now,tr.width||1);
       if(h!==null&&h<u){u=h;hit=t;}
     }
-    const rock=fieldHit(a,b);if(rock<u){const p=lerp3(a,b,rock);[tr.x,tr.y,tr.z]=p;flash(...p,now,tr.energy?12:6,2);tr.dead=true;continue;}
+    const rock=fieldHit(a,b);if(rock<u){const p=lerp3(a,b,rock);[tr.x,tr.y,tr.z]=p;spentBolt(tr,p,now);flash(...p,now,tr.energy?12:6,2);tr.dead=true;continue;}
     const obstacle=firstDebrisHit(a,b,now,tr.width||1,tr.from);
-    if(obstacle&&obstacle.u<u){const p=lerp3(a,b,obstacle.u);[tr.x,tr.y,tr.z]=p;damageDebris(obstacle.w,tr.damage||.3,now,p);tr.dead=true;continue;}
+    if(obstacle&&obstacle.u<u){const p=lerp3(a,b,obstacle.u);[tr.x,tr.y,tr.z]=p;spentBolt(tr,p,now);damageDebris(obstacle.w,tr.damage||.3,now,p);tr.dead=true;continue;}
     const point=hit?lerp3(a,b,u):b;[tr.x,tr.y,tr.z]=point;
     if(hit){
+      spentBolt(tr,point,now);
       const source=ships[tr.from];
       if(tr.battery){
         // battery hits pepper the hull: a small spark each, a voice now and then
         if(!tr.quiet)audioHit(hit,point,false);
+        impactFlourish(hit,point,now,[tr.vx,tr.vy,tr.vz],false,true);
         flash(point[0],point[1],point[2],now,Math.max(9,Math.min(30,hit.slen*.02)),tr.side);
         if(!tr.quiet)shieldEffect(hit,point,now);
         wound(hit,tr.damage,source||tr.from,now);
       }else if(tr.payload)payloadImpact(tr,hit,now,point);
-      else if(tr.energy&&source)weaponImpact(source,hit,now,point,tr.damage,tr.heavy);
-      else{audioHit(hit,point,false);wound(hit,.3,tr.from,now);flash(...point,now,8,tr.side);}
+      else if(tr.energy&&source)weaponImpact(source,hit,now,point,tr.damage,tr.heavy,[tr.vx,tr.vy,tr.vz]);
+      else{audioHit(hit,point,false);impactFlourish(hit,point,now,[tr.vx,tr.vy,tr.vz],false,true);wound(hit,tr.damage??.3,tr.from,now);flash(...point,now,8,tr.side);}
       tr.dead=true;
     }
   }
@@ -18652,6 +18758,7 @@ function simStep(now,dt){
   /* seekers: they lead their own lives — chase, retarget, or fizzle */
   for(const ms of missiles){
     if(ms.dead||now<ms.t0)continue;
+    const step=Math.min(dt,Math.max(0,now-ms.t0));
     if(now-ms.t0>(ms.life||8)){ms.dead=true;flash(ms.x,ms.y,ms.z,now,16,2);continue;}
     let t=ships[ms.tgt];
     if(!t||t.dead||t.grace||t.cloaked||Math.hypot(t.x-ms.x,t.y-ms.y,t.z-ms.z)>(ms.trackRange||900)+skinOf(t)){
@@ -18667,9 +18774,9 @@ function simStep(now,dt){
     }
     const aim=aimSkin(ms,t),tv=trafficVelocity(t),lead=Math.min(1.8,Math.hypot(t.x-ms.x,t.y-ms.y,t.z-ms.z)/ms.spd);
     const dir=V.norm([aim[0]+tv[0]*lead-ms.x,aim[1]+tv[1]*lead-ms.y,aim[2]+tv[2]*lead-ms.z]);
-    const k3=Math.min(1,dt*(ms.turn||2.4));
+    const k3=Math.min(1,step*(ms.turn||2.4));
     ms.vx+=(dir[0]*ms.spd-ms.vx)*k3;ms.vy+=(dir[1]*ms.spd-ms.vy)*k3;ms.vz+=(dir[2]*ms.spd-ms.vz)*k3;
-    const a=[ms.x,ms.y,ms.z],b=[ms.x+ms.vx*dt,ms.y+ms.vy*dt,ms.z+ms.vz*dt],pad=ms.width||2;
+    const a=[ms.x,ms.y,ms.z],b=[ms.x+ms.vx*step,ms.y+ms.vy*step,ms.z+ms.vz*step],pad=ms.width||2;
     let hit=null,u=Infinity;
     for(const q of projectileIndex[1-ms.side].query(a,b,pad)){
       if(q.dead||q.grace)continue;const h=weaponSegmentHit(a,b,q,now,pad);if(h!==null&&h<u){u=h;hit=q;}
@@ -18715,7 +18822,7 @@ function simStep(now,dt){
   collide(now);planetContacts();
   stepTrails(now);
   if(showSensors&&sel!=null&&ships[sel]&&!ships[sel].dead)drawBattleSensors(ships[sel],now);
-  beams=beams.filter(b2=>now-b2.t0<(b2.coherent?b2.life:b2.ion?(b2.fo?2.15:1.55):b2.fo?(b2.arc?1.4:1.8):b2.rail?0.38:b2.arc?0.22:b2.stun?0.45:b2.spark?0.42:b2.phaser?0.5:b2.cut?0.55:b2.turbo?0.38:b2.pulse?0.18:b2.heavy?0.62:0.16));
+  beams=beams.filter(b2=>now-b2.t0<(b2.life|| (b2.coherent?.5:b2.ion?(b2.fo?2.15:1.55):b2.fo?(b2.arc?1.4:1.8):b2.rail?0.38:b2.arc?0.22:b2.stun?0.45:b2.spark?0.42:b2.phaser?0.5:b2.cut?0.55:b2.turbo?0.38:b2.pulse?0.18:b2.heavy?0.62:0.16)));
   if(flashes.length>MAX_FLASHES)flashes.length=MAX_FLASHES;
   broadcastEvents(now,dt);
 }
@@ -18803,9 +18910,15 @@ function resize(){
   gl.viewport(0,0,cvs.width,cvs.height);
 }
 addEventListener("resize",resize);
+function cameraMountBasis(basis){
+  if(!shakeYaw&&!shakePitch)return basis;
+  const [f,r,u]=basis,cy=Math.cos(shakeYaw),sy=Math.sin(shakeYaw),cp=Math.cos(shakePitch),sp=Math.sin(shakePitch);
+  const turn=f.map((v,i)=>v*cy+r[i]*sy),right=r.map((v,i)=>v*cy-f[i]*sy);
+  return [turn.map((v,i)=>v*cp+u[i]*sp),right,u.map((v,i)=>v*cp-turn[i]*sp)];
+}
 function camBasis(){
-  if(pilotId!=null&&!replayState){const s=ships[pilotId];if(s&&!s.dead)return [[1,0,0],[0,0,1],[0,1,0]].map(v=>battleAI.bodyDirection(s,v));}
-  if(!replayState&&watchMode==='action'&&sel==null&&cinemaInteriorKind(actionCamera?.kind)&&actionCamera.interiorQ)return [[1,0,0],[0,0,1],[0,1,0]].map(v=>ArmadaBattleAI.Attitude.rotate(actionCamera.interiorQ,v));
+  if(pilotId!=null&&!replayState){const s=ships[pilotId];if(s&&!s.dead)return cameraMountBasis([[1,0,0],[0,0,1],[0,1,0]].map(v=>battleAI.bodyDirection(s,v)));}
+  if(!replayState&&watchMode==='action'&&sel==null&&cinemaInteriorKind(actionCamera?.kind)&&actionCamera.interiorQ)return cameraMountBasis([[1,0,0],[0,0,1],[0,1,0]].map(v=>ArmadaBattleAI.Attitude.rotate(actionCamera.interiorQ,v)));
   const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
   const f=[cy*cp,sp,sy*cp],r=[-sy,0,cy];
   return [f,r,V.cross(r,f)];
@@ -19291,8 +19404,10 @@ function pilotFire(s,now){
   const o=weaponMuzzle(s,muz,now),dir=profile.fixed||RACE_DEFS[s.race].unique?forward:barrelFrame(s,muz,now).dir;
   if(!ownHullClear(s,o,V.add(o,V.mul(dir,range)),now)){s.pilotWeapon='HULL BLOCKING SHOT';return false;}
   const damage=profile.fixed?.14:.6;
+  muzzleFlash(s,muz,now);
   if(profile.mode==='bolt'){
-    tracers.push({x:o[0],y:o[1],z:o[2],vx:dir[0]*profile.speed,vy:dir[1]*profile.speed,vz:dir[2]*profile.speed,
+    const velocity=shotVelocity(s,dir,profile.speed);
+    tracers.push({x:o[0],y:o[1],z:o[2],vx:velocity[0],vy:velocity[1],vz:velocity[2],boltLength:profile.boltLength,
       t0:now,life:Math.min(8,range/profile.speed),side:s.side,race:s.race,from:s.id,dead:false,energy:true,
       damage,heavy:false,width:profile.width,col:profile.color});
   }else{
@@ -19307,13 +19422,12 @@ function pilotFire(s,now){
   s.cool=profile.mode==='beam'?profile.duration+.2:profile.fixed?.14:.32;s.pilotShot=now+s.cool;return true;
 }
 function pilotStep(s,now,dt){
-  const turn=s.bodyTurn||Math.max(.12,Math.min(2.8,3/(1+(s.slen||20)/240))),limit=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const turn=battleAI.bodyLimits(s).rate,limit=(v,a,b)=>Math.max(a,Math.min(b,v));
   const steer=limit((keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+helmPointer.x,-1,1);
-  const pitch=limit((keys.has('arrowup')?1:0)-(keys.has('arrowdown')?1:0)+helmPointer.y,-1,1),response=1-Math.exp(-dt*5);
+  const pitch=limit((keys.has('arrowup')?1:0)-(keys.has('arrowdown')?1:0)+helmPointer.y,-1,1);
   const roll=(keys.has('e')?1:0)-(keys.has('q')?1:0);
-  s.pilotYawRate=(s.pilotYawRate||0)+(steer*turn-(s.pilotYawRate||0))*response;s.pilotPitchRate=(s.pilotPitchRate||0)+(pitch*turn-(s.pilotPitchRate||0))*response;
-  s.pilotRollRate=(s.pilotRollRate||0)+(roll*turn*1.25-(s.pilotRollRate||0))*response;
-  battleAI.spinBody(s,s.pilotRollRate,s.pilotYawRate,s.pilotPitchRate,dt);
+  battleAI.spinBody(s,roll*turn,steer*turn,pitch*turn,dt);
+  s.pilotRollRate=s.bodyOmega[0];s.pilotYawRate=-s.bodyOmega[1];s.pilotPitchRate=s.bodyOmega[2];
   s.pilotThrottle=limit((s.pilotThrottle??.7)+((keys.has('w')?1:0)-(keys.has('s')?1:0))*dt*.45,0,1);
   if(keys.has('x'))s.pilotThrottle=0;
   s.pilotBoost??=1;if(s.pilotBoost<=.02)s.pilotBoostLock=true;if(!keys.has('shift')&&s.pilotBoost>.2)s.pilotBoostLock=false;const boost=keys.has('shift')&&!s.pilotBoostLock&&s.pilotBoost>.02&&s.pilotThrottle>.05;
@@ -19323,7 +19437,7 @@ function pilotStep(s,now,dt){
   const from=[s.x,s.y,s.z],forward=battleAI.bodyDirection(s,[1,0,0]),speed=cap*s.pilotThrottle*(boost?1.65:1),drift=keys.has('z')&&!keys.has('x');
   battleAI.moveShip(s,dt,{velocity:forward.map(v=>v*speed),power:cap*(boost?1.65:1),pilot:true,brake:keys.has('x'),drift});
   const contact=worldMove(from,[s.x,s.y,s.z],Math.max(s.nose||0,s.slen*.6)+4);[s.x,s.y,s.z]=contact.position;
-  if(contact.hit){s.v=s.vx=s.vy=s.vz=0;s.pilotThrottle=0;s.pilotCruise=false;}
+  if(contact.hit){s.v=s.vx=s.vy=s.vz=0;s.thrustA=[0,0,0];s.pilotThrottle=0;s.pilotCruise=false;}
   if(s.v>.1)s.yaw=Math.atan2(s.vz,s.vx);
   const attitude=ArmadaBattleAI.Attitude.angles(s.bodyQ);s.pitch=attitude.pitch;s.roll=attitude.roll;s.pilotDrift=drift;s.mood='PLAYER';
   batteryFire(s,now,dt);
@@ -20132,7 +20246,7 @@ function broadcastTick(now,dt){
     }
   }
   for(let i=bc.pendingClips.length-1;i>=0;i--)if(now>=bc.pendingClips[i].at){captureClip(bc.pendingClips[i].ev);bc.pendingClips.splice(i,1);}
-  audioShots(now);dyingCapitals(now);
+  dyingCapitals(now);
   if(streaks.length){let k=0;for(const q of streaks)if(now-q.t0<q.life)streaks[k++]=q;streaks.length=k;}
   const cut=now-25;if(bc.flashLog.length&&bc.flashLog[0].t0<cut){let k=0;while(k<bc.flashLog.length&&bc.flashLog[k].t0<cut)k++;bc.flashLog.splice(0,k);}
   retireMeshes(now,false);
@@ -20712,13 +20826,17 @@ const audioVoiced=new WeakSet();
 function audioShots(now){
   const A=audioOn();if(!A)return;
   let n=0,far=0;const own=pilotId;
-  const offer=(style,x,y,z,g,race,from)=>{n++;const size=ships[from]?.slen,mine=from!=null&&from===own;
+  const offer=(style,x,y,z,g,race,from,barrel)=>{n++;const size=ships[from]?.slen,mine=from!=null&&from===own;
     const d=Math.hypot(x-bc.ear[0],y-bc.ear[1],z-bc.ear[2]);if(!mine&&d>=A.range(style==="beam"||style==="phaser"?"beam":"gun",size)){far++;return;}
-    if(A.hasSamples)A.shot(style,x,y,z,race,size,g,{own:mine});else A.weapon(style,x,y,z,g,race,size);};
-  for(const b of beams){if(b.t0!==now||b.spark||b.ion||!b.a||b.coherent&&A.hasSamples)continue;offer(b.coherent?AUDIO_STYLE[b.race]==="phaser"?"phaser":"beam":b.arc?"arc":b.rail?"rail":AUDIO_STYLE[b.race]||"laser",b.a[0],b.a[1],b.a[2],.8,b.race,b.from);}
-  for(const t of tracers){if(t.payload||t.quiet||audioVoiced.has(t)||now<t.t0||t.dead)continue;audioVoiced.add(t);offer(AUDIO_STYLE[t.race]||"laser",t.x,t.y,t.z,.7,t.race,t.from);}
+    if(A.shot)A.shot(style,x,y,z,race,size,g,{own:mine,category:style,ship:from,barrel});else A.weapon(style,x,y,z,g,race,size);};
+  for(const b of beams){if(b.t0!==now||b.spark||b.spent||b.quiet||b.ion||b.from==null||!b.a||audioVoiced.has(b)||b.coherent&&A.beams)continue;audioVoiced.add(b);offer(b.coherent?AUDIO_STYLE[b.race]==="phaser"?"phaser":"beam":b.arc?"arc":b.rail?"rail":AUDIO_STYLE[b.race]||"laser",b.a[0],b.a[1],b.a[2],.8,b.race,b.from,b.mountKey);}
+  for(const t of tracers){if(t.payload||t.quiet||t.launch||t.pending||audioVoiced.has(t)||now<t.t0||now-t.t0>(t.life||1.4)||t.dead)continue;audioVoiced.add(t);const family=AUDIO_STYLE[t.race]||"laser",style=t.energy?["beam","phaser"].includes(family)?"pulse":family:"kinetic";offer(style,t.x,t.y,t.z,.7,t.race,t.from,t.muz?.join(","));}
+  for(const pool of [plasmas,missiles])for(const p of pool){
+    if(p.payload||p.quiet||p.pending||p.launch||p.dead||now<p.t0||now-p.t0>(p.life||(pool===missiles?8:6))||audioVoiced.has(p))continue;audioVoiced.add(p);
+    offer(p.seek!=null||p.kind==='spore'?"organic":p.kind==='mortar'?"kinetic":"plasma",p.x,p.y,p.z,.75,p.race,p.from,p.muz?.join(","));
+  }
   for(const pool of [missiles,tracers,plasmas])for(const m of pool){
-    if(!m.payload||m.dead||now<m.t0||audioVoiced.has(m))continue;audioVoiced.add(m);n++;
+    if(!m.payload||m.quiet||m.pending||m.launch||m.dead||now<m.t0||now-m.t0>(m.life||(pool===missiles?8:pool===plasmas?6:1.4))||audioVoiced.has(m))continue;audioVoiced.add(m);n++;
     const size=ships[m.from]?.slen,mine=m.from===own,d=Math.hypot(m.x-bc.ear[0],m.y-bc.ear[1],m.z-bc.ear[2]);
     if(!mine&&d>=A.range(m.artillery?"artillery":"gun",size)){far++;continue;}
     A.ordnance?.(m.payload,m.x,m.y,m.z,m.race,size,m.artillery,mine);
@@ -20783,13 +20901,13 @@ function audioEmitters(A,now){
     const dx=s.x-ex,dy=s.y-ey,dz=s.z-ez,d2=dx*dx+dy*dy+dz*dz,R=A.range("drive",s.slen)*1.05;
     if(d2>R*R)continue;
     const f=battleAI.bodyDirection(s,[1,0,0]),vel=trafficVelocity(s),v=Math.hypot(...vel),cap=s.spdMax||s.spd||20;
-    list.push({id:s.id,x:s.x,y:s.y,z:s.z,vx:vel[0],vy:vel[1],vz:vel[2],fx:f[0],fy:f[1],fz:f[2],len:s.slen,fleet:s.race,cls:shipClassSize(s),speed:Math.min(1,v/Math.max(1,cap))});
+    list.push({id:s.id,x:s.x,y:s.y,z:s.z,vx:vel[0],vy:vel[1],vz:vel[2],fx:f[0],fy:f[1],fz:f[2],len:s.slen,fleet:s.race,cls:shipClassSize(s),speed:Math.min(1,v/Math.max(1,cap)),throttle:s.engineBurn??0,braking:s.engineBrake??0,boost:s.engineBoost??0,maneuver:Math.max(s.bodyThrust??0,s.engineManeuver??0)});
     if(s.hp<s.hpMax*.65&&d2<Math.pow(A.range("hit",s.slen),2))hurt.push({id:s.id,x:s.x,y:s.y,z:s.z,len:s.slen,hull:s.hp/Math.max(1,s.hpMax)});
   }
   A.ships(list);A.damage(hurt);
   const bl=[];
   for(const b of beams){
-    if(!b.coherent||b.ion||!b.a||!b.b||now<b.t0||now-b.t0>=(b.life||.5))continue;
+    if(!b.coherent||b.spent||b.quiet||b.ion||!b.a||!b.b||now<b.t0||now-b.t0>=(b.life||.5))continue;
     const len=ships[b.from]?.slen||20,R=A.range("beam",len)*1.1,ax=b.a[0]-ex,ay=b.a[1]-ey,az=b.a[2]-ez,bx=b.b[0]-ex,by=b.b[1]-ey,bz=b.b[2]-ez;
     if(Math.min(ax*ax+ay*ay+az*az,bx*bx+by*by+bz*bz)>R*R*4)continue;
     const key=b.mountKey!=null&&b.from!=null?b.from+":"+b.mountKey:(audioBeamId.get(b)??(audioBeamId.set(b,++audioBeamSeq),audioBeamSeq));
@@ -20823,9 +20941,9 @@ function updateAudio(wall,dt){
   A.setIntensity(winner!=null||warT0===Infinity?.08:Math.min(1,bc.combat/3),mom);
   A.setDistant?.(winner!=null||warT0===Infinity?0:(bc.far||0)*Math.min(1,bc.combat/1.5));
   if(!(bc.audioRacesAt>wall)){bc.audioRacesAt=wall+2;const rs=[...new Set(ships.filter(s=>!s.dead).map(s=>s.race))].sort((a,b)=>a-b).join();if(rs!==bc.audioRaces){bc.audioRaces=rs;A.prepare?.(rs.split(",").filter(Boolean).map(Number));}}
-  if(A.ships&&A.hasSamples){
+  if(A.ships){
     const inside=audioEmitters(A,battleTime);
-    A.cockpit(inside?{fleet:inside.race,cls:shipClassSize(inside),speed:Math.min(1,(inside.v||0)/Math.max(1,inside.spdMax||inside.spd||20))}:null);
+    A.cockpit(inside?{fleet:inside.race,cls:shipClassSize(inside),speed:Math.min(1,Math.hypot(...trafficVelocity(inside))/Math.max(1,inside.spdMax||inside.spd||20)),throttle:inside.engineBurn??0,braking:inside.engineBrake??0,boost:inside.engineBoost??0,maneuver:Math.max(inside.bodyThrust??0,inside.engineManeuver??0)}:null);
     audioFlybys(A,dt,true);
   }else{// no recordings (file://): the synth drone for the followed ship and the old fly-by
     if(A.flyby)audioFlybys(A,dt,false);
@@ -20833,7 +20951,7 @@ function updateAudio(wall,dt){
   }
   A.update(dt);
 }
-function unlockAudio(){const A=audio();if(A&&!A.unlocked){A.unlock();syncAudioSliders();bc.audioRaces=null;A.loadSamples?.("audio/manifest.json");}}
+function unlockAudio(){const A=audio();if(A&&!A.unlocked){A.unlock();syncAudioSliders();bc.audioRaces=null;A.loadSamples?.("audio/manifest.json?v=thruster-combat-2");}}
 addEventListener("pointerdown",unlockAudio,{capture:true});addEventListener("keydown",unlockAudio,{capture:true});
 document.addEventListener?.("visibilitychange",()=>{const A=audio();if(!A||!A.unlocked)return;if(document.hidden)A.suspend();else A.resume();});
 let lastSoundVolume=.8;
@@ -21100,13 +21218,8 @@ function frame(nowMs){
     if(keys.has("e"))cam.ey+=sp;
   }
   if(pilotId==null&&!replayState)updateWatchCamera(now,elapsed);
-  if(camKick>0.4&&pilotId==null&&watchMode!=="action"){
-    const k=camKick;
-    cam.ex+=(Math.random()-0.5)*k;cam.ey+=(Math.random()-0.5)*k*0.55;cam.ez+=(Math.random()-0.5)*k;
-    camKick*=Math.max(0,1-dt*4.2);
-  }else camKick=0;
   if(worldBodies.length){const end=[cam.ex,cam.ey,cam.ez],move=worldMove(watchMode==='free'?cameraStart:end,end,3);[cam.ex,cam.ey,cam.ez]=move.position;}
-  shakeView(elapsed);
+  shakeView(elapsed,cosmosDriving);
   let alive=0;
   for(const s of ships){
     if(!s.vao)continue;
@@ -21218,7 +21331,7 @@ document.addEventListener?.("click",e=>{if(e.target.closest&&e.target.closest("b
  setFleetSize(n,false);describeSizes(f);}
 
 function threeState(){return {ships,wrecks,boneyard,beams,tracers,plasmas,missiles,mines,dusts,flashes,ionState,worldBodies:sceneBodies,starSystem,celes,cam,now:battleTime,warT0,sceneR,palI,selected:sel,pilotId,genId,height:cvs.height,viewportHeight:cvs.height,SLIDE,width:cvs.width,RACE_DEFS,BEAMCOL,watchMode,counts,forged,total};}
-window.ArmadaThree.runtime={geometry:window.ArmadaThree.geometryStore.geometry,xPose,xQAA,camBasis,gunWorld,hullFinish,shipBarrels,barrelFrame,weaponMuzzle,weaponProfile,raceDefs:RACE_DEFS,slide:SLIDE,state:threeState,
+window.ArmadaThree.runtime={geometry:window.ArmadaThree.geometryStore.geometry,xPose,xQAA,camBasis,gunWorld,flashPosition,effectLife,boltTailTime,hullFinish,shipBarrels,barrelFrame,weaponMuzzle,weaponProfile,raceDefs:RACE_DEFS,slide:SLIDE,state:threeState,
  start(a,b,size=150,seed=42){pickMain=[a,b];pickAlly=[-1,-1];perFleet=size;warSeed=seed;document.getElementById('pick').classList.remove('on');startWar(false)},select,view:setWatchView,
  debug: {get ships(){return ships},get battleAI(){return battleAI},step(seconds){for(let i=0;i<Math.round(seconds*30);i++){battleTime+=1/30;simStep(battleTime,1/30)}}}};
 

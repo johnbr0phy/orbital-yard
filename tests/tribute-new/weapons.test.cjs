@@ -121,7 +121,7 @@ test('Imperial and Rebel fighters launch their red and green physical bolts',()=
  b.run('raceFire(fighter,enemy,2,0,0,0)');
  assert.ok(b.run('tracers[0].col[0]>tracers[0].col[1]&&tracers.length===2&&Math.abs(tracers[0].damage+tracers[1].damage-.0588)<1e-10'));
  b.run('fighter.race=6;fighter.meta.klass="T-65 X-WING";raceFire(fighter,enemy,2.5,0,0,0)');
- assert.ok(b.run('tracers[2].col[1]>tracers[2].col[0]&&tracers[2].vx===800'));
+ assert.ok(b.run('tracers[2].col[1]>tracers[2].col[0]&&tracers[2].vx===weaponProfile(fighter).speed&&tracers[2].vx>1400'));
 });
 test('a close fighter pass extends then reacquires without an instantaneous turn',()=>{
  const b=scene();b.run('enemy.x=40;var yawBefore=fighter.yaw;var exitGoal=fighterPassGoal(fighter,enemy,2);enemy.x=200;enemy.z=100;');
