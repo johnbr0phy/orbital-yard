@@ -34,15 +34,19 @@ test('a doctrine that forbids retreat never chooses it',()=>{
 });
 
 test('the flagship falls, command goes silent, a successor takes over and the HUD knows',()=>{
-  const w=war(5,6,1101,30,30);
+  const w=loadBattle({cores:1,modules:true,interactive:true});
+  w.start(5,6,1101,30);w.step(30);
   const r=w.run(`(()=>{const st=battleAI.story,f=ships[st.sides[0].flag];f.lastHit=null;kill(f,battleTime);
     battleTime+=1/30;simStep(battleTime,1/30); // story events reach the log on the next tick
-    const down=bc.log.events.some(e=>e.type==='flagshipDown'&&e.ship===f.id),leaderless=st.sides[0].leaderless;return {id:f.id,down,leaderless};})()`);
+    const down=bc.log.events.some(e=>e.type==='flagshipDown'&&e.ship===f.id),leaderless=st.sides[0].leaderless;
+    return {id:f.id,down,leaderless,lossTime:battleTime,successorAt:st.sides[0].successorAt};})()`);
   assert.ok(r.down&&r.leaderless,JSON.stringify(r));
-  w.step(15);
-  const s=w.run(`(()=>{const st=battleAI.story,e=bc.log.events.find(e=>e.type==='successor'&&e.side===0);updateHud(1e6,battleTime);return {leaderless:st.sides[0].leaderless,flag:st.sides[0].flag,event:!!e,eventShip:e&&e.ship,alive:ships[st.sides[0].flag]&&!ships[st.sides[0].flag].dead,text:e&&e.text};})()`);
+  while(w.run('battleAI.story.sides[0].leaderless && battleTime < '+(r.successorAt+1)))w.step(1/30);
+  const s=w.run(`(()=>{const st=battleAI.story,e=bc.log.events.find(e=>e.type==='successor'&&e.side===0&&e.t>=${r.lossTime});updateHud(1e6,battleTime);return {leaderless:st.sides[0].leaderless,flag:st.sides[0].flag,event:!!e,eventShip:e&&e.ship,alive:ships[st.sides[0].flag]&&!ships[st.sides[0].flag].dead,text:e&&e.text};})()`);
   assert.equal(s.leaderless,false);assert.ok(s.event&&s.alive&&s.flag!==r.id&&s.eventShip===s.flag,JSON.stringify(s));
   assert.match(s.text,/takes command/);
+  const flag=w.elements.get('bcTop').querySelector('.bcSide.a .bcIcon.flag');
+  assert.equal(flag?.getAttribute('data-hid'),String(s.flag));
 });
 
 test('a broken squadron falls back and rallies without warping out',()=>{
@@ -77,15 +81,18 @@ test('wrecks stay dangerous: a fighter that clips a disabled hull dies, the same
     const wr=wrecks.find(q=>q.disabled&&q.src===cap.id);const f=ships.find(s=>!s.dead&&s.arr&&!s.grace&&!s.hero&&s.slen<60&&s.side===1);
     // Stand the wreck clear of the melee: nothing else may sweep it away before the fighter arrives.
     wr.y+=30000;wr.t0=battleTime-5;const box=trafficBox(wr,battleTime);let ax=0;for(let i=1;i<3;i++)if(box.e[i]<box.e[ax])ax=i;
-    // Come in across the hull's thinnest side, level, at fighter speed.
-    const n=box.axes[ax],flat=Math.hypot(n[0],n[2])>.3?n:box.axes[(ax+1)%3],k=Math.hypot(flat[0],flat[2]),dx=flat[0]/k,dz=flat[2]/k;
-    const reach=box.e.reduce((v,e,i)=>v+e*Math.abs(box.axes[i][0]*dx+box.axes[i][2]*dz),0)+30;
-    f.x=wr.x+dx*reach;f.y=wr.y;f.z=wr.z+dz*reach;f.yaw=Math.atan2(-dz,-dx);f.pitch=0;f.roll=0;f.v=90;
-    let t=0;for(;t<60&&!f.dead;t++){f.trafficPrevious=[f.x,f.y,f.z];f.x-=dx*3;f.z-=dz*3;f.v=90;battleTime+=1/30;collide(battleTime);}
+    // Cross the actual rotated face along its 3D normal, starting clear of it.
+    const n=box.axes[ax],reach=box.e[ax]+trafficBox(f,battleTime).radius+30;
+    wr.vx=wr.vy=wr.vz=0;wr.trafficPrevious=[wr.x,wr.y,wr.z];
+    f.x=wr.x+n[0]*reach;f.y=wr.y+n[1]*reach;f.z=wr.z+n[2]*reach;
+    [f.vx,f.vy,f.vz]=n.map(v=>-90*v);f.v=Math.hypot(f.vx,f.vz);
+    f.trafficPreviousRotation=f.bodyQ;
+    const clear=!trafficContact(trafficBox(f,battleTime),box);
+    let t=0;for(;t<60&&!f.dead;t++){f.trafficPrevious=[f.x,f.y,f.z];f.x+=f.vx/30;f.y+=f.vy/30;f.z+=f.vz/30;battleTime+=1/30;collide(battleTime);}
     battleTime+=1/30;simStep(battleTime,1/30);
-    return {dead:f.dead,t,event:bc.log.events.some(e=>e.type==='wreckStrike'&&e.ship===f.id)};})()`);};
+    return {clear,dead:f.dead,t,event:bc.log.events.some(e=>e.type==='wreckStrike'&&e.ship===f.id&&e.partner===cap.id)};})()`);};
   const a=once(),b=once();
-  assert.ok(a.dead&&a.event,JSON.stringify(a));assert.equal(JSON.stringify(a),JSON.stringify(b));
+  assert.ok(a.clear&&a.dead&&a.event,JSON.stringify(a));assert.equal(JSON.stringify(a),JSON.stringify(b));
 });
 
 test('abandon ship: pods launch, a friendly picks them up or a ruthless enemy fires on them',()=>{
@@ -116,14 +123,16 @@ test('plans are drawn per side, shown on the title card, and a holding fleet wai
   const w=war(5,6,1101,40,1,{plans:['HOLD','PINCER'],objective:'ANNIHILATE'});
   const card=w.run('bc.plan&&bc.plan.lines');
   assert.match(card[0],/Empire will hold the line\. The Rebels attempt a pincer\./);
-  // Faster engines and artillery bring contact before the old 21-second
-  // snapshot. Inspect the formed line before that exchange, then its release.
-  w.step(9);
-  const r=w.run(`(()=>{const own=ships.filter(s=>s.side===0&&!s.dead&&s.arr&&s.ai);return {hold:own.filter(s=>s.ai.action==='HOLD').length,n:own.length,wings:ships.filter(s=>s.side===1&&s.ai&&s.ai.action==='MANEUVER').length};})()`);
-  assert.equal(w.run('battleAI.story.lastExchangeAt'),null,'the line is still waiting for contact');
-  assert.ok(r.hold>r.n*.3,'most of the holding fleet keeps the line '+JSON.stringify(r));
-  assert.ok(r.wings>0,'the pincer wings swing wide '+JSON.stringify(r));
-  w.step(11);
+  let formed=false;
+  while(w.run('battleAI.story.lastExchangeAt==null && battleTime<35')){
+    const r=w.run(`(()=>{const own=ships.filter(s=>s.side===0&&!s.dead&&s.arr&&s.ai);return {hold:own.filter(s=>s.ai.action==='HOLD').length,n:own.length,wings:ships.filter(s=>s.side===1&&s.ai&&s.ai.action==='MANEUVER').length,state:battleAI.story.sides[0].plan.state};})()`);
+    assert.equal(r.state,'forming','the line stays in place before contact');
+    formed ||= r.hold>r.n*.3&&r.wings>0;
+    w.step(1/3);
+  }
+  assert.ok(formed,'the line takes station while the enemy wings flank it');
+  assert.notEqual(w.run('battleAI.story.lastExchangeAt'),null,'the fleets exchange fire');
+  while(w.run('battleAI.story.sides[1].plan.state!=="done" && battleTime<72'))w.step(.5);
   const after=w.run(`({holding:battleAI.story.sides[0].plan.state,release:battleAI.story.sides[0].plan.released,pincer:battleAI.story.sides[1].plan.state,closed:bc.log.events.some(e=>e.type==='planWorked'&&e.side===1&&e.what==='closed')})`);
   assert.equal(after.holding,'done','the line releases when the fleets exchange fire');
   assert.equal(after.release,'under fire');

@@ -124,3 +124,22 @@ test('capital transit burn preserves course limits while body attitude changes c
  assert.ok(s.v>50,'transit speed reached within a spool: '+s.v);
  assert.ok(maxAcc<=s.fullBurn/spool*1.05,'acceleration within the spool: '+maxAcc);
 });
+
+test('squadmates sharing a sensor cell retain their own contacts across grid rebuilds',()=>{
+  const minds=new AI.FleetMinds(definitions);
+  const left=ship(0,0,16),right=ship(1,0,16,{x:500});
+  const contacts=[ship(2,1,0,{x:300}),ship(3,1,0,{x:800})];
+  // Enough occupied cells to use the spatial grid for a full-strength sensor.
+  const distant=Array.from({length:180},(_,i)=>ship(i+4,1,0,{x:30000+i*800}));
+  const roster=[left,right,...contacts,...distant];
+  minds.index(roster,1);
+  minds.scan(left,1);minds.scan(right,1);
+  assert.ok(left.ai.contacts.has(2));
+  assert.ok(!right.ai.contacts.has(2));
+  assert.ok(right.ai.contacts.has(3));
+  assert.ok(!left.ai.friends.includes(left)&&!right.ai.friends.includes(right));
+  contacts[1].x=30000;
+  minds.index(roster,3);minds.scan(right,3);
+  assert.equal(right.ai.contacts.get(3).direct,false);
+  assert.ok(!minds.nearby(right,500).includes(contacts[1]));
+});

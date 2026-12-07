@@ -56,6 +56,110 @@ test('dense formations retain bounded target, separation and visual work at full
   const chosen=new Set();for(let i=0;i<b.count;i++)if(b.target[i]>=0)chosen.add(b.fleet[b.target[i]]);
   assert.equal(chosen.size,23,'bounded dense-cell scans must not always favor the last faction inserted');
 });
+
+function retainShips(b,ids){
+  b.alive.fill(0);
+  b.counts.fill(0);
+  b.stats.live=ids.length;
+  for(const i of ids){
+    b.alive[i]=1;
+    b.counts[b.fleet[i]]++;
+    b.vx[i]=b.vy[i]=b.vz[i]=0;
+    b.hp[i]=b.hpMax[i]=1e8;
+  }
+}
+
+test('each of the 27 collision cell offsets is sampled exactly once when within reach',()=>{
+  const b=S.createBattle({seed:23,perFleet:1});
+  // Only ship 3 runs avoidance on ticks 1, 5, ... . Its sole neighbour
+  // occupies one known cell, so the check counter measures visits to it.
+  const ship=3,neighbour=2;
+  retainShips(b,[ship,neighbour]);
+  for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+    for(const [coord,delta] of [[b.x,dx],[b.y,dy],[b.z,dz]]){
+      coord[ship]=delta<0?1:delta>0?511:256;
+      coord[neighbour]=coord[ship]+2*delta;
+    }
+    for(let n=0;n<104;n++){
+      b.step(.000001);
+      if(n%4===0)assert.equal(b.stats.collisionChecks,1,`offset (${dx},${dy},${dz}), tick ${b.stats.steps}`);
+    }
+  }
+});
+
+test('a packed local cell leaves collision checks for a touching ship across its boundary',()=>{
+  const b=S.createBattle({seed:29,perFleet:2}),ship=3,neighbour=2;
+  for(let i=0;i<b.count;i++){
+    b.x[i]=b.y[i]=b.z[i]=256;
+    b.vx[i]=b.vy[i]=b.vz[i]=0;
+  }
+  b.x[ship]=.05;
+  b.x[neighbour]=-.05;
+  b.step();
+  const engineTravel=(b.vx[ship]-b.vx[neighbour])*S.STEP;
+  assert.ok(b.x[ship]-b.x[neighbour]-engineTravel>.2);
+  assert.ok(b.stats.collisionChecks<=Math.ceil(b.count/4)*S.COLLISION_LIMIT);
+});
+
+test('contact yields more on the fighter while preserving the pair centre of mass',()=>{
+  const b=S.createBattle({seed:37,perFleet:24}),fighter=3,capital=46;
+  retainShips(b,[fighter,capital]);
+  for(const i of [fighter,capital])b.x[i]=b.y[i]=b.z[i]=0;
+  b.step();
+  // Remove the ordinary engine integration to isolate the paired offsets.
+  const offset=i=>[b.x[i]-b.vx[i]*S.STEP,b.y[i]-b.vy[i]*S.STEP,b.z[i]-b.vz[i]*S.STEP];
+  const fighterOffset=offset(fighter),capitalOffset=offset(capital);
+  assert.ok(Math.hypot(...fighterOffset)>.1);
+  assert.ok(Math.hypot(...capitalOffset)<.01*Math.hypot(...fighterOffset));
+  const fighterMass=b.length[fighter]**3,capitalMass=b.length[capital]**3;
+  for(let axis=0;axis<3;axis++){
+    const drift=(fighterMass*fighterOffset[axis]+capitalMass*capitalOffset[axis])/(fighterMass+capitalMass);
+    assert.ok(Math.abs(drift)<1e-6);
+  }
+});
+
+test('overlapping ships in dense seeded combat separate without repeated rebounds',()=>{
+  for(const seed of [81,123]){
+    const b=S.createBattle({seed,perFleet:24});
+    const ids=Array.from({length:b.fleetCount},(_,f)=>f*b.perFleet+[1,18,23][f%3]);
+    retainShips(b,ids);
+    for(const [index,i] of ids.entries()){
+      // Place three hull classes on both sides of a grid corner. Six ships
+      // begin at exactly the same point, with the others within 14 units.
+      const initialX=b.x[i],initialY=b.y[i],initialZ=b.z[i];
+      b.x[i]=index%4?Math.sin(initialY)*8:0;
+      b.y[i]=index%4?Math.sin(initialZ)*8:0;
+      b.z[i]=index%4?Math.sin(initialX)*8:0;
+    }
+    const pairs=ids.flatMap((i,index)=>ids.slice(0,index).map(j=>({
+      i,j,radius:.17*(b.length[i]+b.length[j]),overlapTime:0,clear:false,everClear:false,reentries:0,
+    })));
+    let initialOverlaps=0;
+    for(let frame=0;frame<=400;frame++){
+      for(const p of pairs){
+        const {i,j}=p;
+        const distance=Math.hypot(b.x[i]-b.x[j],b.y[i]-b.y[j],b.z[i]-b.z[j]);
+        // Any hull intersection starts the clock. Require clear space before
+        // a return to contact can count as a separate encounter.
+        if(distance<p.radius){
+          if(frame===0)initialOverlaps++;
+          p.overlapTime+=S.STEP;
+          if(p.clear){p.reentries++;p.clear=false;}
+          assert.ok(p.overlapTime<=3.5,`ships ${i},${j} stuck for ${p.overlapTime}s (seed ${seed})`);
+        }else{
+          p.overlapTime=0;
+          if(distance>1.2*p.radius){p.everClear=true;p.clear=true;}
+        }
+      }
+      b.step();
+      b.drainEvents();
+    }
+    assert.ok(initialOverlaps>200);
+    assert.ok(b.stats.shotsTotal>0);
+    assert.ok(pairs.every(p=>p.everClear),'every pair should reach full separation');
+    assert.ok(pairs.every(p=>p.reentries<=1),'a close pass should not trigger repeated collision rebounds');
+  }
+});
 test('sparse formations use bounded faction fallback and still select individual enemies',()=>{
   const b=S.createBattle({seed:81,perFleet:1});let fallbackChecks=0;
   for(let i=0;i<b.count;i++){b.x[i]=-6600+(i%6)*2400;b.y[i]=0;b.z[i]=-6000+Math.floor(i/6)*2400;}

@@ -5,6 +5,7 @@
   const FLEET_COUNT=23,PER_FLEET=600,STRIDE=16,STEP=.05;
   const GRID=32,LAYERS=8,CELL=512,HALF=GRID*CELL/2,YHALF=LAYERS*CELL/2;
   const TARGET_LIMIT=72,COLLISION_LIMIT=16,HIT_CAPACITY=32768;
+  const HULL_RADIUS_FACTOR=.17,AVOID_MARGIN=16;
   const WEAPONS=['pulse','beam','cannon','artillery'];
   const SPEED=[228,102,43],TURN=[1.15,.38,.11],TURN_ACCEL=[3.4,.8,.2],ACCEL=[92,25,6.5],HOLD=[350,950,1700];
   const SIDE_THRUST=[.32,.24,.18],REVERSE_THRUST=[.48,.35,.26];
@@ -12,6 +13,17 @@
   const BEAM_FLEETS=new Set([10,11,12,18,19]);
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const wrap=a=>a>Math.PI?a-Math.PI*2:a<-Math.PI?a+Math.PI*2:a;
+  // A collision query needs only cells reachable across nearby grid faces.
+  // Each face mask has one list, with the centre first and no duplicate cells.
+  const avoidanceOffsets=Array.from({length:64},(_,mask)=>{
+    const offsets=[0];
+    for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+      if(!dx&&!dy&&!dz)continue;
+      const faces=(dx<0?1:dx>0?2:0)|(dy<0?4:dy>0?8:0)|(dz<0?16:dz>0?32:0);
+      if((mask&faces)===faces)offsets.push((dy*GRID+dz)*GRID+dx);
+    }
+    return offsets;
+  });
   function createBattle(options={}){
     const perFleet=options.perFleet==null?PER_FLEET:Math.floor(options.perFleet);
     if(!(perFleet>=1&&perFleet<=PER_FLEET))throw Error('perFleet must be between 1 and 600');
@@ -26,8 +38,11 @@
     const hp=f32(),hpMax=f32(),length=f32(),throttle=f32(),hitTime=f32(),target=i32();target.fill(-1);hitTime.fill(-100);
     const fleet=new Uint8Array(count),kind=new Uint8Array(count),alive=new Uint8Array(count),squad=new Uint16Array(count);
     const yawRate=f32(),pitchRate=f32(),fireAt=f32(),heavyAt=f32(),phase=f32(),avoidX=f32(),avoidY=f32(),avoidZ=f32();
+    const contactX=f32(),contactY=f32(),contactZ=f32();
     const counts=new Uint16Array(FLEET_COUNT),kills=new Uint32Array(FLEET_COUNT),shotsByFleet=new Uint32Array(FLEET_COUNT);
     const head=new Int32Array(GRID*GRID*LAYERS),next=i32(),cellX=i32(),cellY=i32(),cellZ=i32();
+    const collisionCursors=new Int32Array(27);
+    let largestHullRadius=0;
     const anchor=new Int32Array(FLEET_COUNT),centerX=new Float32Array(FLEET_COUNT),centerY=new Float32Array(FLEET_COUNT),centerZ=new Float32Array(FLEET_COUNT);
     const stats={targetChecks:0,factionChecks:0,collisionChecks:0,targetDecisions:0,shotsTotal:0,hitsTotal:0,missesTotal:0,deathsTotal:0,
       queuedHits:0,peakQueuedHits:0,queueBackpressure:0,droppedVisualEvents:0,live:count,steps:0,
@@ -48,6 +63,7 @@
         x[i]=c*(4300+radial)-s*tangent;z[i]=s*(4300+radial)+c*tangent;
         y[i]=(random()-.5)*1700;
         length[i]=[24,92,270][k]*(.84+random()*.32)*(1+(f%5)*.045);
+        largestHullRadius=Math.max(largestHullRadius,length[i]*HULL_RADIUS_FACTOR);
         hpMax[i]=hp[i]=[220,1050,6200][k]*(.93+(f%7)*.025);
         yaw[i]=wrap(az+Math.PI);pitch[i]=0;roll[i]=0;
         const speed=[150,58,24][k];vx[i]=-c*speed;vz[i]=-s*speed;
@@ -95,22 +111,73 @@
     }
     function avoidNeighbors(i){
       let ax=0,ay=0,az=0,checks=0;
-      const gx=cellX[i],gy=cellY[i],gz=cellZ[i],radius=length[i]*.17+16;
-      // Start in the local cell. Neighbor cells rotate so a dense cell cannot cause an unbounded scan.
-      for(let q=0;q<27&&checks<COLLISION_LIMIT;q++){
-        const p=q===0?13:(q+tick)%27,dx=p%3-1,dy=Math.floor(p/9)-1,dz=Math.floor(p/3)%3-1;
-        const a=gx+dx,b=gy+dy,c=gz+dz;if(a<0||a>=GRID||b<0||b>=LAYERS||c<0||c>=GRID)continue;
-        for(let j=head[gridKey(a,b,c)];j>=0&&checks<COLLISION_LIMIT;j=next[j]){
-          if(j===i)continue;checks++;
-          let xx=x[i]-x[j],yy=y[i]-y[j],zz=z[i]-z[j],d2=xx*xx+yy*yy+zz*zz;
-          const r=radius+length[j]*.17+16;
-          if(d2>r*r)continue;
-          if(d2<.001){xx=((i*13+j*7)%19)-9;yy=((i+j*3)%7)-3;zz=((i*7+j*17)%19)-9;d2=xx*xx+yy*yy+zz*zz||1;}
-          const d=Math.sqrt(d2),power=(1-d/r)*1.5;
-          ax+=xx/d*power;ay+=yy/d*power;az+=zz/d*power;
+      let contact=-1,depth=0,nx=0,ny=0,nz=0;
+      const gx=cellX[i],gy=cellY[i],gz=cellZ[i],radius=length[i]*HULL_RADIUS_FACTOR;
+      const lx=x[i]+HALF-gx*CELL,ly=y[i]+YHALF-gy*CELL,lz=z[i]+HALF-gz*CELL;
+      const reach=radius+largestHullRadius+2*AVOID_MARGIN;
+      const faces=(gx>0&&lx<=reach?1:0)|(gx<GRID-1&&lx>=CELL-reach?2:0)
+        |(gy>0&&ly<=reach?4:0)|(gy<LAYERS-1&&ly>=CELL-reach?8:0)
+        |(gz>0&&lz<=reach?16:0)|(gz<GRID-1&&lz>=CELL-reach?32:0);
+      const offsets=avoidanceOffsets[faces],key=gridKey(gx,gy,gz);
+      let activeCells=0,cursor=0;
+      for(const offset of offsets){
+        const first=head[key+offset];
+        if(first>=0)collisionCursors[activeCells++]=first;
+      }
+      // Round-robin the occupied lists so a packed local cell cannot consume
+      // all 16 checks before a nearly touching ship across a face gets a turn.
+      while(activeCells&&checks<COLLISION_LIMIT){
+        const j=collisionCursors[cursor],following=next[j];
+        if(following<0)collisionCursors[cursor]=collisionCursors[--activeCells];
+        else collisionCursors[cursor++]=following;
+        if(cursor>=activeCells)cursor=0;
+        if(j===i)continue;
+        checks++;
+        let xx=x[i]-x[j],yy=y[i]-y[j],zz=z[i]-z[j];
+        const d2=xx*xx+yy*yy+zz*zz;
+        const contactRadius=radius+length[j]*HULL_RADIUS_FACTOR,r=contactRadius+2*AVOID_MARGIN;
+        if(d2>r*r)continue;
+        const d=Math.sqrt(d2);
+        if(d<.0001){
+          // Coincident ships need stable, opposite normals for the same pair.
+          const hash=Math.imul(Math.min(i,j)+1,73856093)^Math.imul(Math.max(i,j)+1,19349663);
+          xx=(hash&1023)-511.5;yy=((hash>>>10)&1023)-511.5;zz=((hash>>>20)&1023)-511.5;
+          const scale=(i<j?-1:1)/Math.hypot(xx,yy,zz);
+          xx*=scale;yy*=scale;zz*=scale;
+        }else{xx/=d;yy/=d;zz/=d;}
+        const power=(1-d/r)*1.5;
+        ax+=xx*power;ay+=yy*power;az+=zz*power;
+        // The outer 16 units per hull are a steering margin. Only intersecting
+        // hulls need positional correction, split between the two ships.
+        const penetration=contactRadius-d;
+        if(penetration>depth){
+          contact=j;depth=penetration;nx=xx;ny=yy;nz=zz;
         }
       }
       avoidX[i]=clamp(ax,-2,2);avoidY[i]=clamp(ay,-2,2);avoidZ[i]=clamp(az,-2,2);stats.collisionChecks+=checks;
+      if(contact>=0){
+        // Leave a small clearance once contact occurs so approaching hulls do
+        // not linger at the intersection threshold between staggered samples.
+        const clearance=.05*(radius+length[contact]*HULL_RADIUS_FACTOR);
+        queueContact(i,contact,depth+clearance,nx,ny,nz);
+      }
+    }
+    function queueContact(i,j,depth,nx,ny,nz){
+      // Subtract separation already scheduled for this pair. Each ship may be
+      // sampled by many neighbours; cap its outstanding correction to one radius.
+      const pending=(contactX[i]-contactX[j])*nx+(contactY[i]-contactY[j])*ny+(contactZ[i]-contactZ[j])*nz;
+      // Similar hulls scale in mass with volume. Paired inverse-mass offsets
+      // leave the centre of mass and both engine velocities unchanged.
+      const lengthI=length[i],lengthJ=length[j];
+      const massI=lengthI*lengthI*lengthI,massJ=lengthJ*lengthJ*lengthJ;
+      const shareI=massJ/(massI+massJ),shareJ=1-shareI;
+      const roomI=lengthI*HULL_RADIUS_FACTOR-Math.sqrt(contactX[i]**2+contactY[i]**2+contactZ[i]**2);
+      const roomJ=lengthJ*HULL_RADIUS_FACTOR-Math.sqrt(contactX[j]**2+contactY[j]**2+contactZ[j]**2);
+      const amount=Math.min(depth-Math.max(0,pending),roomI/shareI,roomJ/shareJ);
+      if(amount<=0)return;
+      const di=amount*shareI,dj=amount*shareJ;
+      contactX[i]+=nx*di;contactY[i]+=ny*di;contactZ[i]+=nz*di;
+      contactX[j]-=nx*dj;contactY[j]-=ny*dj;contactZ[j]-=nz*dj;
     }
     function insertHit(source,targetId,damage,flight,px,py,pz,radius){
       if(!freeCount){stats.queueBackpressure++;return false;}
@@ -152,6 +219,7 @@
             hp[j]-=hitDamage[slot];hitTime[j]=time;stats.hitsTotal++;
             if(hp[j]<=0){
               hp[j]=0;alive[j]=0;counts[fleet[j]]--;kills[fleet[source]]++;stats.deathsTotal++;stats.live--;
+              contactX[j]=contactY[j]=contactZ[j]=0;
               const record={type:'death',source,target:j,fleet:fleet[j],kind:kind[j],time,size:length[j],from:[x[j],y[j],z[j]],to:[x[j],y[j],z[j]],velocity:[vx[j],vy[j],vz[j]],duration:kind[j]===2?3:1.4};
               if(deathRecords.length===48){deathRecords.shift();stats.droppedVisualEvents++;}deathRecords.push(record);
             }
@@ -164,10 +232,13 @@
     function step(dt=STEP){
       if(!(dt>0&&dt<=.1)||!Number.isFinite(dt))throw Error('Simulation dt must be positive and at most 0.1 seconds');
       time+=dt;tick++;stats.steps=tick;stats.targetChecks=stats.factionChecks=stats.collisionChecks=stats.targetDecisions=0;
+      const contactRelaxation=1-Math.exp(-6*dt);
       rebuildGrid();
+      // Read every contact from the same positions used to construct the grid.
+      const firstShip=(4-tick%4)%4;
+      for(let i=firstShip;i<count;i+=4)if(alive[i])avoidNeighbors(i);
       for(let i=0;i<count;i++)if(alive[i]){
         if(((i+tick)&7)===0)chooseTarget(i);
-        if(((i+tick)&3)===0)avoidNeighbors(i);
         const k=kind[i],j=target[i],hasTarget=j>=0&&alive[j]&&fleet[j]!==fleet[i];
         let dx,dy,dz,distance=Infinity;
         if(hasTarget){
@@ -217,6 +288,16 @@
             if(fire(i,j,k===2?3:2,true))heavyAt[i]=time+(k===2?5.5:6.5)*(1+random()*.35);
             else heavyAt[i]=time+.2;
           }
+        }
+      }
+      for(let i=0;i<count;i++){
+        // Ease out the sampled penetration between avoidance updates. Keeping
+        // it out of engine velocity avoids rebounding after the hulls separate.
+        if(contactX[i]||contactY[i]||contactZ[i]){
+          const remaining=Math.max(Math.abs(contactX[i]),Math.abs(contactY[i]),Math.abs(contactZ[i]));
+          const fraction=remaining<.00001?1:contactRelaxation;
+          const cx=contactX[i]*fraction,cy=contactY[i]*fraction,cz=contactZ[i]*fraction;
+          x[i]+=cx;y[i]+=cy;z[i]+=cz;contactX[i]-=cx;contactY[i]-=cy;contactZ[i]-=cz;
         }
       }
       resolveHits();

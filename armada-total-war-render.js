@@ -58,8 +58,98 @@ export function selectShips(frame,view,radii,tier,out){
 }
 
 function makePool(max){return Array.from({length:max},()=>({active:false,from:[0,0,0],to:[0,0,0]}));}
-function choose(pool,cursor){return [pool[cursor%pool.length],(cursor+1)%pool.length];}
 function tint(fleets,id){return fleets[id]?.beam||fleets[id]?.color||[.6,.75,1];}
+// A single batch holds the flash, secondary ruptures and glowing fragments.
+// Death events already include the lost hull's velocity, dimensions and fleet.
+const MAX_BREAKUP_SPRITES=7;
+export function createBreakupBatch(fleets){
+  const capacity=TIERS[TIERS.length-1].blasts,sprites=capacity*MAX_BREAKUP_SPRITES;
+  const slots=Array.from({length:capacity},()=>({active:false,from:[0,0,0],velocity:[0,0,0],parts:new Float32Array(MAX_BREAKUP_SPRITES*6)}));
+  const batch={positions:new Float32Array(sprites*3),sizes:new Float32Array(sprites),colors:new Float32Array(sprites*3),shapes:new Float32Array(sprites*3),count:0,explosions:0};
+  let cursor=0;
+  function add(event){
+    if(!event.from)return;
+    const kind=clamp(event.kind|0,0,2);
+    // Keep a live capital rupture on screen when a wave of fighters dies.
+    let victim=cursor;
+    for(let n=0;n<slots.length;n++){
+      const i=(cursor+n)%slots.length,s=slots[i];
+      if(!s.active||event.time>=s.time+s.duration){victim=i;break;}
+      if(s.kind<slots[victim].kind||s.kind===slots[victim].kind&&s.time<slots[victim].time)victim=i;
+    }
+    const s=slots[victim];
+    if(s.active&&event.time<s.time+s.duration&&s.kind>kind)return;
+    cursor=(victim+1)%slots.length;s.active=true;s.kind=kind;s.time=event.time;
+    s.duration=clamp(event.duration||(kind===2?3:1.4),.5,4);
+    s.size=clamp(event.size||30,8,900);s.color=tint(fleets,event.fleet);
+    for(let d=0;d<3;d++){s.from[d]=event.from[d];s.velocity[d]=event.velocity?.[d]||0;}
+    const seed=(event.target??event.source??0)*1.731,speed=Math.hypot(...s.velocity);
+    const fx=speed?s.velocity[0]/speed:Math.cos(seed),fy=speed?s.velocity[1]/speed:0,fz=speed?s.velocity[2]/speed:Math.sin(seed);
+    const flat=Math.hypot(fx,fz),rx=flat?-fz/flat:1,rz=flat?fx/flat:0;
+    const ux=fy*rz,uy=fz*rx-fx*rz,uz=-fy*rx;
+    s.n=kind===2?7:kind===1?6:4;
+    for(let j=1;j<s.n;j++){
+      const i=j*6,secondary=j<=kind,phase=seed+j*2.39996;
+      // Magazine ruptures travel from stern to bow. Detached fragments fan
+      // out from different points on the keel, retaining the wreck's drift.
+      const along=secondary?(j===1?-.33:.36):Math.sin(phase*1.83)*.38;
+      s.parts[i]=fx*along;s.parts[i+1]=fy*along;s.parts[i+2]=fz*along;
+      const longitudinal=secondary?0:Math.cos(phase*1.37)*.45;
+      const radial=secondary?0:.35+.08*j,side=Math.cos(phase)*radial,up=Math.sin(phase)*radial;
+      s.parts[i+3]=fx*longitudinal+rx*side+ux*up;
+      s.parts[i+4]=fy*longitudinal+uy*up;
+      s.parts[i+5]=fz*longitudinal+rz*side+uz*up;
+    }
+  }
+  function write(time,view,tier,inView){
+    let count=0,explosions=0;
+    // When the tier fills up, a capital near the Action camera still gets
+    // all of its sprites before the smaller, shorter bursts.
+    for(let kind=2;kind>=0;kind--)for(const s of slots){
+      if(!s.active||s.kind!==kind)continue;
+      const age=time-s.time;
+      if(age>=s.duration){s.active=false;continue;}
+      if(age<0||explosions>=tier.blasts)continue;
+      const cx=s.from[0]+s.velocity[0]*age,cy=s.from[1]+s.velocity[1]*age,cz=s.from[2]+s.velocity[2]*age;
+      if(!inView(cx,cy,cz,s.size*(1+age)))continue;
+      explosions++;
+      const distance=Math.max(30,Math.hypot(cx-view.eye[0],cy-view.eye[1],cz-view.eye[2]));
+      const pixels=s.size*view.height/(distance*view.tan);
+      for(let j=0;j<s.n;j++){
+        const core=j<=kind,delay=core&&j>0?(j===1?.18:.36)*s.duration:0,elapsed=age-delay;
+        if(elapsed<0)continue;
+        const life=elapsed/(s.duration-delay),fade=1-life;
+        const i=j*6,o=count*3,x=s.parts[i+3],y=s.parts[i+4],z=s.parts[i+5];
+        batch.positions[o]=cx+(s.parts[i]+x*elapsed)*s.size;
+        batch.positions[o+1]=cy+(s.parts[i+1]+y*elapsed)*s.size;
+        batch.positions[o+2]=cz+(s.parts[i+2]+z*elapsed)*s.size;
+        if(core){
+          const scale=j===0?1:.55;
+          batch.sizes[count]=clamp(pixels*scale*(.55+1.2*Math.sqrt(life)),2,j===0?110:58);
+          batch.shapes[o+2]=j===0?-(life+.001):-(2+life);
+        }else{
+          batch.sizes[count]=clamp(pixels*(.14+.18*fade),1.5,32);
+          batch.shapes[o+2]=1;
+        }
+        // Project the fragment trajectory (or the secondary vent's keel)
+        // onto the image plane to orient the point sprite without geometry.
+        const ax=core?s.parts[i]:x,ay=core?s.parts[i+1]:y,az=core?s.parts[i+2]:z;
+        const sx=ax*view.right[0]+ay*view.right[1]+az*view.right[2],sy=-(ax*view.up[0]+ay*view.up[1]+az*view.up[2]);
+        const projected=Math.hypot(sx,sy);
+        batch.shapes[o]=projected?sx/projected:1;batch.shapes[o+1]=projected?sy/projected:0;
+        // The initial incandescent flash cools into the destroyed fleet's colour.
+        const hot=Math.exp(-elapsed*(core?7:3)),intensity=fade*(core?1.25:1.6);
+        batch.colors[o]=(s.color[0]*(1-hot)+1.5*hot)*intensity;
+        batch.colors[o+1]=(s.color[1]*(1-hot)+1.17*hot)*intensity;
+        batch.colors[o+2]=(s.color[2]*(1-hot)+.79*hot)*intensity;
+        count++;
+      }
+    }
+    batch.count=count;batch.explosions=explosions;return batch;
+  }
+  return Object.assign(batch,{add,write,reset(){for(const s of slots)s.active=false;cursor=0;batch.count=batch.explosions=0;}});
+}
+
 function uploadPrefix(attribute,count){
   attribute.clearUpdateRanges();
   if(count>0){attribute.addUpdateRange(0,count);attribute.needsUpdate=true;}
@@ -87,19 +177,51 @@ function createGL({canvas,models,fleets}){
   if(meshes.length!==69||meshes.some(m=>!m))throw new Error('Incomplete fleet model pack');
   const maxShips=13800;
   const out={counts,matrices,positions:new Float32Array(maxShips*3),sizes:new Float32Array(maxShips),fleets:new Uint8Array(maxShips),engines:new Float32Array(2600*3),burn:new Float32Array(2600)};
-  const spriteVertex=`attribute float pointSize;attribute vec3 tint;varying vec3 vTint;varying float vSize;uniform float pixelRatio;void main(){vTint=tint;vSize=pointSize;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=pointSize*pixelRatio;}`;
+  const spriteVertex=`attribute float pointSize;attribute vec3 tint;varying vec3 vTint;uniform float pixelRatio;
+#ifdef BREAKUP
+    attribute vec3 shape;varying vec3 vShape;
+#endif
+    void main(){
+#ifdef BREAKUP
+      vShape=shape;
+#endif
+      vTint=tint;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      gl_PointSize=pointSize*pixelRatio;
+    }`;
   const spriteFragment=`precision highp float;varying vec3 vTint;uniform float softness;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;float a=pow(1.-d,softness);gl_FragColor=vec4(vTint,a);}`;
-  function points(cap,positions,sizes,softness,opacity=1){
+  const breakupFragment=`precision highp float;
+    varying vec3 vTint,vShape;
+    void main(){
+      vec2 p=gl_PointCoord*2.-1.;float d=length(p);if(d>1.)discard;
+      float a;
+      if(vShape.z< -1.5){
+        float age=-vShape.z-2.,along=dot(p,vShape.xy),across=dot(p,vec2(-vShape.y,vShape.x));
+        float vent=exp(-3.*along*along-36.*across*across);
+        a=exp(-5.*d*d)*.55+vent*(.3+.7*exp(-age*5.));
+      }else if(vShape.z<0.){
+        float age=-vShape.z,edge=.18+.7*min(1.,age*2.4);
+        float ring=1.-smoothstep(.015,.10,abs(d-edge));
+        a=exp(-5.*d*d)*(.46+.54*exp(-age*6.))+ring*.48*(1.-smoothstep(.15,.66,age));
+      }else{
+        vec2 axis=vShape.xy;float along=dot(p,axis),across=dot(p,vec2(-axis.y,axis.x));
+        float wake=exp(-18.*across*across)*smoothstep(-1.,.45,along)*(1.-smoothstep(.45,.95,along));
+        a=wake*(.45+.55*smoothstep(-.3,.55,along));
+      }
+      gl_FragColor=vec4(vTint,a*(1.-smoothstep(.85,1.,d)));
+    }`;
+  function points(cap,positions,sizes,softness,breakup=null){
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('pointSize',new THREE.BufferAttribute(sizes,1).setUsage(THREE.DynamicDrawUsage));
-    const colors=new Float32Array(cap*3);geo.setAttribute('tint',new THREE.BufferAttribute(colors,3).setUsage(THREE.DynamicDrawUsage));
-    const mat=new THREE.ShaderMaterial({vertexShader:spriteVertex,fragmentShader:spriteFragment,uniforms:{pixelRatio:{value:1},softness:{value:softness}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+    if(breakup)geo.setAttribute('shape',new THREE.BufferAttribute(breakup.shapes,3).setUsage(THREE.DynamicDrawUsage));
+    const colors=breakup?.colors||new Float32Array(cap*3);geo.setAttribute('tint',new THREE.BufferAttribute(colors,3).setUsage(THREE.DynamicDrawUsage));
+    const mat=new THREE.ShaderMaterial({defines:breakup?{BREAKUP:1}:{},vertexShader:spriteVertex,fragmentShader:breakup?breakupFragment:spriteFragment,uniforms:{pixelRatio:{value:1},softness:{value:softness}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
     const mesh=new THREE.Points(geo,mat);mesh.frustumCulled=false;geo.setDrawRange(0,0);scene.add(mesh);return {geo,mat,mesh,colors};
   }
   const distant=points(maxShips,out.positions,out.sizes,1.4),engines=points(2600,out.engines,out.burn,1.2);
   for(let i=0;i<engines.colors.length;i+=3){engines.colors[i]=.28;engines.colors[i+1]=.58;engines.colors[i+2]=1.3;}
-  const blastPositions=new Float32Array(240*7*3),blastSizes=new Float32Array(240*7),blastsDraw=points(240*7,blastPositions,blastSizes,1.7);
-  const shots=makePool(2200),blasts=makePool(240);let shotCursor=0,blastCursor=0;
+  const breakups=createBreakupBatch(fleets);
+  const blastsDraw=points(breakups.sizes.length,breakups.positions,breakups.sizes,1.7,breakups);
+  const shots=makePool(2200);let shotCursor=0;
   const beamGeo=new THREE.InstancedBufferGeometry();beamGeo.setAttribute('position',new THREE.Float32BufferAttribute([0,-1,0,1,-1,0,0,1,0,1,1,0],3));beamGeo.setIndex([0,1,2,2,1,3]);
   const starts=new Float32Array(2200*3),ends=new Float32Array(2200*3),inks=new Float32Array(2200*3),widths=new Float32Array(2200);
   for(const [name,data,size] of [['start',starts,3],['end',ends,3],['ink',inks,3],['width',widths,1]])beamGeo.setAttribute(name,new THREE.InstancedBufferAttribute(data,size).setUsage(THREE.DynamicDrawUsage));
@@ -123,10 +245,11 @@ function createGL({canvas,models,fleets}){
   }
   function addEvents(events){
     for(const e of events||[]){
-      if(!e.from||!e.to)continue;
-      let slot;if(e.type==='shot'){[slot,shotCursor]=choose(shots,shotCursor);}else if(e.type==='death'){[slot,blastCursor]=choose(blasts,blastCursor);}else continue;
+      if(e.type==='death'){breakups.add(e);continue;}
+      if(e.type!=='shot'||!e.from||!e.to)continue;
+      const slot=shots[shotCursor];shotCursor=(shotCursor+1)%shots.length;
       slot.active=true;slot.from[0]=e.from[0];slot.from[1]=e.from[1];slot.from[2]=e.from[2];slot.to[0]=e.to[0];slot.to[1]=e.to[1];slot.to[2]=e.to[2];
-      slot.time=e.time;slot.duration=clamp(e.duration||.45,.08,4);slot.fleet=e.fleet;slot.weapon=e.weapon;slot.size=e.size||30;slot.seed=(e.target??e.source??0)*1.731;
+      slot.time=e.time;slot.duration=clamp(e.duration||.45,.08,4);slot.fleet=e.fleet;slot.weapon=e.weapon;
     }
   }
   function inView(x,y,z,pad=0){
@@ -134,7 +257,7 @@ function createGL({canvas,models,fleets}){
     return d+pad>1&&Math.abs(dx*right[0]+dy*right[1]+dz*right[2])<d*view.tan*view.aspect+pad&&Math.abs(dx*up[0]+dy*up[1]+dz*up[2])<d*view.tan+pad;
   }
   function effects(time){
-    const tier=TIERS[tierId];let count=0,blastCount=0,explosions=0;
+    const tier=TIERS[tierId];let count=0;
     for(const s of shots){if(!s.active)continue;const age=time-s.time;if(age>s.duration+.12){s.active=false;continue;}if(age<0||count>=tier.shots)continue;
       const beam=s.weapon==='beam',q=clamp(age/s.duration,0,1),tail=beam?0:Math.max(0,q-Math.min(.22,.045/s.duration));
       const head=beam?1:q,x=s.from[0]+(s.to[0]-s.from[0])*head,y=s.from[1]+(s.to[1]-s.from[1])*head,z=s.from[2]+(s.to[2]-s.from[2])*head;
@@ -143,18 +266,10 @@ function createGL({canvas,models,fleets}){
       widths[count]=(s.weapon==='artillery'?4:beam?2.4:1.6);count++;
     }
     beamGeo.instanceCount=count;for(const name of ['start','end','ink','width']){const a=beamGeo.attributes[name];uploadPrefix(a,count*a.itemSize);}
-    for(const s of blasts){if(!s.active)continue;const age=time-s.time;if(age>3.2){s.active=false;continue;}if(age<0||explosions>=tier.blasts||!inView(...s.from,s.size*3))continue;explosions++;
-      const dx=s.from[0]-eye[0],dy=s.from[1]-eye[1],dz=s.from[2]-eye[2],dist=Math.max(30,Math.hypot(dx,dy,dz));
-      for(let j=0;j<7;j++){
-        const phase=s.seed+j*2.399,speed=j?(.25+j*.08)*s.size:0,r=speed*age,at=blastCount*3;
-        blastPositions[at]=s.from[0]+Math.cos(phase)*r;blastPositions[at+1]=s.from[1]+Math.sin(phase*1.7)*r*.65;blastPositions[at+2]=s.from[2]+Math.sin(phase)*r;
-        const decay=Math.exp(-age*(j?1.3:2.2)),px=s.size*(j?.22:.7)*(1+age*(j?1.3:3))*height/(dist*view.tan);
-        blastSizes[blastCount]=clamp(px,1,110)*decay;
-        blastsDraw.colors[at]=(j?1.6:2.1)*decay;blastsDraw.colors[at+1]=(j?.35:.85)*decay;blastsDraw.colors[at+2]=(j?.04:.27)*decay;blastCount++;
-      }
-    }
-    blastsDraw.geo.setDrawRange(0,blastCount);for(const a of Object.values(blastsDraw.geo.attributes))uploadPrefix(a,blastCount*a.itemSize);
-    return {shots:count,explosions,fragments:blastCount};
+    breakups.write(time,view,tier,inView);
+    blastsDraw.geo.setDrawRange(0,breakups.count);
+    for(const a of Object.values(blastsDraw.geo.attributes))uploadPrefix(a,breakups.count*a.itemSize);
+    return {shots:count,explosions:breakups.explosions,fragments:breakups.count};
   }
   function render(frame){
     if(disposed||!frame.current)return;
@@ -173,7 +288,7 @@ function createGL({canvas,models,fleets}){
   }
   resize();
   return {render,addEvents,resize,setTier(id){id=clamp(Math.round(id),0,2);if(id!==tierId){tierId=id;resize();}},stats:()=>lastStats,
-    reset(){for(const p of [shots,blasts])for(const s of p)s.active=false;shotCursor=blastCursor=0;},
+    reset(){for(const s of shots)s.active=false;shotCursor=0;breakups.reset();},
     dispose(){disposed=true;scene.traverse(o=>{o.geometry?.dispose();if(o.material)for(const m of [].concat(o.material))m.dispose();});renderer.dispose();}};
 }
 
@@ -197,9 +312,16 @@ function createMap({canvas,fleets}){
         if(x<0||x>width||y<0||y>height)continue;const size=clamp(b[o+6]*scale*.25,1,5);ctx.rect(x,y,size,size*.65);visible++;
       }ctx.fill();
     }
-    events=events.filter(e=>frame.time-e.time<(e.type==='death'?1.8:e.duration||.3));
+    events=events.filter(e=>frame.time-e.time<(e.duration||(e.type==='death'?1.4:.3)));
     for(const e of events){const age=frame.time-e.time;if(age<0)continue;const c=tint(fleets,e.fleet),x=(e.from[0]-frame.target[0])*scale+width*.5,y=(e.from[2]-frame.target[2])*scale+height*.5;
-      if(e.type==='death'){ctx.fillStyle=`rgba(255,155,65,${Math.exp(-age*2)})`;ctx.beginPath();ctx.arc(x,y,Math.max(2,e.size*scale*(.5+age)),0,Math.PI*2);ctx.fill();}
+      if(e.type==='death'){
+        const life=age/(e.duration||1.4),cx=x+(e.velocity?.[0]||0)*age*scale,cy=y+(e.velocity?.[2]||0)*age*scale;
+        const radius=clamp((e.size||30)*scale*(.42+life),2,55);
+        ctx.strokeStyle=`rgba(${c.map(v=>Math.round(v*255)).join(',')},${1-life})`;
+        ctx.beginPath();ctx.arc(cx,cy,radius,0,Math.PI*2);ctx.stroke();
+        ctx.fillStyle=`rgba(255,216,166,${Math.exp(-age*3)*(1-life)})`;
+        ctx.beginPath();ctx.arc(cx,cy,Math.max(1,radius*.46),0,Math.PI*2);ctx.fill();
+      }
       else{ctx.strokeStyle=`rgba(${c.map(v=>Math.round(v*255)).join(',')},.65)`;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo((e.to[0]-frame.target[0])*scale+width*.5,(e.to[2]-frame.target[2])*scale+height*.5);ctx.stroke();}
     }
     stats={type:'Canvas map',tier:TIERS[tier].name,alive,hulls:0,points:visible,drawCalls:0,triangles:0,shots:events.length};
