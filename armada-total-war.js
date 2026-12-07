@@ -302,7 +302,7 @@ async function boot(){
     const asset=await response.json();
     if(asset.models?.length!==fleets.length*3)throw new Error('The fleet models are incomplete. Please try again.');
     renderer=createWarRenderer({canvas,models:asset,fleets});renderer.setTier(governor.tier);renderer.resize();
-    worker=new Worker('./armada-total-war-worker.js?v=total-war-1');worker.addEventListener('message',onWorkerMessage);
+    worker=new Worker('./armada-total-war-worker.js?v=collision-2');worker.addEventListener('message',onWorkerMessage);
     worker.addEventListener('error',()=>showError('The battle worker stopped. Please try again.'));
     worker.postMessage({type:'init',seed,perFleet:PER_FLEET,fleets,paused:session.paused});
     requestAnimationFrame(animate);

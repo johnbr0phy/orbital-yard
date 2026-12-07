@@ -241,7 +241,7 @@ void main(){
           bw = Math.max(1, bw >> 1); bh = Math.max(1, bh >> 1);
           const t = tex(bw, bh, hdrFormat, hdrType, gl.LINEAR); S.tex.push(t); const f = fbo(t); S.fbo.push(f); S.bloom.push({t, f, w: bw, h: bh});
         }
-        S.ldr = tex(canvas.width, canvas.height, gl.RGBA8, gl.UNSIGNED_BYTE, gl.LINEAR); S.tex.push(S.ldr);
+        S.ldr = tex(w, h, gl.RGBA8, gl.UNSIGNED_BYTE, gl.LINEAR); S.tex.push(S.ldr);
         S.ldrF = fbo(S.ldr); S.fbo.push(S.ldrF);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       },
@@ -300,7 +300,10 @@ void main(){
         // Composite.
         // Grades are deliberately gentle: half-strength tints around neutral.
         const G = api.grade, c = P.comp, half = v => v.map(x => 1 + (x - 1) * .5);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, T.fxaa ? S.ldrF : null); gl.viewport(0, 0, canvas.width, canvas.height);
+        // Tone-map once per scene pixel. The final pass resolves the filtered
+        // image onto the canvas, including when dynamic resolution is active.
+        gl.bindFramebuffer(gl.FRAMEBUFFER, T.fxaa ? S.ldrF : null);
+        gl.viewport(0, 0, T.fxaa ? S.w : canvas.width, T.fxaa ? S.h : canvas.height);
         gl.useProgram(c.p);
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.color); gl.uniform1i(c.u.uScene, 0);
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.bloom[0].t); gl.uniform1i(c.u.uBloom, 1);
@@ -313,9 +316,9 @@ void main(){
         gl.uniform3fv(c.u.uLift, G.lift.map(x => x * .5)); gl.uniform3fv(c.u.uGain, half(G.gain)); gl.uniform2f(c.u.uRes, canvas.width, canvas.height); gl.uniform1f(c.u.uToScreen, T.fxaa ? 0 : 1);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         if (T.fxaa) {
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(P.fxaa.p);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(P.fxaa.p);
           gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.ldr); gl.uniform1i(P.fxaa.u.uSrc, 0);
-          gl.uniform2f(P.fxaa.u.uTexel, 1 / canvas.width, 1 / canvas.height);
+          gl.uniform2f(P.fxaa.u.uTexel, 1 / S.w, 1 / S.h);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         }
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null);

@@ -60,3 +60,32 @@ test('instant replay retains body attitude and interpolates a pitch flip through
   const actual=Q.fromAngles(out[3],out[5],out[4]),expected=Q.fromAngles(.3,Math.PI/2,.7);
   assert.ok(Q.angle(actual,expected)<.001);
 });
+
+test('cached hull transforms follow rotation, interpolation and translation', () => {
+  const b=loadBattle();
+  const state=b.run(`(()=>{
+    const Q=ArmadaBattleAI.Attitude, mount=[13,-2,7];
+    const s={id:0,race:5,x:8,y:7,z:6,yaw:.3,vao:{},slen:40};
+    const check=()=>{
+      const actual=gunWorld(s,mount,0,true);
+      const rotated=Q.rotate(s.bodyQ,mount);
+      const expected=[s.x+rotated[0],s.y+rotated[1],s.z+rotated[2]];
+      return Math.max(V.len(V.sub(actual,expected)),V.len(V.sub(weaponLocal(s,actual,0),mount)));
+    };
+    ships=[s];s.bodyQ=Q.fromAngles(.3,-.1,.4);capturePrevious();
+    let error=check();
+    const first=trafficBox(s,0).axes;
+    s.x+=20;
+    const reused=first===trafficBox(s,0).axes;
+    s.bodyQ=Q.fromAngles(-.5,1.1,.8);
+    const current=s.bodyQ;
+    error=Math.max(error,check());
+    interpolateIn(.5);
+    const midpoint=s.x===18&&s.bodyQ!==current;
+    error=Math.max(error,check());
+    interpolateIn(1);
+    return {error:Math.max(error,check()),reused,midpoint,restored:s.x===28&&s.bodyQ===current};
+  })()`);
+  assert.ok(state.error<1e-9);
+  assert.ok(state.reused&&state.midpoint&&state.restored);
+});

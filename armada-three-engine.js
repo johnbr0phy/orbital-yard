@@ -13693,11 +13693,14 @@ function destroyerShield(s,w,now){
 function destroyerDebrisPilot(s,now){
   s.debrisGoal=null;s.debrisAvoid=null;s.debrisBrake=1;
   s.debrisTarget=null;s.debrisAction=null;
-  const own=trafficBox(s,now),velocity=trafficVelocity(s),horizon=30;
+  if(!wrecks.length)return;
+  const own=trafficBox(s,now),velocity=own.velocity,horizon=30;
   const travel=V.mul(own.axes[0],Math.max(500,Math.abs(s.v||s.spd||8)*horizon));let nearest=Infinity;
+  const projected={...own,o:{x:s.x+travel[0],y:s.y+travel[1],z:s.z+travel[2]}};
   for(const w of wrecks){
     if(w.gone||w.pending||w.shatter||w.dustT||now-w.t0<.6)continue;
-    const other=trafficBox(w,now),projected={...own,o:{...s,x:s.x+travel[0],y:s.y+travel[1],z:s.z+travel[2]}};
+    const indexed=trafficBodies.get(-1-w.uid);
+    const other=trafficPreparedAt===now&&indexed?.o===w?indexed:trafficBox(w,now);
     if(!trafficContact(projected,other,travel,[0,0,0],20))continue;
     const delta=V.sub([w.x,w.y,w.z],[s.x,s.y,s.z]),distance=V.len(delta),closing=-V.dot(V.sub(trafficVelocity(w),velocity),V.norm(delta));
     // Fast incoming fragments belong to the shield, not an evasive helm order.
@@ -13758,19 +13761,34 @@ function fireAtDebris(s,now){
 }
 // Oriented hull envelopes and swept translation share the same axes as rendering.
 // The broad phase is spatially indexed; narrow phase uses 15 separating axes.
-function trafficBox(o,now){
-  const p=o.debris?o:o.uid!=null?debrisProxy(o):o,pose=xPose(p,now),axis=pose.ax,c=Math.cos(pose.ang),sn=Math.sin(pose.ang),k=1-c,cy=Math.cos(p.yaw),sy=Math.sin(p.yaw),e=weaponExtents(p),axes=[];
+// The three columns transform local hull coordinates into world coordinates.
+// Keep a separate basis per hull. Interpolated poses, yaw changes and tumbles
+// all invalidate it; translation alone does not.
+function hullAxes(s,pose){
+  if(s.axesPose===pose&&s.axesYaw===s.yaw)return s.worldAxes;
+  const axis=pose.ax,c=Math.cos(pose.ang),sn=Math.sin(pose.ang),k=1-c,cy=Math.cos(s.yaw),sy=Math.sin(s.yaw);
+  const axes=[];
   for(let i=0;i<3;i++){
     const x=(i===0?c:0)+axis[0]*axis[i]*k+(i===1?-axis[2]*sn:i===2?axis[1]*sn:0);
     const y=(i===1?c:0)+axis[1]*axis[i]*k+(i===0?axis[2]*sn:i===2?-axis[0]*sn:0);
     const z=(i===2?c:0)+axis[2]*axis[i]*k+(i===0?-axis[1]*sn:i===1?axis[0]*sn:0);
     axes.push([x*cy-z*sy,y,x*sy+z*cy]);
   }
+  s.axesPose=pose;s.axesYaw=s.yaw;s.worldAxes=axes;
+  return axes;
+}
+function trafficBox(o,now){
+  const p=o.debris?o:o.uid!=null?debrisProxy(o):o,pose=xPose(p,now),axes=hullAxes(p,pose),e=weaponExtents(p);
   const Q=ArmadaBattleAI.Attitude,rotation=p.bodyQ&&!p.debris?p.bodyQ:Q.multiply(Q.fromAngles(p.yaw||0),Q.axis(pose.ax,pose.ang));
   return {o:o.debris||o,velocity:trafficVelocity(o.debris||o),radius:Math.hypot(...e),e,axes,rotation};
 }
 
-function trafficBounds(box){return [0,1,2].map(i=>box.e[0]*Math.abs(box.axes[0][i])+box.e[1]*Math.abs(box.axes[1][i])+box.e[2]*Math.abs(box.axes[2][i]));}
+function trafficBounds(box){
+  const [x,y,z]=box.axes,[l,h,w]=box.e;
+  return [l*Math.abs(x[0])+h*Math.abs(y[0])+w*Math.abs(z[0]),
+    l*Math.abs(x[1])+h*Math.abs(y[1])+w*Math.abs(z[1]),
+    l*Math.abs(x[2])+h*Math.abs(y[2])+w*Math.abs(z[2])];
+}
 function trafficContact(a,b,da=[0,0,0],db=[0,0,0],margin=0){
   const dx=a.o.x-b.o.x,dy=a.o.y-b.o.y,dz=a.o.z-b.o.z,mx=da[0]-db[0],my=da[1]-db[1],mz=da[2]-db[2];
   let enter=0,exit=1,entryNormal=null,overlap=true,depth=Infinity,normal=null;
@@ -13874,26 +13892,44 @@ let trafficIndex=null,entryIndexReady=false,trafficBodies=new Map(),trafficSpeed
 // candidates in the same order and the chosen threat is unchanged. The old
 // query padded by the fastest speed on the field and degenerated to a scan
 // of every hull for every ship.
+// Sweep and prune along the battle's X axis. Sort one interval per hull,
+// including capitals whose swept volumes would span hundreds of grid cells.
+// Prefix maxima find the first possible overlap even when a long interval
+// starts well before the queried flight path.
 class SweptIndex{
-  constructor(){this.cells=new Map();this.items=[];this.large=[];this.stamp=0;this.horizon=-1;}
+  constructor(){this.entries=[];this.sorted=[];}
   build(objects,boxes,horizon,slack){
-    this.cells.clear();this.items.length=0;this.large.length=0;this.horizon=horizon;
-    for(const o of objects){
-      const b=boxes.get(o.id),v=b.velocity,r=b.radius+10+slack,lo=[0,0,0],hi=[0,0,0],p=[o.x,o.y,o.z];
-      for(let i=0;i<3;i++){const q=p[i]+v[i]*horizon;lo[i]=Math.min(p[i],q)-r;hi[i]=Math.max(p[i],q)+r;}
-      const e={o,lo,hi,order:this.items.length,seen:0};this.items.push(e);
-      const ax=Math.floor(lo[0]/512),bx=Math.floor(hi[0]/512),ay=Math.floor(lo[1]/512),by=Math.floor(hi[1]/512),az=Math.floor(lo[2]/512),bz=Math.floor(hi[2]/512);
-      if((bx-ax+1)*(by-ay+1)*(bz-az+1)>96){this.large.push(e);continue;}
-      for(let x=ax;x<=bx;x++)for(let y=ay;y<=by;y++)for(let z=az;z<=bz;z++){const key=((x&1023)<<20)|((y&1023)<<10)|(z&1023);let cell=this.cells.get(key);if(!cell)this.cells.set(key,cell=[]);cell.push(e);}
+    const entries=this.entries,sorted=this.sorted;
+    // When the roster is stable, the last sweep is almost sorted already.
+    const rosterChanged=sorted.length!==objects.length;
+    sorted.length=entries.length=objects.length;
+    for(let i=0;i<objects.length;i++){
+      const o=objects[i],box=boxes.get(o.id),r=box.radius+10+slack,v=box.velocity;
+      const dx=v[0]*horizon,dy=v[1]*horizon,dz=v[2]*horizon;
+      const e=entries[i]||(entries[i]={order:i});
+      e.o=o;
+      e.x0=(dx<0?o.x+dx:o.x)-r;e.x1=(dx>0?o.x+dx:o.x)+r;
+      e.y0=(dy<0?o.y+dy:o.y)-r;e.y1=(dy>0?o.y+dy:o.y)+r;
+      e.z0=(dz<0?o.z+dz:o.z)-r;e.z1=(dz>0?o.z+dz:o.z)+r;
+      if(rosterChanged)sorted[i]=e;
     }
+    sorted.sort((a,b)=>a.x0-b.x0);
+    let max=-Infinity;for(const e of sorted){if(e.x1>max)max=e.x1;e.maxX=max;}
   }
   query(lo,hi){
-    const out=[],stamp=++this.stamp;
-    const add=e=>{if(e.seen===stamp)return;e.seen=stamp;if(e.hi[0]>=lo[0]&&e.lo[0]<=hi[0]&&e.hi[1]>=lo[1]&&e.lo[1]<=hi[1]&&e.hi[2]>=lo[2]&&e.lo[2]<=hi[2])out.push(e);};
-    const ax=Math.floor(lo[0]/512),bx=Math.floor(hi[0]/512),ay=Math.floor(lo[1]/512),by=Math.floor(hi[1]/512),az=Math.floor(lo[2]/512),bz=Math.floor(hi[2]/512);
-    if((bx-ax+1)*(by-ay+1)*(bz-az+1)>512){for(const e of this.items)add(e);}
-    else{for(let x=ax;x<=bx;x++)for(let y=ay;y<=by;y++)for(let z=az;z<=bz;z++){const cell=this.cells.get(((x&1023)<<20)|((y&1023)<<10)|(z&1023));if(cell)for(const e of cell)add(e);}for(const e of this.large)add(e);}
-    out.sort((a,b)=>a.order-b.order);for(let i=0;i<out.length;i++)out[i]=out[i].o;return out;
+    const sorted=this.sorted,out=[];
+    let start=0,end=sorted.length;
+    while(start<end){
+      const mid=(start+end)>>>1;
+      if(sorted[mid].maxX<lo[0])start=mid+1;else end=mid;
+    }
+    for(let i=start;i<sorted.length;i++){
+      const e=sorted[i];if(e.x0>hi[0])break;
+      if(e.x1>=lo[0]&&e.y1>=lo[1]&&e.y0<=hi[1]&&e.z1>=lo[2]&&e.z0<=hi[2])out.push(e);
+    }
+    out.sort((a,b)=>a.order-b.order);
+    for(let i=0;i<out.length;i++)out[i]=out[i].o;
+    return out;
   }
 }
 const sweptIndex={5:new SweptIndex(),16:new SweptIndex()},sweptBuilt={5:-1,16:-1};
@@ -13904,7 +13940,9 @@ function sweptCandidates(horizon,now,lo,hi){
   if(sweptBuilt[horizon]!==now){index.build(trafficObjects,trafficBodies,horizon,trafficSpeed/15+5);sweptBuilt[horizon]=now;}
   return index.query(lo,hi);
 }
+let trafficPreparedAt=-Infinity;
 function prepareTraffic(now){
+  trafficPreparedAt=now;
   const objects=[];
   for(const s of ships)if(!s.dead&&s.vao&&!s.grace){s.trafficPrevious=[s.x,s.y,s.z];objects.push(s);}
   for(const w of wrecks)if(!w.pending&&!w.gone&&!w.dustT&&!w.shatter){w.trafficPrevious=[w.x-(w.vx||0)/30,w.y-(w.vy||0)/30,w.z-(w.vz||0)/30];objects.push(debrisProxy(w));}
@@ -13985,7 +14023,16 @@ function collide(now){
   for(const o of objects){
     const box=trafficBox(o,now);box.bounds=trafficBounds(box);
     const old=box.o.trafficPreviousRotation,Q=ArmadaBattleAI.Attitude;
-    if(old){const angle=Q.angle(old,box.rotation);if(angle>1e-5){const prior={...box,axes:[[1,0,0],[0,1,0],[0,0,1]].map(v=>Q.rotate(old,v))},bound=trafficBounds(prior),arc=box.radius*Math.sin(angle/2);box.bounds=box.bounds.map((v,i)=>Math.max(v,bound[i])+arc);}}
+    if(old&&old!==box.rotation){
+      const angle=Q.angle(old,box.rotation);
+      if(angle>1e-5){
+        // prepareTraffic already measured the previous facing for this tick.
+        const start=trafficBodies.get(o.id);
+        const prior=start?.rotation===old?start:{e:box.e,axes:[[1,0,0],[0,1,0],[0,0,1]].map(v=>Q.rotate(old,v))};
+        const bound=trafficBounds(prior),arc=box.radius*Math.sin(angle/2);
+        for(let i=0;i<3;i++)box.bounds[i]=Math.max(box.bounds[i],bound[i])+arc;
+      }
+    }
     boxes.set(o.id,box);
   }
   const boundsFor=o=>boxes.get(o.id).bounds;
@@ -14863,25 +14910,30 @@ function openTheMuster(){
   }
 }
 function spreadMuster(){
-  const live=[];
-  for(const s of ships)if(!s.dead&&s.vao)live.push(s);
-  for(let t=0;t<20;t++){
-    for(let i=0;i<live.length;i++){
-      const a=live[i],ra=spreadRad(a);
-      for(let j=i+1;j<live.length;j++){
-        const b=live[j];
-        if(a.side!==b.side)continue;
-        const rb=spreadRad(b);
-        const dx=a.x-b.x,dy=a.y-b.y,dz=a.z-b.z;
-        const d=Math.hypot(dx,dy,dz)||0.001;
-        const need=ra+rb;
-        if(d>=need)continue;
-        const k=(need-d)*0.5/d;
-        a.x+=dx*k;a.y+=dy*k;a.z+=dz*k;
-        b.x-=dx*k;b.y-=dy*k;b.z-=dz*k;
-        if(a.stn){a.stn[0]=a.x;a.stn[1]=a.y;a.stn[2]=a.z;}
-        if(b.stn){b.stn[0]=b.x;b.stn[1]=b.y;b.stn[2]=b.z;}
+  // Berths stay the same throughout relaxation. Preserve pair order within
+  // each fleet so a seeded muster still settles into the same positions.
+  for(const side of [0,1]){
+    const live=ships.filter(s=>!s.dead&&s.vao&&s.side===side),radii=live.map(spreadRad);
+    for(let pass=0;pass<20;pass++){
+      let moved=false;
+      for(let i=0;i<live.length;i++){
+        const a=live[i],ra=radii[i];
+        for(let j=i+1;j<live.length;j++){
+          const b=live[j],need=ra+radii[j],dx=a.x-b.x;
+          if(dx>=need||dx<=-need)continue;
+          const dy=a.y-b.y,dz=a.z-b.z;
+          if(dy>=need||dy<=-need||dz>=need||dz<=-need)continue;
+          const d=Math.hypot(dx,dy,dz)||.001;
+          if(d>=need)continue;
+          moved=true;
+          const k=(need-d)*.5/d;
+          a.x+=dx*k;a.y+=dy*k;a.z+=dz*k;
+          b.x-=dx*k;b.y-=dy*k;b.z-=dz*k;
+          if(a.stn){a.stn[0]=a.x;a.stn[1]=a.y;a.stn[2]=a.z;}
+          if(b.stn){b.stn[0]=b.x;b.stn[1]=b.y;b.stn[2]=b.z;}
+        }
       }
+      if(!moved)break;
     }
   }
 }
@@ -16727,21 +16779,11 @@ function animatedMount(s,g,now){
   return [x,y,z];
 }
 function gunWorld(s,g,now,rigid=false){
-  /* local mount through the same roll/pitch the hull is drawn with,
-     then the yaw that walks her around the sky */
-  const posed=rigid?g:animatedMount(s,g,now||0);
-  let x=posed[0],y=posed[1],z=posed[2];
-  const pose=xPose(s,now||0);
-  if(pose.ang){
-    const c=Math.cos(pose.ang),si=Math.sin(pose.ang),ax=pose.ax;
-    const dt=ax[0]*x+ax[1]*y+ax[2]*z;
-    const nx=x*c+(ax[1]*z-ax[2]*y)*si+ax[0]*dt*(1-c);
-    const ny=y*c+(ax[2]*x-ax[0]*z)*si+ax[1]*dt*(1-c);
-    const nz=z*c+(ax[0]*y-ax[1]*x)*si+ax[2]*dt*(1-c);
-    x=nx;y=ny;z=nz;
-  }
-  const cy=Math.cos(s.yaw),sy=Math.sin(s.yaw);
-  return [s.x+cy*x-sy*z,s.y+y,s.z+sy*x+cy*z];
+  const [x,y,z]=rigid?g:animatedMount(s,g,now||0);
+  const [forward,up,side]=hullAxes(s,xPose(s,now||0));
+  return [s.x+forward[0]*x+up[0]*y+side[0]*z,
+          s.y+forward[1]*x+up[1]*y+side[1]*z,
+          s.z+forward[2]*x+up[2]*y+side[2]*z];
 }
 function nextMuzzle(s,now){
   return fireWorld(s,now);
@@ -16926,11 +16968,11 @@ function payloadImpact(p,t,now,point){
 }
 function weaponExtents(s){return [Math.max(4,s.exL||s.slen*.5),Math.max(2,s.exY||s.slen*.14),Math.max(2,s.exZ||s.slen*.14)];}
 function weaponLocal(s,p,now){
-  const dx=p[0]-s.x,dy=p[1]-s.y,dz=p[2]-s.z,cy=Math.cos(s.yaw),sy=Math.sin(s.yaw);
-  const v=[cy*dx+sy*dz,dy,-sy*dx+cy*dz],pose=xPose(s,now);
-  if(!pose.ang)return v;
-  const c=Math.cos(pose.ang),si=-Math.sin(pose.ang),a=pose.ax,d=V.dot(a,v),cross=V.cross(a,v);
-  return v.map((x,i)=>x*c+cross[i]*si+a[i]*d*(1-c));
+  const dx=p[0]-s.x,dy=p[1]-s.y,dz=p[2]-s.z;
+  const [forward,up,side]=hullAxes(s,xPose(s,now));
+  return [forward[0]*dx+forward[1]*dy+forward[2]*dz,
+          up[0]*dx+up[1]*dy+up[2]*dz,
+          side[0]*dx+side[1]*dy+side[2]*dz];
 }
 // Shared mount geometry. Only instance transforms change while a barrel turns.
 function barrelStyle(s){
@@ -17173,11 +17215,11 @@ function weaponMount(s,t,now){
 // Opportunistic forward fire: a formation target must not blind a pilot
 // to another hostile crossing the sights. Bound expensive lead checks.
 function fighterFireTarget(s,preferred,range,now){
-  if(preferred&&battleAI.fireable(s,preferred,now)&&gapTo(s,preferred)<range&&weaponSolution(s,preferred,now))return preferred;
-  const forward=V.norm(V.sub(gunWorld(s,[1,0,0],now),[s.x,s.y,s.z]));
-  const candidates=[];
+  if(preferred&&gapTo(s,preferred)<range&&battleAI.fireable(s,preferred,now)&&weaponSolution(s,preferred,now))return preferred;
+  const candidates=[];let forward;
   for(const t of battleAI.targets(s,now)){
     if(t===preferred||gapTo(s,t)>=range)continue;
+    if(!forward)forward=V.norm(V.sub(gunWorld(s,[1,0,0],now),[s.x,s.y,s.z]));
     const toward=V.norm([t.x-s.x,t.y-s.y,t.z-s.z]),alignment=V.dot(forward,toward);
     if(alignment>.85)candidates.push({t,alignment});
   }
@@ -18660,20 +18702,12 @@ function simStep(now,dt){
       else if(s.wpn===5)rng=Math.max(rng,holdCutRange(s));
       else if(s.wpn===6)rng=Math.max(rng,280);
       const markT=prefer>=0?ships[prefer]:null;
-      if(markT&&(markT.hulls||(RACE_DEFS[markT.race]||{}).unique))rng=Math.max(rng,420);
-      else{
-        const arrU=battleAI.targets(s,now);
-        for(let iu=0;iu<arrU.length;iu++){
-          const u=arrU[iu];
-          if(!((RACE_DEFS[u.race]||{}).unique||u.hulls))continue;
-          if(gapTo(s,u)<500){rng=Math.max(rng,420);break;}
-        }
-      }
-      let t=null;
-      if(markT&&!markT.dead&&!markT.grace&&battleAI.fireable(s,markT,now)&&
-         gapTo(s,markT)<rng)t=markT;
+      // Every primary already reaches at least 500 m, including against
+      // capitals. Only evaluate the sensor contacts the selected mount needs.
+      let t;
       if(weaponProfile(s).fixed)t=fighterFireTarget(s,markT,rng,now);
-      else if(!t)t=nearestFoeInRange(s,rng);
+      else if(markT&&gapTo(s,markT)<rng&&battleAI.fireable(s,markT,now))t=markT;
+      else t=nearestFoeInRange(s,rng);
       if(t&&t.hero&&!heroDuelOpen(now))t=pickFoe(s,rng,now);
       if(t){
         if(!(s.mark>=0))s.mark=t.id;
@@ -19847,14 +19881,18 @@ const interp={ships:[],rounds:[],wrecks:[],on:false};
 function capturePrevious(){for(const s of ships){s.px=s.x;s.py=s.y;s.pz=s.z;s.pyaw=s.yaw;s.previousBodyQ=s.bodyQ;}}
 function interpolateIn(alpha){
   if(interp.on)interpolateOut();
+  // When a busy frame uses the entire step budget, render the current pose directly.
+  if(alpha===1)return;
   interp.on=true;const back=(1-alpha)/30;
   for(const s of ships){
     if(s.dead||!s.vao||s.px==null)continue;
     const dx=s.x-s.px,dy=s.y-s.py,dz=s.z-s.pz;
+    if(dx===0&&dy===0&&dz===0&&s.yaw===s.pyaw&&s.bodyQ===s.previousBodyQ)continue;
     if(dx*dx+dy*dy+dz*dz>250000)continue; // a placement jump, not motion: show it
     let dyaw=s.yaw-s.pyaw;while(dyaw>Math.PI)dyaw-=2*Math.PI;while(dyaw<-Math.PI)dyaw+=2*Math.PI;
     s.ix=s.x;s.iy=s.y;s.iz=s.z;s.iyaw=s.yaw;s.interpolatedBodyQ=s.bodyQ;interp.ships.push(s);
-    s.x=s.px+dx*alpha;s.y=s.py+dy*alpha;s.z=s.pz+dz*alpha;s.yaw=s.pyaw+dyaw*alpha;if(s.bodyQ&&s.previousBodyQ)s.bodyQ=ArmadaBattleAI.Attitude.blend(s.previousBodyQ,s.bodyQ,alpha);
+    s.x=s.px+dx*alpha;s.y=s.py+dy*alpha;s.z=s.pz+dz*alpha;s.yaw=s.pyaw+dyaw*alpha;
+    if(s.bodyQ&&s.previousBodyQ&&s.bodyQ!==s.previousBodyQ)s.bodyQ=ArmadaBattleAI.Attitude.blend(s.previousBodyQ,s.bodyQ,alpha);
   }
   for(const list of [tracers,missiles,plasmas])for(const t of list){
     if(!(t.vx||t.vy||t.vz))continue;

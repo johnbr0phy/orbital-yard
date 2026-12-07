@@ -3,6 +3,7 @@
    Usage: node scripts/bench-tribute.cjs [--sizes 200,600,1200] [--seconds 30] [--url-file page.html]
           [--url http://localhost:8790/armada-war-tribute-new.html] [--out file.json]
           [--matchup 5,6] [--seed 1234] [--tier medium] [--label before]
+          [--cdp http://127.0.0.1:9223 --url http://127.0.0.1:8791/page.html]
 
    --planetary requires the full homeworld renderer and reports its CPU submission time.
    --from 38 advances the real simulation to mid-battle before timing the camera path.
@@ -21,7 +22,8 @@
    The GPU is whatever Chromium gets. In this repo's CI container that is
    SwiftShader (software). The report records the WebGL renderer string so a
    software run can never be mistaken for a GPU run. */
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const playwrightModule = process.env.PLAYWRIGHT_PATH || 'playwright';
+const {chromium} = require(playwrightModule);
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
@@ -34,6 +36,7 @@ const seed = +arg('seed', 1234);
 const label = arg('label', 'run');
 const planetary = process.argv.includes('--planetary'), from = +arg('from', 0);
 const tier = arg('tier', '');
+const cdp = arg('cdp', null);
 const root = path.resolve(__dirname, '..');
 
 function serve() {
@@ -49,9 +52,22 @@ function serve() {
 
 const pct = (a, q) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 
-async function runOne(browser, base, size) {
-    const [vw, vh] = arg('viewport', '1280x720').split('x').map(Number);
-  const page = await browser.newPage({viewport: {width: vw, height: vh}});
+async function withPage(browser, viewport, measure) {
+  // Android Chrome opens tabs in its existing context. Leave other tabs,
+  // viewport and profile settings alone. Store game preferences in this tab.
+  const page = cdp ? await browser.contexts()[0].newPage() : await browser.newPage({viewport});
+  try {
+    if (cdp) {
+      await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {get: () => window.sessionStorage}));
+      await page.bringToFront();
+    }
+    return await measure(page);
+  } finally {
+    await page.close();
+  }
+}
+
+async function runOne(page, base, size) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED/.test(m.text())) errors.push(m.text()); });
@@ -120,7 +136,8 @@ async function runOne(browser, base, size) {
     pickMain = [a, b]; pickAlly = [-1, -1]; perFleet = per; warSeed = seed;
     document.getElementById('pick').classList.remove('on');
     startWar(false);
-    return {renderer, timer: !!gl.getExtension('EXT_disjoint_timer_query_webgl2'), dpr: devicePixelRatio, w: innerWidth, h: innerHeight};
+    return {renderer, timer: !!gl.getExtension('EXT_disjoint_timer_query_webgl2'), dpr: devicePixelRatio, w: innerWidth, h: innerHeight,
+      userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints};
   }, {a: matchup[0], b: matchup[1], per: Math.round(size / 2), seed, planetary});
   // Worker messages captured the original onWorkerMsg reference; re-point them.
   await page.evaluate(() => { for (const w of (window.workers || (typeof workers !== 'undefined' ? workers : []))) w.onmessage = e => onWorkerMsg(e); });
@@ -149,7 +166,6 @@ async function runOne(browser, base, size) {
       longTasks: B.longTasks, heap: B.heap, ships: ships.length, alive: ships.filter(s => !s.dead).length,
       simSeconds: battleTime - B.bt0, stats: typeof perfStats === 'function' ? perfStats() : null};
   });
-  await page.close();
   if(planetary && (!r.planet?.ok || r.planet.broken || r.planet.site==null || !r.planet.near || !r.planetDraws || r.homeworldDraws===0))
     throw new Error('Planetary renderer did not complete the run');
   const d = r.frames.map(x => x.d), byPhase = {};
@@ -163,12 +179,11 @@ async function runOne(browser, base, size) {
     firstShipMs: r.firstShip, playableMs: r.playable, warStartMs: r.warStart,
     longTasks: r.longTasks.length, longTasksDuringArrivals: from>0 ? null : arrivalsLong.length, maxLongTaskMs: Math.max(0, ...r.longTasks.map(x => x.d)),
     heapStartMB: r.heap.length ? r.heap[0] / 1048576 : null, heapEndMB: r.heap.length ? r.heap[r.heap.length - 1] / 1048576 : null,
-    pageStats: r.stats, errors, viewport: arg('viewport', '1280x720')};
+    pageStats: r.stats, errors, viewport: info.w+'x'+info.h, device: info};
 }
 
 // Five back-to-back wars: heap after a forced GC at the end of each war.
-async function heapWars(browser, base, wars, per, secs) {
-  const page = await browser.newPage({viewport: {width: 1280, height: 720}});
+async function heapWars(page, base, wars, per, secs) {
   await page.route(/fonts\.(googleapis|gstatic)\.com|goatcounter|gc\.zgo\.at/, r => r.abort());
   await page.goto(base + '?autostart=0' + (tier ? '&quality=' + tier : ''));
   await page.waitForFunction(() => typeof startWar === 'function');
@@ -179,27 +194,48 @@ async function heapWars(browser, base, wars, per, secs) {
     await page.waitForTimeout(secs * 1000);
     heaps.push(await page.evaluate(() => { if (window.gc) { window.gc(); window.gc(); } return {heapMB: +(performance.memory.usedJSHeapSize / 1048576).toFixed(1), ships: ships.length, retired: typeof bc !== 'undefined' ? bc.retired.length : null}; }));
   }
-  await page.close();
   return heaps;
 }
 
 (async () => {
-  const server = await serve();
-  const base = arg('url', `http://localhost:${server.address().port}/${arg('url-file', 'armada-war-tribute-new.html')}`);
-  const browser = await chromium.launch({headless: !process.argv.includes('--headed'), executablePath: process.env.CHROMIUM_PATH || undefined,
-    args: ['--enable-precise-memory-info', '--js-flags=--expose-gc', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding']});
-  const out = {label, date: new Date().toISOString(), seed, matchup, seconds, runs: []};
+  const url = arg('url', null);
+  if (cdp && !url) throw new Error('--cdp needs a --url reachable from the attached device');
+  if (cdp) {
+    const packageDir = path.dirname(require.resolve(playwrightModule));
+    const core = require.resolve('playwright-core/package.json', {paths:[packageDir]});
+    const [major,minor] = require(core).version.split('.').map(Number);
+    if (major < 1 || (major === 1 && minor < 60))
+      throw new Error('--cdp requires Playwright 1.60 or later to preserve the attached browser settings');
+  }
+  const server = url ? null : await serve();
+  const base = url || `http://localhost:${server.address().port}/${arg('url-file', 'armada-war-tribute-new.html')}`;
+  const [width,height] = arg('viewport','1280x720').split('x').map(Number);
+  const out = {label, date: new Date().toISOString(), seed, matchup, seconds, connection: cdp ? 'cdp' : 'local', runs: []};
+  let browser;
   try {
-    if (arg('heap-wars', null)) { out.heapWars = await heapWars(browser, base, +arg('heap-wars', 5), +arg('heap-size', 60), +arg('heap-seconds', 20)); console.error('heap', JSON.stringify(out.heapWars)); }
+    browser = cdp ? await chromium.connectOverCDP(cdp, {noDefaults:true}) :
+      await chromium.launch({headless: !process.argv.includes('--headed'), executablePath: process.env.CHROMIUM_PATH || undefined,
+        args: ['--enable-precise-memory-info', '--js-flags=--expose-gc', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding']});
+    if (arg('heap-wars', null)) {
+      out.heapWars = await withPage(browser, {width:1280,height:720}, page =>
+        heapWars(page, base, +arg('heap-wars', 5), +arg('heap-size', 60), +arg('heap-seconds', 20)));
+      console.error('heap', JSON.stringify(out.heapWars));
+    }
     for (const size of (arg('heap-wars', null) && !process.argv.includes('--sizes')) ? [] : sizes) {
-      const r = await runOne(browser, base, size);
+      const r = await withPage(browser,{width,height},page=>runOne(page,base,size));
       out.runs.push(r);
       console.error(`[${label}] ${size}: ${r.ships} ships, ${r.fps.toFixed(1)} fps, p50 ${r.p50.toFixed(1)} p95 ${r.p95.toFixed(1)} p99 ${r.p99.toFixed(1)} ms, first ship ${Math.round(r.firstShipMs)} ms, errors ${r.errors.length}`);
     }
-    const page = await browser.newPage();
-    out.renderer = await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); const d = gl && gl.getExtension('WEBGL_debug_renderer_info'); return gl ? (d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : 'none'; });
+    out.renderer = out.runs[0]?.device.renderer || await withPage(browser, {width,height}, page=>page.evaluate(() => {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      const d = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      return gl ? gl.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'none';
+    }));
     out.software = /swiftshader|llvmpipe|software/i.test(out.renderer);
-  } finally { await browser.close(); server.close(); }
+  } finally {
+    // On a CDP connection Playwright disconnects and leaves Chromium running.
+    try { if(browser)await browser.close(); } finally { server?.close(); }
+  }
   const file = arg('out', null);
   if (file) fs.writeFileSync(file, JSON.stringify(out, null, 1));
   console.log(JSON.stringify(out.runs.map(({byPhase, errors, pageStats, ...r}) => ({...r, errors: errors.slice(0, 3)})), null, 1));

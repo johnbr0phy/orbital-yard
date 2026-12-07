@@ -86,7 +86,7 @@
     constructor(definitions) { this.definitions=definitions;this.story=null;this.reset(1);this.story=new WarStory(this);this.story.reset(1); }
     reset(seed) {
       this.seed=seed;this.rng=random(seed ^ 0x615d37);this.ships=[];this.byId=new Map();
-      this.grid=new Map();this.large=[];this.sectors=[[],[]];this.squads=[];this.locks=[];this.now=0;this.nextIndex=-1;
+      this.grid=new Map();this.neighborhoods=new Map();this.large=[];this.sectors=[[],[]];this.squads=[];this.locks=[];this.now=0;this.nextIndex=-1;
       this.stats={scans:0,decisions:0,actions:{},ionDodges:0};
       if(this.story)this.story.reset(seed);
     }
@@ -134,7 +134,7 @@
     index(ships, now, squads, locks) {
       this.ships=ships;this.now=now;this.squads=squads||[];this.locks=(locks||[]).filter(Boolean);
       if(now<this.nextIndex)return;
-      this.nextIndex=now+.10;this.grid.clear();this.byId.clear();this.large=[];
+      this.nextIndex=now+.10;this.grid.clear();this.neighborhoods.clear();this.byId.clear();this.large=[];
       const sectors=[new Map(),new Map()];
       for(const s of ships){
         if(alive(s)&&!s.cloaked){const key=[Math.floor(s.x/3000),Math.floor(s.y/3000),Math.floor(s.z/3000)].join(",");let q=sectors[s.side].get(key);if(!q)sectors[s.side].set(key,q={x:0,y:0,z:0,n:0});q.x+=s.x;q.y+=s.y;q.z+=s.z;q.n++;}
@@ -152,23 +152,32 @@
     }
     hash(x,y,z){return Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(z,83492791);}
     key(x,y,z){return this.hash(Math.floor(x/640),Math.floor(y/640),Math.floor(z/640));}
-    nearby(s, range) {
-      const out=[],seen=new Set();
+    nearby(s, range, forScan=false) {
       const x=Math.floor(s.x/640),y=Math.floor(s.y/640),z=Math.floor(s.z/640),n=Math.ceil(range/640);
-      // A city-sized sensor sphere can cover thousands of empty cells. In a
-      // sparse battlefield a bounded pass over occupants is cheaper.
-      if(Math.pow(2*n+1,3)>this.grid.size*6)
+      // The sensor itself applies a tighter exact radius than this broad
+      // phase. On a full-roster scan it only needs one distance check.
+      if((2*n+1)**3>this.grid.size*6){
+        if(forScan)return this.ships;
         return this.ships.filter(t=>{
           if(t===s||!alive(t))return false;
           const dx=t.x-s.x,dy=t.y-s.y,dz=t.z-s.z,reach=range+110+radius(t);
           return dx*dx+dy*dy+dz*dz<=reach*reach;
         });
-      for(let ix=-n;ix<=n;ix++)for(let iy=-n;iy<=n;iy++)for(let iz=-n;iz<=n;iz++){
-        const cell=this.grid.get(this.hash(x+ix,y+iy,z+iz));
-        if(cell)for(const t of cell)if(t!==s&&!seen.has(t.id)){seen.add(t.id);out.push(t);}
       }
-      for(const t of this.large)if(t!==s&&!seen.has(t.id))out.push(t);
-      return out;
+      // Squadmates in one cell share the same broad-phase list until the
+      // next index rebuild. Sight, concealment and distance stay per pilot.
+      const key=x+','+y+','+z+','+n;
+      let nearby=this.neighborhoods.get(key);
+      if(!nearby){
+        nearby=[];const seen=new Set();
+        for(let ix=-n;ix<=n;ix++)for(let iy=-n;iy<=n;iy++)for(let iz=-n;iz<=n;iz++){
+          const cell=this.grid.get(this.hash(x+ix,y+iy,z+iz));
+          if(cell)for(const t of cell)if(!seen.has(t.id)){seen.add(t.id);nearby.push(t);}
+        }
+        for(const t of this.large)if(!seen.has(t.id))nearby.push(t);
+        this.neighborhoods.set(key,nearby);
+      }
+      return forScan?nearby:nearby.filter(t=>t!==s);
     }
     // Terrain: rocks and moons block sight lines; a nebula shortens sensors
     // and hides cloaks longer; a ship lurking in cover is quiet until close.
@@ -230,14 +239,16 @@
       const a=this.seedShip(s);if(now<a.nextScan)return;
       const sensor=this.senses(s);a.nextScan=now+sensor.interval*(.9+a.rng()*.2);
       a.lastScan=now;a.scanCount++;this.stats.scans++;
-      const nearby=this.nearby(s,sensor.range);a.friends=[];
+      const nearby=this.nearby(s,sensor.range,true);a.friends=[];
       for(const c of a.contacts.values())c.direct=false;
       const spotted=[],allies=[];
       const [fx,fy,fz]=this.bodyDirection(s,[1,0,0]);
       const cone=Math.cos(sensor.fov*Math.PI/360);
       for(const t of nearby){
-        if(!alive(t))continue;
-        const dx=t.x-s.x,dy=t.y-s.y,dz=t.z-s.z,d=Math.sqrt(dx*dx+dy*dy+dz*dz),gap=d-radius(t);
+        if(t===s||!alive(t))continue;
+        const dx=t.x-s.x,dy=t.y-s.y,dz=t.z-s.z,r=radius(t),reach=sensor.range+r;
+        if(dx>reach||dx< -reach||dy>reach||dy< -reach||dz>reach||dz< -reach)continue;
+        const d=Math.sqrt(dx*dx+dy*dy+dz*dz),gap=d-r;
         if(gap>sensor.range)continue;
         if(t.side===s.side){allies.push({t,d});continue;}
         if(t.cloaked&&gap>160)continue;
@@ -267,17 +278,18 @@
       if(a.contacts.size>36){const keep=[...a.contacts.values()].sort((l,r)=>r.seen-l.seen).slice(0,36);a.contacts=new Map(keep.map(c=>[c.id,c]));}
     }
     contacts(s,now=this.now){this.scan(s,now);return [...s.ai.contacts.values()];}
-    fireable(s,t,now=this.now) {
+    fireable(s,t,now=this.now,contact) {
       if(!t||!alive(t)||t.side===s.side)return false;
-      if(t.cloaked&&!this.inView(s,t))return false;
-      const c=this.seedShip(s).contacts.get(t.id);
+      const c=contact||this.seedShip(s).contacts.get(t.id);
       if(!c||now-c.seen>1.15)return false;
-      if(c.casualtyReport&&!c.direct)return false;
-      return c.direct?this.inView(s,t):now-c.reported<.9;
+      if(c.direct)return this.inView(s,t);
+      return !c.casualtyReport&&now-c.reported<.9&&(!t.cloaked||this.inView(s,t));
     }
     targets(s,now=this.now) {
       this.scan(s,now);const out=[];
-      for(const c of s.ai.contacts.values()){const t=this.byId.get(c.id);if(this.fireable(s,t,now))out.push(t);}
+      for(const c of s.ai.contacts.values()){
+        const t=this.byId.get(c.id);if(this.fireable(s,t,now,c))out.push(t);
+      }
       return out;
     }
     threat(s,now) {
@@ -424,6 +436,18 @@
           a.reason='Relief inbound. Closing to weapons range';
           return a.plan={goal:this.avoidField(s,goal),boost:1.3,mode:'SEARCH',target:a.target,reason:a.reason,slot:null,orbit:null,station:false};
         }
+      }
+      const route=st&&sq?.recovery;
+      if(route&&!warning&&!order&&!s.routing&&!a.response&&!s.vendetta&&
+        mode!=='EVADE'&&!(mode==='RETREAT'&&(s.hp<s.hpMax*.45||a.fear>.7))&&
+        !(c&&now-c.seen<3&&surface(s,c)<Math.max(1000,s.artilleryRange||0))){
+        // Each pilot flies toward the same moving rendezvous from its own position.
+        // A little lateral separation keeps the rendezvous clear of hull traffic.
+        const lane=Math.max(90,radius(s)*1.5)*a.lane;
+        goal=[route.x-route.dz*lane,route.y+a.vertical*80,route.z+route.dx*lane];
+        a.reason='Rejoining the fight with the squadron';
+        return a.plan={goal:this.avoidField(s,goal),boost:1.2,mode:'SEARCH',target:a.target,
+          reason:a.reason,recovering:true,slot:null,orbit:null,station:false};
       }
       if(order&&a.orderKind===order.kind&&!warning){
         const kind=order.kind,dir=s.side?-1:1;
@@ -739,7 +763,7 @@
       if(t.hero)amount*=.88;
       // A hull committed to a ram has diverted everything to its forward shields.
       if(t.ramming!=null)amount*=.4;
-      if(amount>0&&source&&source.side!==t.side&&this.story.ready)this.story.lastExchangeAt=now;
+      if(amount>0&&source&&source.side!==t.side&&this.story.ready)this.story.exchange(source,t,now);
       if(source&&source.ai){const a=source.ai;a.confidence=clamp(a.confidence+.009);}
       const ai=t.ai;if(ai)ai.fear=clamp(ai.fear+Math.min(.18,amount/Math.max(1,t.hpMax)*.6));
       return amount;
@@ -828,6 +852,12 @@
     ships(){return this.minds.ships;}
     ship(id){return id>=0?this.minds.ships[id]:null;}
     live(s){return !!s&&alive(s)&&!s.jumped;}
+    exchange(source,target,now){
+      this.lastExchangeAt=now;
+      const attacker=this.minds.squads[source.squad],defender=this.minds.squads[target.squad];
+      if(attacker){attacker.lastExchangeAt=now;attacker.recovery=null;attacker.approach=null;}
+      if(defender){defender.lastExchangeAt=now;defender.recovery=null;defender.approach=null;}
+    }
     // ---- setup, once the muster exists ----
     setup(env){
       // The same seed in a different matchup is a different war: mix in the fleets.
@@ -985,9 +1015,10 @@
     }
     squadMorale(sq,now){
       const members=sq.mem.map(id=>this.ship(id)).filter(s=>this.live(s)&&s.ai&&s.arr);
-      if(!members.length){sq.cx=null;return;}
+      if(!members.length){sq.cx=null;sq.approach=null;sq.recovery=null;return;}
       let x=0,y=0,z=0,fear=0;for(const s of members){x+=s.x;y+=s.y;z+=s.z;fear+=s.ai.fear;}
       const n=members.length;sq.cx=x/n;sq.cy=y/n;sq.cz=z/n;sq.fear=fear/n;
+      this.squadApproach(sq,members,now);
       const lead=members[0],d=this.doctrine(lead),st=this.sides[sq.side];
       // command() prunes the dead from sq.mem, so losses are counted against the original size.
       const lost=Math.max(0,(sq.size0||n)-sq.mem.filter(id=>{const s=this.ship(id);return s&&!s.dead;}).length);
@@ -1033,6 +1064,38 @@
           this.emit({type:'rally',side:sq.side,squad:sq.id,ship:lead.id,name:sq.name,anchor:st.flag,n,x:sq.cx,y:sq.cy,z:sq.cz,size:lead.slen});
         }
       }
+    }
+    squadApproach(sq,members,now){
+      const objective=this.objective;
+      // Only free combat patrols advance. Convoys, rescue work, defensive
+      // stations, and deliberate manoeuvres retain their own destinations.
+      if(!objective||objective.done||(objective.kind!=='ANNIHILATE'&&objective.kind!=='FLAGSHIP')||
+        sq.state!=='steady'||now-(sq.lastExchangeAt??-Infinity)<2||
+        members.every(m=>m.reliefGoal||m.routing||(m.ai.order&&m.ai.order.until>now))){
+        sq.approach=null;sq.recovery=null;return;
+      }
+      const center={x:sq.cx,y:sq.cy,z:sq.cz,side:sq.side};
+      const sector=this.minds.searchPoint(center);
+      const gap=sector?distance(center,sector):0;
+      if(gap<1100){
+        sq.approach=null;sq.recovery=null;return;
+      }
+      const leg=sq.approach;
+      if(!sq.recovery){
+        // Measure our own advance toward the previous fix. An enemy moving
+        // toward a stranded patrol must not keep resetting its clock.
+        if(!leg){sq.approach={since:now,sector,gap,gain:0};return;}
+        leg.gain+=leg.gap-distance(center,leg.sector);
+        leg.sector=sector;leg.gap=gap;
+        if(leg.gain>=120){
+          leg.since=now;leg.gain=0;return;
+        }
+        if(now-leg.since<45)return;
+      }
+      const dx=sector.x-center.x,dy=sector.y-center.y,dz=sector.z-center.z;
+      const step=850/gap,horizontal=Math.hypot(dx,dz)||1;
+      sq.recovery={x:center.x+dx*step,y:center.y+dy*step,z:center.z+dz*step,
+        dx:dx/horizontal,dz:dz/horizontal};
     }
     capitalCrisis(s,now){
       const frac=s.hp/Math.max(1,s.hpMax),a=s.ai;if(!a)return;
@@ -1097,7 +1160,7 @@
       // Witnesses: allies near the loss take it to heart, weighted by what was lost.
       const weight=t.hulls>=50?2.2:(t.hulls||t.slen>=180)?1.4:t.hero?1.2:.5;
       const hostile=killer&&killer.side!==t.side&&this.live(killer);
-      if(killer&&killer.side!==t.side){st.lossAt=now;this.lastExchangeAt=now;}
+      if(killer&&killer.side!==t.side){st.lossAt=now;this.exchange(killer,t,now);}
       for(const s of this.minds.nearby(t,1400))if(s.side===t.side&&s.ai&&distance(s,t)<1400){
         s.ai.witness=Math.min(4,(s.ai.witness||0)+weight);
         s.ai.shock=Math.min(5,(s.ai.shock||0)+weight);
@@ -1922,14 +1985,14 @@
     },
     // The formation this ship leads, if it is formed: its span for a loiter the wingmen can follow.
     leadsFormation(s){
-      if(s.reliefGoal)return null;
+      if(s.reliefGoal||s.ai?.plan?.recovering)return null;
       const sq=this.squads[s.squad],fm=sq&&sq.fm;
       if(!fm||fm.phase==='BREAK'||fm.lead!==s.id)return null;
       return fm.n>0?fm:null;
     },
     // A formation leader flies slow enough for the slowest wingman to hold station.
     leadCap(s,now){
-      if(s.reliefGoal)return Infinity;
+      if(s.reliefGoal||s.ai?.plan?.recovering)return Infinity;
       const sq=this.squads[s.squad],fm=sq&&sq.fm;
       if(!fm||fm.phase==='BREAK'||fm.lead!==s.id)return Infinity;
       return fm.n ? (fm.phase==='CRUISE'?fm.cruise:fm.gather) : Infinity;

@@ -65,3 +65,26 @@ test('a dense battle restores multisampling after frame time recovers',()=>{
   assert.equal(battle.run('denseSingleSample'),false);
   assert.equal(battle.run('qualityTier'),'medium');
 });
+
+test('dynamic resolution tone-maps at scene size and resolves FXAA across the full canvas',()=>{
+  const battle=loadBattle(),gl=battle.run('gl'),canvas={width:810,height:460};
+  const textures=[],viewports=[],texels=[];
+  gl.ACTIVE_UNIFORMS=2;
+  gl.getProgramParameter=(_,parameter)=>parameter===gl.ACTIVE_UNIFORMS?1:true;
+  gl.getActiveUniform=()=>({name:'uTexel'});
+  gl.getUniformLocation=(_,name)=>name;
+  gl.texImage2D=(_,level,format,w,h)=>textures.push([w,h]);
+  gl.viewport=(x,y,w,h)=>viewports.push([w,h]);
+  gl.uniform2f=(location,x,y)=>{if(location==='uTexel')texels.push([x,y]);};
+  const post=PX.create(gl,canvas);
+  post.settings.tier='low';
+  for(const scale of [.6,1,.75]){
+    const w=Math.round(canvas.width*scale),h=Math.round(canvas.height*scale);
+    post.resize(scale,'low');
+    assert.deepEqual(textures.at(-1),[w,h]);
+    post.begin();post.end(1/30,2);
+    assert.deepEqual(viewports.slice(-2),[[w,h],[canvas.width,canvas.height]]);
+    assert.deepEqual(texels.at(-1),[1/w,1/h]);
+  }
+  post.dispose();
+});

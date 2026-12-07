@@ -1,6 +1,6 @@
 /* One worker owns all ships. Rendering quality never changes population or damage. */
 'use strict';
-importScripts('./armada-total-war-sim.js?v=total-war-1');
+importScripts('./armada-total-war-sim.js?v=collision-2');
 let battle=null,generation=0,paused=true,inFlight=false,inFlightGeneration=-1,needsSnapshot=false,available=null,lastStepMs=0,stepAverage=0;
 const STEP=ArmadaTotalWarSim.STEP;
 function publish(){
