@@ -10,6 +10,7 @@ function harness(){
   function element(id){
     if(!elements.has(id))elements.set(id,{open:false,style:{},attributes:{},
       setAttribute(key,value){this.attributes[key]=value;},
+      setPointerCapture(){},
       addEventListener(type,fn){handlers.set(id+':'+type,fn);},
       showModal(){this.open=true;},close(){this.open=false;}});
     return elements.get(id);
@@ -77,4 +78,54 @@ test('typing, browser shortcuts and modal interaction do not take over the camer
   }
   const h=harness();h.element('fleetsDialog').open=true;
   h.emit('keydown',{code:'KeyW'});assert.equal(h.run('flightKeys.size'),0);
+});
+
+function offerCapital(h){
+  h.run(`snapshots.time=12;nextFocus=20000;
+    globalThis.capital={type:'death',kind:2,target:670,fleet:1,from:[4000,0,540],
+      velocity:[40,10,-20],time:12,duration:3,size:300};
+    directCamera([{...capital,from:[4700,0,540],target:680},capital],1100)`);
+}
+
+test('Action eases toward the nearest fresh capital, follows the breakup and returns to live fire',()=>{
+  const h=harness(),eye=h.eye();
+  offerCapital(h);
+  assert.equal(h.run('ArmadaTotalWar.diagnostics().breakupTarget'),670);
+  assert.deepEqual(h.eye(),eye,'no camera cut on destruction');
+  h.run('updateCamera(.1,1200,13.5)');
+  assert.deepEqual(Array.from(h.run('camera.desiredTarget')),[4060,15,510]);
+  assert.ok(h.run('camera.radius>810&&camera.radius<1300'));
+  assert.ok(h.run('camera.target[0]>3950&&camera.target[0]<4060'));
+  assert.equal(h.element('cameraSubtitle').textContent,'Hull breaking apart');
+  h.run('directCamera([capital,{...capital,target:671}],1350);updateCamera(.1,20000,14.9)');
+  assert.equal(h.run('breakupFocus.event.target'),670,'real time does not end a paused breakup');
+
+  h.run(`snapshots.time=15.05;updateCamera(.1,20100,15.05);
+    directCamera([capital,{...capital,target:671,time:15.05},
+      {type:'shot',fleet:1,kind:0,from:[4100,0,540],to:[4200,0,540]}],20100)`);
+  assert.equal(h.run('breakupFocus'),null);
+  assert.equal(h.run('camera.desiredRadius'),1300);
+  assert.deepEqual(Array.from(h.run('camera.desiredTarget')),[4130,0,540]);
+  assert.equal(h.element('cameraTitle').textContent,'In the crossfire');
+  h.run('snapshots.time=34;nextFocus=0;directCamera([capital],41000)');
+  assert.equal(h.run('breakupFocus'),null,'delayed duplicate never replays');
+  assert.deepEqual(Array.from(h.run('camera.desiredTarget')),[4130,0,540]);
+});
+
+test('cinematic focus respects camera selection, reduced motion, distance and manual override',()=>{
+  for(const setup of ["setCameraMode('action',1)","setCameraMode('overview')","setCameraMode('free')",
+    'reducedMotion.matches=true','session.userPaused=true','camera.target[0]=1000']){
+    const h=harness();h.run(setup);offerCapital(h);
+    assert.equal(h.run('breakupFocus'),null,setup);
+  }
+  for(const action of ['wheel','pointerdown','keydown','reduce']){
+    const h=harness();offerCapital(h);h.run('updateCamera(.1,1200,12.5)');
+    const current=h.eye();
+    if(action==='keydown')h.emit(action,{code:'KeyW'});
+    else if(action==='reduce')h.run('reducedMotion.matches=true;updateCamera(0,1200,12.5)');
+    else h.emit(action,{pointerType:'mouse',button:0,pointerId:1,clientX:20,clientY:20,deltaY:40},'battle');
+    assert.equal(h.run('breakupFocus'),null,action);
+    assert.deepEqual(h.eye(),current,'taking control keeps the current view');
+    assert.deepEqual(Array.from(h.run('camera.desiredTarget')),Array.from(h.run('camera.target')));
+  }
 });

@@ -1,4 +1,4 @@
-import {createWarRenderer} from './armada-total-war-render.js';
+import {createWarRenderer} from './armada-total-war-render.js?v=capital-breakup-1';
 
 const fleets=globalThis.ArmadaTotalWarFleets;
 const {SnapshotStore,SessionState,nearestShips,audibleEvents,FrameRateSampler,QualityGovernor}=globalThis.ArmadaTotalWarState;
@@ -7,11 +7,13 @@ const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const canvas=$('battle'),session=new SessionState(),snapshots=new SnapshotStore(COUNT);
 const number=new Intl.NumberFormat('en-US');
 const narrow=matchMedia('(max-width: 620px), (pointer: coarse)').matches;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const governor=new QualityGovernor(narrow?1:2);
 const frameSampler=new FrameRateSampler();
 let renderer=null,worker=null,failed=false,started=false,frameRate=0;
 let lastFrame=performance.now(),nextHud=0,nextAudioSelection=0,nextPrepare=0,nextFocus=0;
 let selectedFleet=-1,cameraMode='action',manualUntil=0,lastPrepareKey='',toastUntil=0;
+let breakupFocus=null,nextBreakupTime=0;
 let audio=null,audioLoaded=false,engineSelection=[],activeBeams=[];
 let seed=randomSeed(),lastStats={},snapshotMessages=0;
 const camera={eye:[0,0,0],target:[3950,0,540],desiredTarget:[3950,0,540],
@@ -40,7 +42,7 @@ function syncSession(){
 }
 
 function setCameraMode(mode,fleet=-1){
-  cameraMode=mode;selectedFleet=fleet;manualUntil=0;
+  breakupFocus=null;cameraMode=mode;selectedFleet=fleet;manualUntil=0;
   $('actionView').setAttribute('aria-pressed',String(mode==='action'));
   $('overviewView').setAttribute('aria-pressed',String(mode==='overview'));
   if(mode==='free'){
@@ -60,6 +62,11 @@ function setCameraMode(mode,fleet=-1){
   fleetRows.forEach((row,index)=>row.button.setAttribute('aria-pressed',String(index===fleet)));
 }
 function syncCameraCaption(){
+  if(breakupFocus){
+    $('cameraTitle').textContent=fleets[breakupFocus.event.fleet].short+' capital';
+    $('cameraSubtitle').textContent='Hull breaking apart';
+    return;
+  }
   if(cameraMode==='free'){
     $('cameraTitle').textContent='Free flight';
     $('cameraSubtitle').textContent='WASD to fly · Q/E down/up · Shift to boost';
@@ -68,7 +75,26 @@ function syncCameraCaption(){
   $('cameraTitle').textContent=cameraMode==='overview'?'The whole war':selectedFleet<0?'In the crossfire':fleets[selectedFleet].short+' in battle';
   $('cameraSubtitle').textContent=cameraMode==='overview'?'23 fleets. One battlefield.':selectedFleet<0?'Every fleet is in this fight.':'Following the nearest fighting.';
 }
-function updateCamera(dt,now){
+function releaseBreakup(manual){
+  if(!breakupFocus)return;
+  if(manual){
+    camera.desiredTarget.splice(0,3,...camera.target);
+    camera.desiredRadius=camera.radius;
+  }else{
+    camera.desiredRadius=breakupFocus.returnRadius;
+    nextFocus=0;
+  }
+  breakupFocus=null;syncCameraCaption();
+}
+function updateCamera(dt,now,sceneTime=snapshots.time){
+  if(breakupFocus){
+    const event=breakupFocus.event,age=Math.max(0,sceneTime-event.time);
+    if(reducedMotion.matches)releaseBreakup(true);
+    else if(age>=event.duration)releaseBreakup(false);
+    else for(let axis=0;axis<3;axis++){
+      camera.desiredTarget[axis]=event.from[axis]+(event.velocity?.[axis]||0)*age;
+    }
+  }
   if(cameraMode==='free'){
     const forward=Number(flightKeys.has('KeyW'))-Number(flightKeys.has('KeyS'));
     const right=Number(flightKeys.has('KeyD'))-Number(flightKeys.has('KeyA'));
@@ -85,7 +111,8 @@ function updateCamera(dt,now){
       }
     }
   }
-  const blend=1-Math.exp(-dt/.9),zoomBlend=1-Math.exp(-dt/.65);
+  const panTime=breakupFocus ? .45 : .9;
+  const blend=1-Math.exp(-dt/panTime),zoomBlend=1-Math.exp(-dt/.65);
   for(let axis=0;axis<3;axis++)camera.target[axis]+=(camera.desiredTarget[axis]-camera.target[axis])*blend;
   camera.radius+=(camera.desiredRadius-camera.radius)*zoomBlend;
   if(cameraMode==='overview'&&now>manualUntil)camera.yaw+=dt*.012;
@@ -96,11 +123,32 @@ function updateCamera(dt,now){
   camera.eye[2]=camera.target[2]+Math.sin(camera.yaw)*flat;
 }
 function directCamera(events,now){
-  if(cameraMode!=='action'||now<nextFocus||now<manualUntil)return;
+  if(cameraMode!=='action'||now<manualUntil||pointers.size||session.paused||breakupFocus)return;
+  // A nearby capital can interrupt an ordinary shot without crossing the
+  // battlefield. Keep the current viewing angle and ease toward its wreck.
+  const sceneTime=snapshots.time;
+  if(selectedFleet<0&&!reducedMotion.matches&&sceneTime>=nextBreakupTime){
+    let nearest=Math.min(1000,camera.radius*.65),capital=null;
+    for(const event of events||[]){
+      if(event.type!=='death'||event.kind!==2||!fleets[event.fleet]||!event.from||!(event.duration>0))continue;
+      const age=sceneTime-event.time;
+      if(!(age>=0&&age<Math.min(.45,event.duration)))continue;
+      const distance=Math.hypot(event.from[0]-camera.target[0],event.from[1]-camera.target[1],event.from[2]-camera.target[2]);
+      if(distance<nearest){nearest=distance;capital=event;}
+    }
+    if(capital){
+      breakupFocus={event:capital,returnRadius:camera.desiredRadius};
+      camera.desiredRadius=clamp(capital.size*2.7,520,1100);
+      nextBreakupTime=sceneTime+18;syncCameraCaption();return;
+    }
+  }
+  if(now<nextFocus)return;
   let choice=null,best=-Infinity;
   for(const event of events||[]){
     if(!event.from||event.type!=='shot'&&event.type!=='death')continue;
     if(selectedFleet>=0&&event.fleet!==selectedFleet)continue;
+    if(selectedFleet<0&&sceneTime<nextBreakupTime&&event.type==='death')continue;
+    if(event.type==='death'&&sceneTime-event.time>=event.duration)continue;
     const distance=Math.hypot(event.from[0]-camera.target[0],event.from[1]-camera.target[1],event.from[2]-camera.target[2]);
     if(selectedFleet<0&&distance>2800)continue;
     const score=(event.type==='death'?900:0)+(event.kind||0)*160-distance;
@@ -192,6 +240,7 @@ function updateAudio(frame,dt,now){
 function startNewWar(){
   if(!worker||failed)return;
   seed=randomSeed();snapshots.beginReset();renderer.reset();activeBeams=[];engineSelection=[];
+  nextBreakupTime=0;
   nextAudioSelection=nextPrepare=nextHud=0;lastPrepareKey='';flightKeys.clear();setCameraMode(cameraMode==='free'?'action':cameraMode);
   worker.postMessage({type:'reset',seed,perFleet:PER_FLEET,fleets,paused:session.paused});
 }
@@ -216,9 +265,10 @@ function animate(now){
   requestAnimationFrame(animate);
   const elapsed=(now-lastFrame)/1000;lastFrame=now;
   if(failed||document.hidden||!renderer)return;
-  const dt=clamp(elapsed,0,.1);updateCamera(dt,now);
-  if(snapshots.ready){
-    const frame=snapshots.frame(now);frame.eye=camera.eye;frame.target=camera.target;
+  const dt=clamp(elapsed,0,.1),frame=snapshots.ready?snapshots.frame(now):null;
+  updateCamera(dt,now,frame?.time);
+  if(frame){
+    frame.eye=camera.eye;frame.target=camera.target;
     renderer.render(frame);updateAudio(frame,dt,now);
     if(!session.paused){
       const sample=frameSampler.sample(elapsed);
@@ -249,6 +299,7 @@ document.addEventListener('focusin',()=>flightKeys.clear());
 const pointers=new Map();let pinchDistance=0;
 canvas.addEventListener('pointerdown',event=>{
   if(event.pointerType==='mouse'&&event.button!==0)return;
+  releaseBreakup(true);
   pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});canvas.setPointerCapture(event.pointerId);
   if(pointers.size===2){const values=[...pointers.values()];pinchDistance=Math.hypot(values[0].x-values[1].x,values[0].y-values[1].y);}
   manualUntil=performance.now()+20000;
@@ -267,7 +318,8 @@ canvas.addEventListener('pointermove',event=>{
 function endPointer(event){pointers.delete(event.pointerId);pinchDistance=0;}
 canvas.addEventListener('pointerup',endPointer);canvas.addEventListener('pointercancel',endPointer);canvas.addEventListener('lostpointercapture',endPointer);
 canvas.addEventListener('wheel',event=>{
-  event.preventDefault();camera.desiredRadius=clamp(camera.desiredRadius*Math.exp(clamp(event.deltaY,-200,200)*.0015),160,22000);
+  event.preventDefault();releaseBreakup(true);
+  camera.desiredRadius=clamp(camera.desiredRadius*Math.exp(clamp(event.deltaY,-200,200)*.0015),160,22000);
   manualUntil=performance.now()+20000;
 },{passive:false});
 canvas.addEventListener('contextmenu',event=>event.preventDefault());
@@ -290,7 +342,7 @@ window.addEventListener('pageshow',()=>{session.hidden=document.hidden;syncSessi
 globalThis.ArmadaTotalWar=Object.freeze({diagnostics:()=>({ready:started,count:COUNT,perFleet:PER_FLEET,
   alive:snapshots.counts.reduce((sum,count)=>sum+count,0),counts:snapshots.counts.slice(),generation:snapshots.generation,
   snapshots:snapshotMessages,time:snapshots.time,fps:frameRate,tier:governor.tier,paused:session.paused,
-  userPaused:session.userPaused,sound:session.sound,selectedFleet,cameraMode,
+  userPaused:session.userPaused,sound:session.sound,selectedFleet,cameraMode,breakupTarget:breakupFocus?.event.target??null,
   worker:{...snapshots.stats},renderer:{...lastStats},audio:audio?.stats()||null})});
 
 async function boot(){

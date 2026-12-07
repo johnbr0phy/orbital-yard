@@ -27,7 +27,7 @@ model for every ship.
 | Control | Result |
 | --- | --- |
 | New war | Restarts all 23 fleets at 600 ships each, using a new seed. |
-| Action | Moves the camera into nearby exchanges. |
+| Action | Follows nearby exchanges and holds briefly on a capital as it breaks apart. |
 | Overview | Shows the whole battlefield. |
 | Fleets | Opens standings; choose a faction to follow its fighting. |
 | Pause / Resume | Stops or resumes the simulation and sound. |
@@ -39,7 +39,8 @@ model for every ship.
 | Pinch or scroll | Changes the camera distance. |
 
 Keyboard flight keeps the current viewpoint and stops automatic camera tracking.
-Choose Action, Overview, or a fleet to resume automatic viewing.
+Choose Action, Overview, or a fleet to resume automatic viewing. With reduced motion
+enabled, Action stays on the exchange during a capital breakup.
 
 Canvas taps do not open a menu or unmute sound. Mobile controls use a compact two-row
 dock, 44-pixel tap targets, safe-area spacing, and a bounded fleet dialog. Returning
@@ -85,8 +86,10 @@ Only active buffer prefixes upload to the GPU.
 | Balanced | 1,400 | 1,200 | 150 | 1.00 |
 | High | 2,600 | 2,200 | 240 | 1.25 |
 
-Each explosion uses at most seven flash or fragment sprites. Laser ribbons and
-sprite effects share batches. There is no postprocessing bloom or shadow pass.
+Capital losses have two magazine ruptures. Faction-colored fragments carry the
+hull's momentum through the blast. Each explosion uses at most seven sprites.
+The Canvas map marks the drifting wreck with an expanding faction-colored ring.
+Laser ribbons and sprite effects are batched.
 Sustained low FPS lowers detail, effect budgets, and resolution. Recovery requires
 sustained headroom and a cooldown. None of these changes reduces the population.
 
