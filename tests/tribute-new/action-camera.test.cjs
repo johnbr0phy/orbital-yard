@@ -25,3 +25,36 @@ test('interiors introduce the same captain and cockpit between exterior shots wi
 test('interior camera stays ahead of actual hull bounds and exits when its captain dies',()=>{
  const b=scene();assert.ok(b.run(`(()=>{window.ArmadaCrew={drawInterior(){}};warT0=-100;updateActionCamera(20,0);cinemaStart(actionCamera,{kind:'cockpit',subject:2,partner:6},ships,20);updateActionCamera(20,.016);const s=ships[2],forward=[Math.cos(s.yaw),0,Math.sin(s.yaw)],eye=[cam.ex,cam.ey,cam.ez],clear=cinemaCorners(s,20).every(p=>V.dot(V.sub(eye,p),forward)>0);s.dead=true;s.deadT=20;updateActionCamera(20.1,.1);return clear&&!cinemaInteriorKind(actionCamera.kind)&&pilotId==null&&sel==null;})()`));
 });
+
+test('capital and duel shots frame both aspect ratios on the first frame after rotation',()=>{
+  for(const kind of ['capital','duel']){
+    const b=scene();
+    assert.ok(b.run(`(()=>{
+      warT0=-100;updateActionCamera(20,0);
+      cinemaStart(actionCamera,{kind:'${kind}',subject:0,partner:4},ships,20);
+      cvs.width=360;cvs.height=800;
+      updateActionCamera(20,1/60);
+      return ships.filter(s=>s.id===0||('${kind}'==='duel'&&s.id===4)).every(${visible});
+    })()`));
+  }
+});
+test('a distant chase target dying does not trigger a pullback on its pursuer',()=>{
+  const b=scene();
+  assert.ok(b.run(`(()=>{
+    warT0=-100;updateActionCamera(20,0);
+    cinemaStart(actionCamera,{kind:'chase',subject:2,partner:6},ships,20);
+    ships[6].dead=true;ships[6].deadT=20;ships[6].x=5000;
+    updateActionCamera(20,.1);
+    return actionCamera.payoff==null&&actionCamera.revealAt==null;
+  })()`));
+});
+test('a paused director holds its composition and never resumes over free flight',()=>{
+  const b=scene();
+  assert.ok(b.run(`(()=>{
+    warT0=-100;updateWatchCamera(20,.1);
+    const before=JSON.stringify(cam);warClock.rate=0;
+    for(let i=0;i<100;i++)updateWatchCamera(20,.1);
+    warClock.rate=1;watchMode='free';updateWatchCamera(30,.1);
+    return before===JSON.stringify(cam);
+  })()`));
+});

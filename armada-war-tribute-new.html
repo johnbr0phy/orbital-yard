@@ -517,6 +517,93 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
 @media(max-width:360px){#pick .cols{grid-template-columns:1fr}#pick .fleetInfo{min-height:0}#quickBar>button,#quickBar>details>summary{padding:0 8px}#quickBar>#bCurate{padding:0 10px}}
 </style>
 <link rel="stylesheet" href="armada-mobile-ui.css?v=mobile-menus-1">
+
+<style>
+/* Tribute New touch layout, scoped here because Three shares the base menus. */
+body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
+@media(max-width:700px),(max-height:500px),(pointer:coarse){
+  :root{
+    --edge-x:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
+    --edge-y:calc(10px + env(safe-area-inset-bottom));
+  }
+  button,summary,.total-war-link{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  #warMenu{background:radial-gradient(ellipse at 68% 22%,#20456880,transparent 65%),linear-gradient(#08121cef,#060b12)}
+  .warMenuPanel .eyebrow{display:flex;align-items:center;gap:12px;color:#afd6ff}
+  .warMenuPanel .eyebrow::after{content:"";height:1px;flex:1;background:linear-gradient(90deg,#80bfff80,transparent)}
+  .warMenuChoices #menuCurate::after,#pickGo::after{content:"";width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+  #pick .sizes button{min-width:44px}
+  #pick .col label{display:flex;align-items:center;gap:8px}
+  #pick .col label::before{content:"";width:12px;height:3px;background:#96ceff}
+  #pick .col+.col label::before{background:#ffb27c}
+  #quickBar{
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;
+    left:var(--edge-x);right:var(--edge-x);width:auto;max-width:408px;margin:0 auto;transform:none;
+    box-sizing:border-box;bottom:var(--edge-y);padding:5px;
+    background:#0a131ff2;border-color:#aecdea50;box-shadow:0 6px 24px #0007;
+  }
+  #quickBar>button,#quickBar>details>summary,#quickBar>#bCurate{
+    display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
+    padding:0;min-height:50px;width:100%;font:600 12px/1.1 system-ui;
+  }
+  #quickBar>button::before,#quickBar>details>summary::before{
+    content:"";width:19px;height:19px;background:currentColor;
+    -webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat;
+  }
+  #bCurate{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 2 21 21 12 17 3 21Z M12 17V9'/%3E%3C/svg%3E")}
+  #quickPause{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 3h5v18H5zM14 3h5v18h-5z'/%3E%3C/svg%3E")}
+  #quickPause[aria-pressed=true]{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 2 21 12 5 22Z'/%3E%3C/svg%3E")}
+  #quickMute{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 9H6L12 4V20L6 15H2Z M15 8Q19 12 15 16M18 5Q25 12 18 19'/%3E%3C/svg%3E")}
+  #quickMute[aria-pressed=true]{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 9H6L12 4V20L6 15H2Z M16 9L22 15M16 15L22 9'/%3E%3C/svg%3E")}
+  #battleOptions>summary{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' stroke-width='2'%3E%3Cpath d='M2 5H22M2 12H22M2 19H22'/%3E%3Ccircle cx='7' cy='5' r='2'/%3E%3Ccircle cx='17' cy='12' r='2'/%3E%3Ccircle cx='10' cy='19' r='2'/%3E%3C/svg%3E")}
+  #quickBar #battleOptions[open]>summary,#quickBar #quickPause[aria-pressed=true]{color:#b8deff;background:#254564}
+  #quickBar #quickMute[aria-pressed=true]{color:#ffd19f}
+  #quickBar>button:active,#quickBar>details>summary:active,#flightTouch button:active,#pick button:active{filter:brightness(1.35);box-shadow:inset 0 0 0 2px #aad5ff}
+  #battleOptions #bar{position:fixed;left:var(--edge-x);right:var(--edge-x);width:auto;max-width:460px;margin:auto;bottom:calc(72px + var(--edge-y));max-height:calc(100dvh - 86px - var(--edge-y) - env(safe-area-inset-top))}
+  #bar #bcSpeed button,#bar #watchDock button,#bar .optionActions button,#bar .optionActions #bRand{min-width:44px;min-height:44px}
+  #bar #watchDock button[aria-pressed=true],#bar #bcSpeed button.on{background:var(--accent);color:#0a1725}
+  #uiBack{right:var(--edge-x);bottom:var(--edge-y);min-height:44px}
+  #bcTop,body.battle-details #bcTop{
+    width:min(540px,calc(100vw - 2 * var(--edge-x)));top:calc(8px + env(safe-area-inset-top));
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;padding:8px 12px;
+    background:#07111ded;border:1px solid #aecdea38;
+  }
+  .bcBar{grid-column:1/-1;order:3}
+  .bcSide{gap:5px}
+  .bcSide.a .bcCount{margin-left:auto}
+  .bcSide.b .bcCount{margin-right:auto}
+  .bcCount{font-variant-numeric:tabular-nums}
+  .bcAlly{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body:not(.away) #card{max-height:min(40dvh,calc(100dvh - 160px - var(--edge-y) - env(safe-area-inset-top)));bottom:calc(72px + var(--edge-y));padding:12px}
+  #card h2{margin-right:50px}
+  #card summary,#card #brainSensors{min-height:44px;line-height:44px}
+  #crewPortrait{float:left;width:32%;margin:8px 12px 6px 0}
+  #crewName{margin-top:8px}
+  #card details{clear:both}
+  body.piloting #bcTop,.flightHelp,#helmLeave{display:none}
+  #flightTouch{
+    display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;
+    left:var(--edge-x);right:var(--edge-x);bottom:var(--edge-y);max-width:480px;margin:auto;
+  }
+  #flightTouch button{min-height:44px;padding:2px;font-size:12px;touch-action:none;background:#0a1725e6;border-color:#adc9e566}
+  #flightTouch [data-flight=" "]{background:#ffd1a6;color:#261303;font-weight:bold}
+  #cockpitHud #flightStatus{bottom:calc(150px + var(--edge-y));max-width:95%;width:max-content;text-align:center}
+  #helmPortrait{bottom:calc(180px + var(--edge-y))}
+}
+@media(max-height:540px) and (min-width:550px){
+  #flightTouch{grid-template-columns:repeat(8,minmax(0,1fr));max-width:720px}
+  #flightTouch #flightExit{grid-column:span 2}
+  #cockpitHud #flightStatus{bottom:calc(96px + var(--edge-y))}
+}
+@media(max-height:620px){
+  #helmPortrait{display:none}
+  #flightReadouts,#flightTarget{top:calc(8px + env(safe-area-inset-top));font-size:10px;line-height:1.3}
+  #flightReadouts{left:var(--edge-x)}#flightTarget{right:var(--edge-x)}
+}
+@media(max-width:360px){
+  #quickBar>button,#quickBar>details>summary,#quickBar>#bCurate,#flightTouch button{font-size:11px}
+  .warMenuChoices .total-war-link{flex-wrap:wrap;gap:3px}
+}
+</style>
 </head>
 <body class="menu-start">
 <canvas id="gl"></canvas>
@@ -602,7 +689,7 @@ body.battle-details #bcTop{width:min(680px,calc(100vw - 32px))}
 <script src="armada-post-new.js?v=adaptive-targets-3"></script>
 <script src="armada-broadcast-new.js?v=tribute-polish-1"></script>
 <script src="armada-replay-new.js?v=inertial-replay-1"></script>
-<script src="armada-audio-new.js?v=thruster-combat-2"></script>
+<script src="armada-audio-new.js?v=cinema-combat-3"></script>
 <script src="armada-cosmos-new.js?v=mobile-menus-1"></script>
 <script>
 "use strict";
@@ -12946,6 +13033,21 @@ function compile(vs,fs){
   return p;
 }
 /* one ship, one draw: local mesh, a heading and a berth as uniforms */
+// Keep the same lighting direction and depth cue through a hull's LOD change.
+const fleetLightGLSL=`
+float hullShade(float key,float fill,float up){
+  return .17+.66*key+.22*fill+.11*(up*.5+.5);
+}
+vec3 hullRim(vec3 n,vec3 view,vec3 ink,float key,vec3 fill,vec3 sun){
+  float dark=1.0-smoothstep(.18,.45,dot(ink,vec3(.2126,.7152,.0722)));
+  float edge=1.0-clamp(dot(n,view),0.0,1.0);
+  // Broad blue bounce in shadow, a fine, warm glint on the star-facing edge.
+  return edge*edge*(fill*vec3(.55,.68,.95)*(.14+.20*dark)+sun*key*edge*.38);
+}
+vec3 hullDepth(vec3 col,vec3 sky,float d){
+  float veil=1.0-exp(-d);
+  return mix(col,sky,veil*.85);
+}`;
 const shipProg=compile(`#version 300 es
 layout(location=0) in vec3 aP;
 layout(location=1) in float aEdge;
@@ -13031,6 +13133,7 @@ uniform float uFog,uIn,uHurt,uTone,uCloak,uT,uHeat;
 // nebula / planet bounce, eclipses by worlds, one explosion light.
 uniform vec3 uSunDir,uSunCol,uFillDir,uFillCol,uFogCol,uPtCol;uniform vec4 uOcc[4],uPt;uniform float uOccN;
 out vec4 o;
+${fleetLightGLSL}
 void main(){
   if(vGrain>uIn)discard;
   vec3 N=normalize(cross(dFdx(vW),dFdy(vW)));
@@ -13042,7 +13145,7 @@ void main(){
   float d=max(dot(N,uSunDir),0.0)*sunSeen;
   float f=max(dot(N,uFillDir),0.0);
   // Back-lit hulls keep their form: a stronger fill than the old fixed rig.
-  float shade=(0.19+0.62*d+0.26*f+0.10*(N.y*0.5+0.5))*uTone;
+  float shade=hullShade(d,f,N.y)*uTone;
   /* a hit rings the whole hull for a breath */
   shade=mix(shade,1.0,uHurt);
   vec3 col=mix(uBg,uInk,clamp(shade,0.0,1.0));
@@ -13131,8 +13234,7 @@ void main(){
   // Key light tint (warm where the sun lands, the fill's colour elsewhere),
   // then a cool rim that separates dark hulls from black space.
   col*=mix(uFillCol,uSunCol,clamp(d*1.6,0.0,1.0));
-  float dark=1.0-smoothstep(.18,.45,dot(uInk,vec3(.2126,.7152,.0722)));
-  col+=uFillCol*vec3(.55,.65,.85)*pow(1.0-max(dot(N,Vd),0.0),2.5)*(.10+.24*dark)*(1.0-uMaterial.w*.6);
+  col+=hullRim(N,Vd,uInk,d,uFillCol,uSunCol)*(1.0-uMaterial.w*.6);
   if(uPt.w>0.0){vec3 L=uPt.xyz-vW;float dl=length(L),fall=max(0.0,1.0-dl/uPt.w);col+=uInk*uPtCol*max(dot(N,L/max(dl,1e-3)),0.0)*fall*fall;}
   // Wreckage stays readable against space under the tone curve: a cool edge lift.
   if(uMaterial.w>0.5){float wr=pow(1.0-max(dot(N,Vd),0.0),1.8);col+=vec3(.20,.22,.27)*(.05+wr*.30)*(uHeat>0.0?1.0:.8);}
@@ -13144,7 +13246,6 @@ void main(){
     vec3 hot=mix(vec3(.42,.05,.01),vec3(1.35,.60,.16),uHeat*uHeat);
     col+=hot*glow*(.86+.14*sin(uT*7.0+vGrain*25.0));
   }
-  float fog=1.0-exp(-length(uEye-vW)*uFog);
   float a=1.0;
   if(uCloak>0.001){
     /* predator glass: the hull is mostly the sky, a crawling interference
@@ -13159,7 +13260,7 @@ void main(){
     col=mix(uBg,glass,clamp(vis,0.0,1.0));
     a=mix(1.0,clamp(0.10+fres*0.55+glint*0.35+band*0.08,0.08,0.62),uCloak);
   }
-  o=vec4(mix(col,uFogCol,fog*0.85),a);
+  o=vec4(hullDepth(col,uFogCol,length(uEye-vW)*uFog),a);
 }`);
 const SU={trim:0,accent:0,paint:0,paintOffset:0,material:0,vp:0,pos:0,yaw:0,rot:0,anim:0,t:0,eye:0,ink:0,bg:0,fog:0,inz:0,hurt:0,tone:0,cloak:0,
   sunDir:0,sunCol:0,fillDir:0,fillCol:0,fogCol:0,occ:0,occN:0,pt:0,ptCol:0,heat:0};
@@ -13183,7 +13284,7 @@ out float vA;out float vC;out float vO;out float vSeed;
 void main(){
   float age=uT-aF.w;
   float kind=aS.y;
-  float life=kind>16.5&&kind<17.5?.075:kind>15.5&&kind<16.5?1.05:kind>=29.5&&kind<35.5?(kind<30.5?.7:kind<34.5?1.8:.55):kind>=10.0?1.35:kind>2.5?2.15:kind>1.5?1.25:0.8;
+  float life=kind==18.0?.20:kind>16.5&&kind<17.5?.075:kind>15.5&&kind<16.5?1.05:kind>=29.5&&kind<35.5?(kind<30.5?.7:kind<34.5?1.8:.55):kind>=10.0?1.35:kind>2.5?2.15:kind>1.5?1.25:0.8;
   if(age<0.0||age>life){gl_Position=vec4(2.0,2.0,2.0,1.0);gl_PointSize=0.0;vA=0.0;vC=0.0;vO=0.0;vSeed=0.0;return;}
   gl_Position=uVP*vec4(aF.xyz,1.0);
   float o2=age/life;
@@ -13191,6 +13292,10 @@ void main(){
   vC=kind;vO=o2;vSeed=aS.z;
   gl_PointSize=clamp(aS.x*(kind>1.5&&kind<2.5?.45+2.4*sqrt(o2):0.25+2.6*o2)*uPx/max(gl_Position.w,1.0),1.0,kind>=10.0?420.0:kind>2.5?640.0:kind>1.5?760.0:320.0);
   if(kind>15.5&&kind<17.5){vA=kind>16.5?pow(1.0-o2,2.0):exp(-o2*3.0);gl_PointSize=clamp(aS.x*(.75+.25*o2)*uPx/max(gl_Position.w,1.0),1.0,420.0);}
+  if(kind==18.0){
+    vA=exp(-4.5*o2)*(1.0-smoothstep(.7,1.0,o2));
+    gl_PointSize=clamp(aS.x*(.72+.75*o2)*uPx/max(gl_Position.w,1.0),1.0,360.0);
+  }
   if(kind>11.5&&kind<12.5)gl_PointSize=clamp(aS.x*(1.1-.7*o2)*uPx/max(gl_Position.w,1.0),1.0,240.0);
   if(kind>29.5&&kind<35.5){vA=1.0;gl_PointSize=clamp(aS.x*(kind<30.5?.35+1.65*o2:kind<34.5?.9+.2*o2:.6+.5*o2)*uPx/max(gl_Position.w,1.0),1.0,720.0);}
   if(kind>=20.0&&kind<29.5){vA=1.0;gl_PointSize=clamp(aS.x*uPx/max(gl_Position.w,1.0),1.0,72.0);}
@@ -13229,7 +13334,7 @@ void main(){
     if(r>1.0)discard;
     float core=exp(-r*r*28.0),halo=exp(-r*r*7.0);
     vec3 charge=mix(vec3(.18,.55,.76),vec3(.84,.96,1.0),core*(.35+.65*vSeed));
-    o=vec4(charge*(1.0+uHdr*2.5*vSeed*vSeed*core),(halo*.32+core*.65)*(.18+.82*vSeed));return;
+    o=vec4(charge*(1.0+uHdr*2.5*vSeed*vSeed*core),(halo*.32+core*.65+exp(-abs(d.y)*55.0-r*r*3.4)*vSeed*.48)*(.18+.82*vSeed));return;
   }else if(vC>=20.0){
     if(r>1.0)discard;
     // Drive colour per fleet, encoded in the kind's hundredths (20.06 = Rebel).
@@ -13239,6 +13344,15 @@ void main(){
     // Three nested sprites per outlet stack additively: keep drives at
     // display energy so a Star Destroyer's stern glows blue, not white.
     o=vec4(flame,exp(-r*r*6.0)*(1.0-vSeed*.8)*.5);return;
+  }else if(vC==18.0){
+    // A short diffraction streak local to the impact. The seed selects
+    // siege, ion, salvo or the turbulent edge of a plasma strike.
+    if(r>1.0)discard;
+    vec3 tint=vSeed<.5?vec3(1.0,.49,.14):vSeed<1.5?vec3(.2,.73,1.0):vSeed<2.5?vec3(1.0,.21,.055):vec3(1.0,.66,.08);
+    float core=exp(-r*r*19.0);
+    float ray=exp(-abs(d.y)*76.0)*(1.0-smoothstep(.0,1.0,r));
+    if(vSeed>2.5)ray=exp(-r*r*4.5)*(.55+.25*sin(7.0*a+vO*8.0));
+    o=vec4(mix(tint,vec3(1.0,.99,.94),core)*(1.0+uHdr*1.6*core),vA*(.95*core+.62*ray));return;
   }else if(vC>15.5&&vC<17.5){
     if(r>1.0)discard;
     if(vC>16.5){float core=exp(-r*r*19.0);o=vec4(mix(vec3(1.0,.65,.28),vec3(1.0,.98,.92),core)*(1.0+uHdr*core),exp(-r*r*7.0)*vA);return;}
@@ -13302,13 +13416,15 @@ void main(){
     // White-hot at birth, fire within a tenth of a second, ember and broken
     // grain as it thins. A lobed, feathered body: no flat disc, no clean ring.
     if(r>1.0)discard;
-    float heat=exp(-vO*6.0);
+    float heat=exp(-vO*10.0);
     vec3 fire=mix(vec3(.86,.22,.05),vec3(1.0,.70,.28),heat);
     fire=mix(fire,vec3(1.0,.97,.90),exp(-r*r*5.0)*heat);
     float grain=.60+.40*sin(d.x*23.0+vSeed*41.0)*sin(d.y*19.0-vSeed*29.0+vO*4.0);
     float body=(1.0-smoothstep(.30,1.0,r))*mix(1.0,grain,clamp(vO*3.0,0.0,1.0));
     float hot=exp(-r*r*5.0);
-    o=vec4(fire*(1.0+uHdr*2.2*hot*heat),(body*.82+hot*.45)*vA);return;
+    // As the shell cools, open gaps through to the tumbling fragments.
+    float cavity=smoothstep(.06,.34,vO)*(1.0-smoothstep(.0,.75,r));
+    o=vec4(fire*(1.0+uHdr*1.8*hot*heat),(body*.82+hot*.45)*vA*(1.0-.85*cavity));return;
   }else col=mix(uC0,uC1,vC);
   if(r>1.0)discard;
   float core=exp(-r*r*7.0);
@@ -17154,9 +17270,17 @@ function flashPosition(f,now,list=ships){
   const age=f.vx===undefined?0:Math.max(0,now-f.t0);
   return [f.x+(f.vx||0)*age,f.y+(f.vy||0)*age,f.z+(f.vz||0)*age];
 }
+const coarseBlasts=typeof matchMedia==="function"&&matchMedia("(pointer:coarse)").matches;
+function modestBlasts(){return coarseBlasts||innerWidth<760||reducedMotion||qualityTier==="low";}
+function burstGlint(p,now,size,style,velocity){
+  const f=flash(...p,now,size,18,velocity);
+  f.seed=style==="ion"?1:style==="salvo"?2:style==="sweep"?3:0;
+  return f;
+}
 function muzzleFlash(s,muz,now,heavy=false){
   const p=weaponMuzzle(s,muz,now),profile=weaponProfile(s);
-  const f=flash(...p,now,Math.max(2,Math.min(heavy?28:12,profile.width*(heavy?9:6))),17);
+  const f=heavy?burstGlint(p,now,Math.max(22,Math.min(112,profile.width*16)),s.arsenal?.signature?.style):
+    flash(...p,now,Math.max(2,Math.min(12,profile.width*6)),17);
   f.hull=s.id;f.local=weaponLocal(s,p,now);
 }
 function impactNormal(t,point,now){
@@ -17195,7 +17319,7 @@ function ruptureProfile(s){
   return {style,kind:deathEffectKind(s.race),fragmentK:crystal?1.28:organic?.8:reactor?1.12:1,
     thermal:organic?.72:reactor?.85:1,variant:((s.seed||0)>>>11)%4,pattern:((s.seed||0)>>>7)%4};
 }
-function effectLife(kind){return kind===17?.075:kind===16?1.05:kind>=30&&kind<36?(kind<31?.7:kind<35?1.8:.55):kind>=10?1.35:kind>2.5?2.15:kind>1.5?1.25:.8;}
+function effectLife(kind){return kind===18?.20:kind===17?.075:kind===16?1.05:kind>=30&&kind<36?(kind<31?.7:kind<35?1.8:.55):kind>=10?1.35:kind>2.5?2.15:kind>1.5?1.25:.8;}
 // Three nested glow samples per outlet; shared flash buffer and draw call, no particles.
 function appendEngineBurns(now,planes,offset){
   let count=0;
@@ -17287,49 +17411,54 @@ function deathFlourish(t,now){
   const L=t.slen||20,big=L>=180,mid=L>=60,signature=ruptureProfile(t),pattern=signature.pattern;
   t.ruptureStyle=signature.style;t.rupturePattern=pattern;
   const R=Math.max(30,Math.min(1400,big?L*.72:L*2.2)),way=[t.dvx||0,t.dvy||0,t.dvz||0];
-  // A brief white attack gives way to separate hot gas lobes and visible wrecks.
-  // Sister ships can vent, unzip along the keel, or lose two reactor sections.
-  flash(t.x,t.y,t.z,now,R*.6,17,way);
-  flash(t.x,t.y,t.z,now,R*signature.thermal,2,way);
-  flash(t.x,t.y,t.z,now+.035,R*.95,signature.kind,way);
-  if(mid){
-    const cores=pattern===3?2:1;
-    for(let i=0;i<cores;i++){
-      const local=[pattern===3?(i?1:-1)*L*.22:(pattern===2?-.16:.1)*L,0,0],delay=.10+i*.12;
-      const p=V.add(gunWorld(t,local,now,true),V.mul(way,delay));
-      flash(...p,now+delay,R*(pattern===3?.55:.75),2,way);
+  // A fighter pops in one beat. Frigates split port/starboard. Capital
+  // ships unzip in groups, then leave a single dull flare in the wreck.
+  const compact=modestBlasts(),center=[t.x,t.y,t.z],cap=compact?520:1550;
+  flash(...center,now,R*.76,17,way);
+  flash(...center,now,R*signature.thermal,2,way);
+  flash(...center,now+.035,R*.95,signature.kind,way);
+  if(mid&&!reducedMotion)burstGlint(center,now,R*1.54,signature.style==="crystal"?"ion":"siege",way);
+
+  // Fragments inherit the parent velocity. Each breach throws a narrow
+  // fan along its own hull-space normal, leaving space between jets.
+  function jet(p,axis,delay,count,reach){
+    if(beams.length>=cap)return;
+    const [u,v]=basis(axis);
+    for(let j=0;j<count&&beams.length<cap;j++){
+      const dir=V.norm(V.add(axis,V.add(V.mul(u,Math.random()-.5),V.mul(v,Math.random()-.5))));
+      const life=.24+Math.random()*.27,k=reach*(.35+Math.random()*.8);
+      beams.push({a:p,b:V.add(p,V.add(V.mul(dir,k),V.mul(way,life))),t0:now+delay,life,spark:true,ejecta:true});
     }
   }
-  // Vents leave the hull in its own frame and carry the wreck's momentum.
-  const vents=big?(pattern===1?6:4):mid?3:2;
+  const vents=big?(compact?4:6):mid?3:2;
   for(let i=0;i<vents;i++){
     const angle=(i/vents+pattern*.17)*Math.PI*2,cy=Math.cos(angle),sz=Math.sin(angle);
-    const local=[(i/Math.max(1,vents-1)-.5)*L*.65,cy*(t.exY||L*.1)*.8,sz*(t.exZ||L*.14)*.8];
-    const p=gunWorld(t,local,now,true),axis=V.norm(V.sub(gunWorld(t,[(pattern-1.5)*.14,cy,sz],now,true),[t.x,t.y,t.z]));
-    const delay=.065+i*(pattern===1?.065:.09),velocity=V.add(way,V.mul(axis,big?155:90)),origin=V.add(p,V.mul(way,delay));
-    flash(...origin,now+delay,R*(big?.36:.42),i%2?2:signature.kind,velocity);
+    const local=[(i/(vents-1)-.5)*L*.65,cy*(t.exY||L*.1)*.8,sz*(t.exZ||L*.14)*.8];
+    const axis=V.norm(V.sub(gunWorld(t,[(pattern-1.5)*.14,cy,sz],now,true),center));
+    const delay=.02+i*.045,velocity=V.add(way,V.mul(axis,big?155:90));
+    const origin=V.add(gunWorld(t,local,now,true),V.mul(way,delay));
+    if(mid||!compact)flash(...origin,now+delay,R*(big?.36:.42),i%2?2:signature.kind,velocity);
+    jet(origin,axis,delay,compact?2:big?6:4,R*(big?1.25:1.8));
   }
-  const n=big?32:mid?16:9,reach=R*(big?1.9:2.8);
-  for(let i=0;i<n&&beams.length<2400;i++){
-    const az=Math.random()*Math.PI*2,el=(Math.random()-.5)*2.2,k=reach*(.45+Math.random()*.75),life=.28+Math.random()*.28;
-    beams.push({a:[t.x,t.y,t.z],b:[t.x+Math.cos(el)*Math.cos(az)*k+way[0]*life,t.y+Math.sin(el)*k+way[1]*life,t.z+Math.cos(el)*Math.sin(az)*k+way[2]*life],t0:now+Math.random()*.08,life,spark:true,ejecta:true});
-  }
-  dustBurst(t.x,t.y,t.z,...way,big?18:mid?9:5,now);
+  dustBurst(...center,...way,compact?(big?8:3):big?18:mid?9:5,now);
   if(mid){
-    const m=big?Math.min(22,8+Math.round(L/220)):4,span=big?4.2+signature.variant*.3:1.1;
+    const m=big?(compact?8:Math.min(18,8+Math.round(L/220))):4;
     for(let i=0;i<m;i++){
-      const q=i/Math.max(1,m-1),bank=i%2?1:-1;
-      const axial=pattern===0?q-.5:pattern===1?((i*7)%m)/Math.max(1,m-1)-.5:pattern===2?bank*q*.45:bank*(.18+q*.22);
-      const delay=pattern===1?Math.floor(i/2)/Math.ceil(m/2)*span:pattern===2?Math.pow(q,1.35)*span:q*span;
-      const local=[axial*L*.85,(Math.random()-.5)*(t.exY||L*.1)*1.1,(pattern===1?bank*.65:Math.random()-.5)*(t.exZ||L*.14)*1.2];
-      const at=now+.18+delay+Math.random()*.16,p=V.add(gunWorld(t,local,now,true),V.mul(way,at-now));
-      flash(...p,at,R*(.25+Math.random()*.38),i%3?2:signature.kind,way);
-      if(i%2===0)flash(...p,at+.06,R*.32,signature.kind,way);
-      if(i%3===0)for(let j=0;j<4&&beams.length<2400;j++){
-        const az=Math.random()*Math.PI*2,el=(Math.random()-.5)*2,k=R*(.5+Math.random()*.6),life=.34+Math.random()*.16;
-        beams.push({a:p,b:[p[0]+Math.cos(el)*Math.cos(az)*k+way[0]*life,p[1]+Math.sin(el)*k+way[1]*life,p[2]+Math.cos(el)*Math.sin(az)*k+way[2]*life],t0:at,life,spark:true,ejecta:true});
+      const q=i/(m-1),bank=i%2?1:-1;
+      const axial=pattern===0?q-.5:pattern===1?bank*(.5-Math.floor(i/2)/(m-1)):pattern===2?bank*q*.45:bank*(.18+q*.22);
+      const group=Math.floor(i*4/m),first=i===Math.ceil(group*m/4);
+      const delay=(big?[.15,.42,.75,1.12][group]+(i-Math.ceil(group*m/4))*.043:.1+i*.095)+Math.random()*.018;
+      const local=[axial*L*.85,(Math.random()-.5)*(t.exY||L*.1),bank*(t.exZ||L*.14)*.72];
+      const p=V.add(gunWorld(t,local,now,true),V.mul(way,delay));
+      const axis=V.norm(V.sub(gunWorld(t,[axial,local[1]/L,bank],now,true),center));
+      const size=R*(first?(group===1?.58:.44):.2+Math.random()*.13);
+      flash(...p,now+delay,size,first||i%2?2:signature.kind,V.add(way,V.mul(axis,55)));
+      if(first){
+        if(big&&!compact)flash(...p,now+delay+.045,size*.84,signature.kind,way);
+        jet(p,axis,delay,compact?2:5,size*1.9);
       }
     }
+    if(big)flash(...V.add(center,V.mul(way,3.2)),now+3.2,R*.19,signature.kind,way);
   }
   shakeFrom(t.x,t.y,t.z,R*(big?1.5:1));
 }
@@ -17472,6 +17601,27 @@ const PRIMARY_WEAPON_NAMES=['Modular batteries','Bio-cannons','Shard projectors'
   'Turbolasers','Laser cannons','Neutron beams','Molecular slicers','Pulse cannons','Phaser arrays','Disruptor cannons',
   'Cutting beams','Elemental bolts','Smartgun batteries','Bioplasma cannons','Plasma casters','Ancient discharge',
   'Disruptor arrays','Polaron beams','Macro-cannons','Bio-cannons','Ion pulse cannons'];
+// Entries follow RACE_DEFS. Seconds between beats, then cycle multiplier.
+// Divide the existing volley across the beats and scale recovery with damage.
+// This gives the fleets a recognisable rhythm without multiplying damage per second.
+const FLEET_SIGNATURES=[
+  ['Relay','salvo',.16,.94],       ['Ember tide','sweep',.10,.94],
+  ['Prism storm','salvo',.08,.86], ['Scrapfall','siege',.24,1.16],
+  ['Overtone','ion',.17,1.08],     ['Blue corona','ion',.13,1.15],
+  ['Twin suns','salvo',.24,.98],   ['Daybreak','sweep',.12,1.08],
+  ['Nightfall','sweep',.08,.90],   ['Thunderhead','siege',.19,1.20],
+  ['Cascade','salvo',.18,1.02],    ['War cry','salvo',.11,.89],
+  ['Assimilation','ion',.20,1.20], ['Equinox','ion',.22,1.14],
+  ['Rainmaker','salvo',.28,1.12],  ['Cinder cloud','sweep',.14,1.11],
+  ['Sun claw','sweep',.09,1.02],   ['Epoch','salvo',.31,1.22],
+  ['Event horizon','siege',.26,1.22],['Afterimage','ion',.09,.98],
+  ['Cathedral','siege',.32,1.28],  ['Wildfire','sweep',.07,.87],
+  ['Arc storm','ion',.11,1.04]
+];
+function tuneVolley(spec,style,interval,cycle,rounds){
+  const total=spec.damage*spec.rounds;
+  return {...spec,style,interval,rounds,damage:total*cycle/rounds,reload:spec.reload*cycle};
+}
 function equipArsenal(s){
   const L=s.slen||20,name=(s.meta?.klass||'')+' '+(s.meta?.desig||''),key=[s.race,L,s.hulls||0,s.wpn||0,name].join('|');
   if(s.arsenal?.key===key)return s.arsenal;
@@ -17493,7 +17643,25 @@ function equipArsenal(s){
   const primary={name:s.wpn?['','Rotary cannon','Arc projector','Plasma mortar','Rail cannon','Cutting beam','Ion projector'][s.wpn]:s.race===5&&light?'Laser cannons':PRIMARY_WEAPON_NAMES[s.race]||rd.fire,
     kind:s.wpn?primaryKinds[s.wpn]:weaponProfile(s).mode==='beam'?'beam':['smart','junk','shard'].includes(rd.fire)?'kinetic':['bio','caster','spore'].includes(rd.fire)?'plasma':'pulse'};
   const defense=['smart','junk','shard'].includes(rd.fire)?'flak':['bio','caster','spore'].includes(rd.fire)?'spore':'pulse';
-  s.arsenal={key,primary,secondary,artillery,defense};
+  const [title,style,interval,cycle]=FLEET_SIGNATURES[s.race]||FLEET_SIGNATURES[0];
+  const signature={name:title,style,interval,flagship:false};
+  if(secondary&&!light){
+    const count=style==='salvo'?Math.min(4,secondary.rounds+1):secondary.rounds;
+    Object.assign(secondary,tuneVolley(secondary,style==='sweep'?'salvo':style,interval,cycle,count));
+    if(style==='sweep'&&!weaponProfile(s).fixed){
+      // A close pass replaces the normal secondary volley, sharing its reload.
+      signature.close={...tuneVolley(secondary,'sweep',interval,1,3),
+        name:title,kind:'plasma',speed:610,range:480};
+    }
+    // Promotion changes the pattern on the next cycle, including succession.
+    signature.command=tuneVolley(secondary,secondary.style,interval*.72,1.12,Math.min(4,count+1));
+  }
+  if(artillery){
+    const weight=style==='siege'?cycle:1;
+    Object.assign(artillery,tuneVolley(artillery,'siege',interval,weight,
+      style==='siege'?Math.max(1,artillery.rounds-1):artillery.rounds));
+  }
+  s.arsenal={key,primary,secondary,artillery,defense,signature};
   s.weaponRole=artillery?'artillery':capital?'line':'screen';
   s.artilleryRange=artillery?.range||0;s.artilleryMinRange=artillery?.minRange||0;s.secondaryRange=secondary?.range||0;
   s.msl=!![secondary,artillery].find(w=>w&&(w.kind==='missile'||w.kind==='torpedo'));
@@ -17511,18 +17679,34 @@ function payloadSolution(s,t,now,spec){
   if(track){track.payloadHardware=hardware;track.payloadUntil=now+.8;}
   return solution;
 }
+function sweepDirection(dir,offset){
+  return offset?V.norm(V.add(dir,V.mul(basis(dir)[0],offset))):dir;
+}
 function launchPayload(s,t,now,spec,artillery=false){
   if(!battleAI.fireable(s,t,now)||gapTo(s,t)>spec.range||gapTo(s,t)<(spec.minRange||0))return false;
   const guided=spec.kind==='missile'||spec.kind==='torpedo',plasma=spec.kind==='bio'||spec.kind==='plasma';
   const pool=guided?missiles:plasma?plasmas:tracers,limit=guided?PAYLOAD_LIMITS.missiles:plasma?PAYLOAD_LIMITS.plasmas:PAYLOAD_LIMITS.tracers;
   if(pool.length+(spec.rounds||1)>limit)return false;
   const sol=payloadSolution(s,t,now,spec);if(!sol)return false;
+  if(spec.style==='ion'){
+    const key=sol.muz.join(',');
+    if(!s.chargeUntil||s.chargeTarget!==t.id||s.chargeMuz?.join(',')!==key||!(s.chargeUntil>=now-.15)){
+      s.chargeUntil=now+.75;s.chargeMuz=sol.muz.slice();s.chargeTarget=t.id;
+      audioOn()?.precharge?.(s.id,s.x,s.y,s.z,s.slen);
+      return false;
+    }
+    if(now<s.chargeUntil)return false;
+    s.chargeUntil=null;s.chargeMuz=null;s.chargeTarget=null;
+  }
   const track=s.weaponTracks?.get(sol.muz.join(','));if(track)track.payloadUntil=0;
   const [u,v]=basis(sol.direction),spread=artillery?.0015:spec.kind==='flak'?.025:.006;
   for(let i=0;i<(spec.rounds||1);i++){
-    const dir=V.norm(V.add(sol.direction,V.add(V.mul(u,(combatRandom()-.5)*spread),V.mul(v,(combatRandom()-.5)*spread))));
+    const sweep=spec.style==='sweep'?(i-1)*.085:0;
+    const dir=sweep?sweepDirection(sol.direction,sweep):
+      V.norm(V.add(sol.direction,V.add(V.mul(u,(combatRandom()-.5)*spread),V.mul(v,(combatRandom()-.5)*spread))));
+    if(i===0&&sweep&&!ownHullClear(s,sol.o,V.add(sol.o,V.mul(dir,spec.range)),now))return false;
     const o=sol.o,speed=spec.speed,velocity=shotVelocity(s,dir,speed),life=Math.min(22,spec.range/speed+5),common={x:o[0],y:o[1],z:o[2],vx:velocity[0],vy:velocity[1],vz:velocity[2],boltLength:artillery?46:20,
-      side:s.side,race:s.race,from:s.id,t0:now+i*.07,life,dead:false,pending:i>0,muz:sol.muz.slice(),launchSpeed:speed,damage:spec.damage,payload:spec.kind,secondary:!artillery,artillery,
+      side:s.side,race:s.race,from:s.id,t0:now+i*(spec.interval??.07),life:spec.style==="sweep"?1.05:life,style:spec.style,sweep,dead:false,pending:i>0,muz:sol.muz.slice(),launchSpeed:speed,damage:spec.damage,payload:spec.kind,secondary:!artillery,artillery,
       splash:artillery?spec.kind==='rail'?0:65:spec.kind==='shell'?32:guided?20:0};
     if(guided)missiles.push({...common,spd:speed,tgt:t.id,trackRange:spec.range+(t.slen||0),turn:spec.kind==='torpedo'?1.65:2.6,width:artillery?5:2.5});
     else if(plasma)plasmas.push({...common,ph:combatRandom()*6.283,kind:spec.kind==='bio'?'spore':'plasma',seek:spec.kind==='bio'?t.id:null,big:artillery,width:artillery?6:3});
@@ -17536,9 +17720,9 @@ function launchPayload(s,t,now,spec,artillery=false){
 }
 function launchPayloadRound(p,now){
   const s=ships[p.from];if(!s||s.dead||!s.vao){p.dead=true;return;}
-  const frame=barrelFrame(s,p.muz,now),end=V.add(frame.tip,V.mul(frame.dir,p.launchSpeed));
+  const frame=barrelFrame(s,p.muz,now),dir=sweepDirection(frame.dir,p.sweep),end=V.add(frame.tip,V.mul(dir,p.launchSpeed));
   if(!ownHullClear(s,frame.tip,end,now)){p.dead=true;return;}
-  [p.x,p.y,p.z]=frame.tip;[p.vx,p.vy,p.vz]=shotVelocity(s,frame.dir,p.launchSpeed);
+  [p.x,p.y,p.z]=frame.tip;[p.vx,p.vy,p.vz]=shotVelocity(s,dir,p.launchSpeed);
   p.pending=false;p.t0=now;muzzleFlash(s,p.muz,now,p.artillery);
 }
 function prepareProjectileLaunches(pool,now,maxAge){
@@ -17549,10 +17733,16 @@ function prepareProjectileLaunches(pool,now,maxAge){
   }
 }
 function layeredFire(s,now,aimTarget){
+  if(s.chargeUntil&&(s.stunT>now||s.cloaked||s.abandoned||aimTarget===null||winner!=null||now>s.chargeUntil+.15)){
+    s.chargeUntil=null;s.chargeMuz=null;s.chargeTarget=null;
+  }
   if(aimTarget===null||s.cloaked||s.abandoned||s.grace||winner!=null||now<(s.clearingUntil||0)||(s.stunT&&now<s.stunT))return;
-  const loadout=s.arsenal||equipArsenal(s);
+  const loadout=s.arsenal||equipArsenal(s),sig=loadout.signature;
+  sig.flagship=battleAI.story?.sides?.[s.side]?.flag===s.id;
+
   for(const role of ['secondary','artillery']){
-    const spec=loadout[role];if(!spec)continue;
+    let spec=loadout[role];if(!spec)continue;
+    if(role==='secondary'&&sig.flagship&&sig.command)spec=sig.command;
     const clock=role+'At';
     if(s[clock]==null)s[clock]=now+.8+((s.seed>>>9)%97)/32+(role==='artillery'?1.4:0);
     if(now<s[clock])continue;
@@ -17564,14 +17754,23 @@ function layeredFire(s,now,aimTarget){
       const value=(role==='artillery'?Math.min(1600,t.slen||20)*.3+(t.hulls?240:0):0)-d*.06;
       if(value>score){score=value;target=t;}
     }
+    if(role==='secondary'&&target&&sig.close&&gapTo(s,target)<=sig.close.range)spec=sig.close;
     if(target&&launchPayload(s,target,now,spec,role==='artillery'))s[clock]=now+spec.reload*(.9+combatRandom()*.2)*(s.cycleK||1);
+    else if(spec.style==='ion'&&s.chargeUntil>now)s[clock]=s.chargeUntil;
   }
 }
 function payloadImpact(p,t,now,point){
   const heavy=!!p.artillery,damage=p.damage??2;
   audioHit(t,point,heavy);shieldEffect(t,point,now);impactFlourish(t,point,now,[p.vx,p.vy,p.vz],heavy);wound(t,damage,p.from,now);
-  flash(...point,now,heavy?Math.max(72,Math.min(180,(t.slen||20)*.12)):p.payload==='rail'?18:38,2);
-  if(heavy||p.payload==='bio'||p.payload==='torpedo')flash(...point,now,heavy?105:34,deathEffectKind(p.race));
+  const style=p.style||(p.payload==="ion"?"ion":p.payload==="plasma"?"sweep":"siege");
+  const radius=heavy?Math.max(78,Math.min(230,(t.slen||20)*.16)):style==="salvo"?29:p.payload==="rail"?18:42;
+  const drift=trafficVelocity(t);
+  burstGlint(point,now,radius*1.5,style,drift);
+  if(heavy||style!=="salvo"){
+    const gas=style==="ion"?11:style==="sweep"?10:p.payload==="bio"?deathEffectKind(p.race):2;
+    flash(...point,now+.025,radius,gas,drift);
+    if(heavy&&!modestBlasts())flash(...point,now+.08,radius*.68,gas===2?deathEffectKind(p.race):2,drift);
+  }
   if(p.disrupt)t.stunT=Math.max(t.stunT||0,now+p.disrupt);
   if(p.splash)for(const q of foeCache[1-p.side]){
     if(q===t||q.dead||q.grace)continue;
@@ -17939,17 +18138,17 @@ function weaponRibbon(a,b,width){
 }
 // Reusable packed ribbons avoid per-shot/per-frame temporary vertex arrays.
 const coherentGroups=new Map();
-function writeWeaponRibbon(out,at,a,b,width){
+function writeWeaponRibbon(out,at,a,b,width,tailScale=1){
   const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];
   const vx=cam.ex-(a[0]+b[0])*.5,vy=cam.ey-(a[1]+b[1])*.5,vz=cam.ez-(a[2]+b[2])*.5;
   let x=dy*vz-dz*vy,y=dz*vx-dx*vz,z=dx*vy-dy*vx,n=Math.hypot(x,y,z);
   if(n<1e-6){const fallback=basis(V.norm([dx,dy,dz]))[0];x=fallback[0];y=fallback[1];z=fallback[2];n=Math.hypot(x,y,z)||1;}
   const k=width/n;x*=k;y*=k;z*=k;
-  out[at++]=a[0]+x;out[at++]=a[1]+y;out[at++]=a[2]+z;
-  out[at++]=a[0]-x;out[at++]=a[1]-y;out[at++]=a[2]-z;
+  out[at++]=a[0]+x*tailScale;out[at++]=a[1]+y*tailScale;out[at++]=a[2]+z*tailScale;
+  out[at++]=a[0]-x*tailScale;out[at++]=a[1]-y*tailScale;out[at++]=a[2]-z*tailScale;
   out[at++]=b[0]+x;out[at++]=b[1]+y;out[at++]=b[2]+z;
   out[at++]=b[0]+x;out[at++]=b[1]+y;out[at++]=b[2]+z;
-  out[at++]=a[0]-x;out[at++]=a[1]-y;out[at++]=a[2]-z;
+  out[at++]=a[0]-x*tailScale;out[at++]=a[1]-y*tailScale;out[at++]=a[2]-z*tailScale;
   out[at++]=b[0]-x;out[at++]=b[1]-y;out[at++]=b[2]-z;
 }
 /* ---------- drive trails: speed you can see ----------
@@ -17994,18 +18193,37 @@ function drawCoherentWeapons(now){
   const cull=gl.isEnabled(gl.CULL_FACE);gl.disable(gl.CULL_FACE);
   for(const g of coherentGroups.values())g.count=0;
   const pixelScale=2*Math.tan(.44)/Math.max(1,rtH);
-  function add(a,b,width,col,compact=false){
+  function add(a,b,width,col,compact=false,tailScale=1){
     const distance=Math.hypot(cam.ex-(a[0]+b[0])*.5,cam.ey-(a[1]+b[1])*.5,cam.ez-(a[2]+b[2])*.5);
     width=Math.max(width,Math.min(compact?2.4:24,distance*pixelScale*(compact?.60:1.5)));
     const key=col.join(',');let g=coherentGroups.get(key);
     if(!g){g={col,count:0,outer:new Float32Array(1152),core:new Float32Array(1152)};coherentGroups.set(key,g);}
     if(g.count+18>g.outer.length){const size=g.outer.length*2,outer=new Float32Array(size),core=new Float32Array(size);outer.set(g.outer);core.set(g.core);g.outer=outer;g.core=core;}
-    writeWeaponRibbon(g.outer,g.count,a,b,width);writeWeaponRibbon(g.core,g.count,a,b,width*.28);g.count+=18;
+    writeWeaponRibbon(g.outer,g.count,a,b,width,tailScale);
+    writeWeaponRibbon(g.core,g.count,a,b,width*.28,tailScale*tailScale);g.count+=18;
   }
   for(const b of beams)if(b.coherent&&now>=b.t0&&now-b.t0<(b.life||.5))add(b.a,b.b,b.wid||2,b.col||RACE_DEFS[b.race].beam,!!b.spent);
-  for(const tr of tracers)if(tr.energy&&!tr.dead&&now>=tr.t0){
+  // Finite, tapered wakes use the same two packed buffers per fleet colour.
+  // The leading vertex stays exactly on the simulated head.
+  function wake(p,seconds,width,taper){
+    const dt=Math.min(now-p.t0,seconds);
+    if(p.pending||p.dead||dt<=0)return;
+    add([p.x-p.vx*dt,p.y-p.vy*dt,p.z-p.vz*dt],[p.x,p.y,p.z],
+        width,RACE_DEFS[p.race].beam,true,taper);
+  }
+  for(const p of missiles)if(p.style)wake(p,p.style==='salvo'?.065:.11,p.artillery?3.8:1.35,.08);
+  for(const p of plasmas)if(p.style){
+    const flame=p.style==='sweep',pulse=reducedMotion?1:1+.14*Math.sin(now*18+(p.ph||0));
+    wake(p,flame?.16:.085,(p.artillery?7:flame?4:2.6)*pulse,flame?.04:.36);
+  }
+  for(const tr of tracers){
+    if(tr.style&&tr.artillery&&!tr.energy){
+      wake(tr,boltTailTime(tr,now),tr.payload==='shell'?4.8:2.2,tr.payload==='shell'?.12:.63);
+      continue;
+    }
+    if(!tr.energy||tr.dead||now<tr.t0)continue;
     const tail=boltTailTime(tr,now);
-    add([tr.x-tr.vx*tail,tr.y-tr.vy*tail,tr.z-tr.vz*tail],[tr.x,tr.y,tr.z],tr.width,tr.col,true);
+    add([tr.x-tr.vx*tail,tr.y-tr.vy*tail,tr.z-tr.vz*tail],[tr.x,tr.y,tr.z],tr.width,tr.col,true,tr.style==='ion'?.78:.26);
   }
   for(const g of coherentGroups.values())if(g.count)for(let core=0;core<2;core++){
     const vertices=core?g.core:g.outer;
@@ -18682,7 +18900,7 @@ function appendIonLances(now,offset){
   return offset;
 }
 function appendIonCharges(now,offset){
-  // At most two persistent muzzle glows. No expanding explosions or trails
+  // At most two main battery glows. No expanding explosions or trails
   // left behind when the charging ship moves or its turret turns.
   for(const lock of ionState){
     if(!lock||now<lock.started||offset>=flPool.length/7)continue;
@@ -18691,6 +18909,16 @@ function appendIonCharges(now,offset){
     const size=Math.max(4,Math.min(42,barrelShape(g).radius*7))*(.7+.3*progress),i=offset++*7;
     flPool[i]=m[0];flPool[i+1]=m[1];flPool[i+2]=m[2];flPool[i+3]=now;
     flPool[i+4]=size;flPool[i+5]=21;flPool[i+6]=progress;
+  }
+  // Show a shrinking blue point during the secondary charge, using spare
+  // slots in the same draw call as the main battery.
+  let charges=0;
+  for(const g of ships){
+    if(!(g.chargeUntil>now)||!g.chargeMuz||g.dead||!g.vao||g.cloaked||g.stunT>now)continue;
+    if(charges++>=12||offset>=flPool.length/7)break;
+    const m=weaponMuzzle(g,g.chargeMuz,now),i=offset++*7,progress=Math.max(0,1-(g.chargeUntil-now)/.75);
+    flPool[i]=m[0];flPool[i+1]=m[1];flPool[i+2]=m[2];flPool[i+3]=now;
+    flPool[i+4]=Math.min(130,g.slen*.14)*(1.35-.65*progress);flPool[i+5]=21;flPool[i+6]=progress;
   }
   // Keep the firing muzzle lit for the whole discharge, so the source remains
   // readable even after the target has become fragments.
@@ -18809,7 +19037,11 @@ function batteryFire(s,now,dt){
     s.batScan=now+.4+(s.id%10)*.012;
     const rng=Math.max(700,Math.min(1600,620+L*.7)),list=s.batFoes||(s.batFoes=[]);list.length=0;
     // every gun crew uses its own eyes: anything uncloaked inside reach, wherever the bridge is looking
-    const foes=foeCache[1-s.side],reach=rng+L*.5,step=foes.length>160?3:1,start=step>1?s.id%step:0;
+    const foes=foeCache[1-s.side],reach=rng+L*.5,step=foes.length>160?3:1;
+    // Rotate the sampled third. A fixed stride left two thirds of a large
+    // fleet permanently invisible to this crew. Keep the same ten-contact cap.
+    const start=step>1?(s.batCursor??s.id)%step:0;
+    s.batCursor=(start+1)%step;
     for(let i=start;i<foes.length&&list.length<10;i+=step){const t=foes[i];
       const dx=t.x-s.x;if(dx>reach+t.slen||dx<-reach-t.slen)continue;
       if(!t.dead&&!t.grace&&gapTo(s,t)<rng)list.push(t);}
@@ -19615,7 +19847,7 @@ function sphereVis(P,x,y,z,r){
 }
 function pickShip(px,py){
   const m=mat(),rect=cvs.getBoundingClientRect();
-  const slop=matchMedia("(pointer:coarse)").matches?48:28;
+  const slop=matchMedia("(pointer:coarse)").matches?30:28;
   let best=null,bd=slop*slop;
   for(const s of ships){
     if(s.dead||!s.vao||s.reliefPending)continue;
@@ -19782,7 +20014,13 @@ function cinemaBlocked(eye,focus,subject,partner,live){
   }
   for(const s of live){
     if(s.id===subject||s.id===partner||s.slen<100)continue;
-    const now=battleTime,hull=cinemaHull(s,now),offset=V.sub(cinemaPosition(s,now),[s.x,s.y,s.z]);
+    // Reject distant hulls before doing two full attitude transforms per ray.
+    const now=battleTime,center=cinemaPosition(s,now),d=V.sub(center,eye);
+    const u=Math.max(0,Math.min(1,V.dot(d,delta)/dd));
+    const gap=V.sub(d,V.mul(delta,u));
+    const bound=(s.exL||s.slen*.5)+(s.exY||s.slen*.16)+(s.exZ||s.slen*.25)+12;
+    if(V.dot(gap,gap)>bound*bound)continue;
+    const hull=cinemaHull(s,now),offset=V.sub(center,[s.x,s.y,s.z]);
     const origin=weaponLocal(hull,V.sub(eye,offset),now),end=weaponLocal(hull,V.sub(focus,offset),now),ray=V.sub(end,origin);
     const ext=[s.exL||s.slen*.5,s.exY||s.slen*.16,s.exZ||s.slen*.25];
     let lo=0,hi=.96;
@@ -19848,7 +20086,11 @@ function cinemaChoose(a,live,now){
     // Longer shots saturate a small cap and the rotation collapses; 8 keeps a long-unseen kind rising.
     score+=Math.min(8,(a.clock-(a.kindAt[kind]??-15))*.16)+(s.side!==a.lastSide?1.2:0)-recent(s.id);
     if(kind===a.kind)score-=7;
-    if(kind==='duel'&&a.kind==='chase'&&(a.subject===s.id||a.partner===s.id))score+=3;
+    // Cut on the exchange. Reveal the other end of a pursuit, then move
+    // in on the ship under fire while the viewer still knows its opponent.
+    if(kind==='duel'&&a.kind==='chase'&&(a.subject===s.id||a.partner===s.id))score+=6;
+    if(a.kind==='duel'&&(kind==='capital'||kind==='chase')&&(s.id===a.partner||s.id===a.subject)&&now-s.hurtT<1.5)score+=4;
+    if(kind==='capital'&&s.hpMax>0&&s.hp/s.hpMax<.32&&now-s.hurtT<2)score+=5;
     candidates.push({kind,subject:s.id,partner:t?.id??null,score:score+noise(s)*1.5});
   }
   for(const {s,heat} of short){
@@ -19901,7 +20143,13 @@ function cinemaLayout(a,now,dt,reset=false){
   if(cinemaInteriorKind(a.kind))return cinemaInteriorLayout(a,now,dt,reset);
   const s=ships[a.subject],partner=ships[a.partner],u=Math.min(1,(a.clock-a.started)/Math.max(1,a.duration)),ease=u*u*(3-2*u);
   const group=['arrival','all','top','formation','squad'].includes(a.kind),p=cinemaPosition(s,now);
-  let center=p,points=cinemaCorners(s,now),angle=a.bearing+a.angleOffset+(ease-.5)*(a.kind==='capital'?.24:.12),height=a.height;
+  // A low pass rises over a capital's flank. Lock the axis at the cut
+  // so banking and changing targets never reverse screen direction.
+  const sweep=reducedMotion?0:ease-.5;
+  let center=p,points=cinemaCorners(s,now),angle=a.bearing+a.angleOffset,height=a.height;
+  if(a.kind==='capital'){angle+=sweep*a.travel*.54;height+=sweep*.33;}
+  else if(a.kind==='formation'){angle+=sweep*a.travel*.34;height-=sweep*.17;}
+  else angle+=sweep*.12;
   if(group){center=a.groupCenter||p;points=a.groupPoints||points;}
   if((a.kind==='formation'||a.kind==='squad')&&a.groupAnchor){const shift=V.sub(p,a.groupAnchor);center=V.add(center,shift);points=points.map(q=>V.add(q,shift));}
   if(a.kind==='duel'&&partner){const q=cinemaPosition(partner,now);center=V.mul(V.add(p,q),.5);points=points.concat(cinemaCorners(partner,now));}
@@ -19911,10 +20159,23 @@ function cinemaLayout(a,now,dt,reset=false){
     a.heading+=Math.max(-dt*.5,Math.min(dt*.5,delta*(1-Math.exp(-dt*1.7))));
     angle=a.heading+Math.PI+.22+a.angleOffset;
   }
+  // Compose a little negative space in the direction of fire. Fit the
+  // actual hull around that shifted centre, including on narrow screens.
+  if(a.kind==='capital'){
+    const lead=s.slen*.105;
+    center=V.add(p,[Math.cos(a.heading)*lead,0,Math.sin(a.heading)*lead]);
+  }
   const out=V.norm([Math.cos(angle),height,Math.sin(angle)]);
   let distance=cinemaFit(points,center,out);
   if(a.kind==='chase')distance=Math.max(distance,32,s.slen*2.9);
-  distance*=a.kind==='arrival'?1.1-ease*.07:a.kind==='capital'?1.03-ease*.06:1;
+  if(!reducedMotion){
+    distance*=a.kind==='arrival'?1.15-ease*.13:a.kind==='capital'?1.16-ease*.16:1;
+    // Pull back on the rupture instead of slamming the camera with shake.
+    if(a.revealAt!=null){
+      const t=Math.min(1,(a.clock-a.revealAt)/1.6);
+      distance*=1+.31*t*t*(3-2*t);
+    }
+  }
   // Move with a close subject. Filtering world-space eye and aim independently
   // creates huge tracking lag on a fast fighter; filter the camera rig instead.
   const lead=a.kind==='chase'?Math.min(distance*.65,120):0;
@@ -19927,6 +20188,15 @@ function cinemaLayout(a,now,dt,reset=false){
     else{if(group)cinemaSpring(a,ck,center[i],dt,3);else a[ck]=center[i];cinemaSpring(a,ok,offset[i],dt,a.kind==='chase'?5:2.8);cinemaSpring(a,lk,aim[i],dt,5);}
   }
   a.anchorLast=p;
+  // Never wait for spring settling to fit a duel after rotation or a
+  // rapid breakaway. Preserve the current bearing while widening the shot.
+  if(!reset&&(a.kind==='duel'||a.kind==='capital')){
+    const arm=[a.ox,a.oy,a.oz],length=V.len(arm);
+    if(length>0){
+      const fit=cinemaFit(points,center,V.mul(arm,1/length))*.94;
+      if(length<fit)[a.ox,a.oy,a.oz]=V.mul(arm,fit/length);
+    }
+  }
   const focus=[a.cx+a.lx,a.cy+a.ly,a.cz+a.lz],eye=[a.cx+a.ox,a.cy+a.oy,a.cz+a.oz];
   return {focus,eye,far:distance+Math.max(s.slen,partner?.slen||0)*3};
 }
@@ -19942,6 +20212,8 @@ function cinemaStart(a,shot,live,now){
   // Keep the battlefield's screen direction consistent. Chase reversals get a
   // wider two-ship shot instead of whipping the camera around a turning nose.
   const side=(warSeed&1)?1:-1;
+  a.travel=s.side===0?side:-side;
+  a.revealAt=null;
   a.bearing=a.kind==='chase'?a.heading+Math.PI+.22:a.kind==='capital'?a.heading+side*1.12:Math.PI/2*side+.12;
   a.height=a.kind==='top'?3.8:a.kind==='capital'?.24:a.kind==='chase'?.26:a.kind==='formation'||a.kind==='squad'?.32:.55;
   if(a.kind==='duel'&&ships[a.partner]){
@@ -19954,11 +20226,20 @@ function cinemaStart(a,shot,live,now){
   let layout;const baseHeight=a.height;
   for(const [offset,lift] of [[0,0],[.55,.2],[-.55,.2],[1.1,.6],[-1.1,1.4]]){
     a.angleOffset=offset;a.height=baseHeight+lift;layout=cinemaLayout(a,now,0,true);
-    if(cinemaInteriorKind(a.kind)||!cinemaBlocked(layout.eye,layout.focus,a.subject,a.partner,live))break;
+    if(cinemaInteriorKind(a.kind)||!cinemaObstructed(a,layout.eye,layout.focus,live,now))break;
   }
   a.scanAt=a.clock+.65;
   if(watchMode==='action')document.getElementById('watchLabel').textContent=cinemaCaption();
   return layout;
+}
+function cinemaObstructed(a,eye,focus,live,now){
+  if(a.kind!=='duel'||!ships[a.partner]){
+    // In a close-up the opponent can itself obscure the subject.
+    return cinemaBlocked(eye,focus,a.subject,null,live);
+  }
+  // A clear midpoint does not guarantee either participant is visible.
+  return [a.subject,a.partner].some(id=>
+    cinemaBlocked(eye,cinemaPosition(ships[id],now),a.subject,a.partner,live));
 }
 function cinemaCaption(){
   const a=actionCamera,s=ships[a?.subject];if(!a?.kind||!s)return 'Battle director';
@@ -19984,9 +20265,9 @@ function updateActionCamera(now,dt){
     else {a.until=Math.max(a.until,a.clock+1);cut=false;}
   }
   // Let the shot pay off: stay with either combatant's destruction for 3.4 s.
-  const death=[s,partner].find(q=>q?.dead&&now-(q.deadT??-100)<3);
+  const death=[s,a.kind==='duel'?partner:null].find(q=>q?.dead&&now-(q.deadT??-100)<3);
   if(cinemaInteriorKind(a.kind)&&death){a.until=a.clock;a.payoff=null;cut=true;}
-  if(death&&!a.payoff&&!cinemaInteriorKind(a.kind)){a.payoff={id:death.id,until:a.clock+3.4};a.until=a.payoff.until;}
+  if(death&&!a.payoff&&!cinemaInteriorKind(a.kind)){a.revealAt=a.clock;a.payoff={id:death.id,until:a.clock+3.4};a.until=a.payoff.until;}
   if(a.payoff)cut=a.clock>=a.payoff.until;
   else if(s?.dead||s?.cloaked||(!s&&a.kind))cut=true;
   if(opening)cut=!a.kind||a.openStage!==stage;
@@ -19995,7 +20276,7 @@ function updateActionCamera(now,dt){
     live=ships.filter(q=>q&&!q.dead&&q.vao&&!q.reliefPending&&!q.cloaked);if(!live.length&&!a.payoff)return;
     if(a.kind&&!cut){
       cinemaGroup(a,now);
-      const occluded=!cinemaInteriorKind(a.kind)&&cinemaBlocked([cam.ex,cam.ey,cam.ez],[a.cx,a.cy,a.cz],a.subject,a.partner,live);
+      const occluded=!cinemaInteriorKind(a.kind)&&cinemaObstructed(a,[cam.ex,cam.ey,cam.ez],[a.cx,a.cy,a.cz],live,now);
       a.blocked=occluded?a.blocked+.65:0;
       const held=a.clock-a.started,quiet=cinemaHeat(s,now)+(partner?cinemaHeat(partner,now):0)<.1;
       const separated=partner&&Math.hypot(s.x-partner.x,s.y-partner.y,s.z-partner.z)>Math.max(2800,(s.slen+partner.slen)*5);
@@ -20024,6 +20305,7 @@ function updateActionCamera(now,dt){
 function updateWatchCamera(now,dt,force=false){
   if(pilotId!=null){const s=ships[pilotId];if(!s||s.dead){leaveHelm();return;}const f=battleAI.bodyDirection(s,[1,0,0]),d=(s.nose||s.slen*.5)+Math.max(2,s.slen*.015);cam.ex=s.x+f[0]*d;cam.ey=s.y+f[1]*d;cam.ez=s.z+f[2]*d;cam.yaw=Math.atan2(f[2],f[0]);cam.pitch=Math.asin(Math.max(-1,Math.min(1,f[1])));return;}
   if(sel!=null||!['all','top','action','broadcast'].includes(watchMode)||!ships.length)return;
+  if(!force&&warClock.rate===0&&actionCamera&&['action','broadcast'].includes(watchMode))return;
   if(watchMode==='action'){updateActionCamera(now,force?0:dt);return;}
   if(watchMode==='broadcast'){updateBroadcastCamera(now,force?0:dt);return;}
   const move=()=>{if(!watchGoal)return;const k=force?1:1-Math.exp(-Math.max(0,dt)*2);for(const key of ['ex','ey','ez','pitch'])cam[key]+=(watchGoal[key]-cam[key])*k;let d=watchGoal.yaw-cam.yaw;while(d>Math.PI)d-=Math.PI*2;while(d< -Math.PI)d+=Math.PI*2;cam.yaw+=d*k;};
@@ -20136,17 +20418,17 @@ document.getElementById('flightCruise').onclick=()=>{if(pilotId!=null){const s=s
 document.getElementById('flightNext').onclick=()=>{if(pilotId!=null)pilotTarget(ships[pilotId],true);};document.getElementById('flightExit').onclick=leaveHelm;document.getElementById('helmLeave').onclick=leaveHelm;
 addEventListener('blur',()=>{keys.clear();releaseHelmPointer();});
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{closeOptions();dismissWorldPanel();setWatchView(b.dataset.view);};
-for(const b of document.querySelectorAll('[data-flight]')){b.onpointerdown=e=>{e.preventDefault();keys.add(b.dataset.flight);b.setPointerCapture(e.pointerId);};b.onpointerup=b.onpointercancel=()=>keys.delete(b.dataset.flight);}
+for(const b of document.querySelectorAll('[data-flight]')){b.onpointerdown=e=>{e.preventDefault();keys.add(b.dataset.flight);b.setPointerCapture(e.pointerId);};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.flight);}
 addEventListener('blur',()=>keys.clear());
 /* pointer + pinch */
-let pdown=null,pmoved=false;
+let pdown=null,pmoved=false,tapAt=0;
 const ptrs=new Map();
 let pinch0=null;
 cvs.addEventListener("pointerdown",e=>{
   if(pilotId!=null||battleMenuOpen())return;
   ptrs.set(e.pointerId,[e.clientX,e.clientY]);
   cvs.setPointerCapture(e.pointerId);
-  if(ptrs.size===1){pdown=[e.clientX,e.clientY];pmoved=false;pinch0=null;}
+  if(ptrs.size===1){tapAt=e.timeStamp;pdown=[e.clientX,e.clientY];pmoved=false;pinch0=null;}
   if(ptrs.size===2){
     const p=[...ptrs.values()];
     pinch0=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])||1;
@@ -20170,7 +20452,7 @@ cvs.addEventListener("pointermove",e=>{
   }
   if(!pdown)return;
   const dx=e.clientX-pdown[0],dy=e.clientY-pdown[1];
-  if(Math.abs(dx)+Math.abs(dy)>4)pmoved=true;
+  if(e.pointerType==="touch"?dx*dx+dy*dy>64:Math.abs(dx)+Math.abs(dy)>4)pmoved=true;
   if(!pmoved)return;watchMode="free";
   if(intro&&!intro.done)endIntro();
   if(sel!=null&&orb){
@@ -20186,7 +20468,17 @@ cvs.addEventListener("pointerup",e=>{
   ptrs.delete(e.pointerId);
   if(ptrs.size<2)pinch0=null;
   if(ptrs.size===1)pdown=[...ptrs.values()][0];
-  if(pdown&&!pmoved&&ptrs.size===0)(()=>{const id=pickShip(e.clientX,e.clientY);if(id!=null||sel!=null)select(id);})();
+  // A long press or a flick with coalesced moves must not open the crew card.
+  if(pdown&&!pmoved&&ptrs.size===0){
+    const touch=e.pointerType==="touch";
+    const held=e.timeStamp-tapAt>450;
+    const slipped=Math.hypot(e.clientX-pdown[0],e.clientY-pdown[1])>8;
+    if(touch&&document.body.classList.contains("noui"))peekControls();
+    else if(!touch||(!held&&!slipped)){
+      const id=pickShip(e.clientX,e.clientY);
+      if(id!=null||sel!=null)select(id);
+    }
+  }
   if(ptrs.size===0)pdown=null;
 });
 cvs.addEventListener("pointercancel",e=>{
@@ -20571,10 +20863,19 @@ function setupWarLight(){
 // The brightest recent death flash lights nearby hulls for a moment.
 function explosionLight(now){
   let best=null,score=0;
-  for(const f of flashes){const age=now-f.t0;if(age<0||age>.9||(f.c!==2&&f.c<10&&f.c!==4))continue;const k=f.size*(1-age/.9);if(k>score){score=k;best=f;}}
+  // Only rupture sprites and strike glints light nearby hulls. Choose
+  // the freshest energetic source and follow its motion in world space.
+  for(const f of flashes){
+    const age=now-f.t0;
+    if(age<0||age>.65||!(f.c===2||f.c===4||f.c===18||(f.c>=10&&f.c<=14)))continue;
+    const k=f.size*Math.max(0,1-age/(f.c===18?.2:.65));
+    if(k>score){score=k;best=f;}
+  }
   if(!best||score<30)return null;
-  const age=now-best.t0,fall=Math.exp(-age*3.2),hot=best.c===4?[.55,.85,1.3]:best.c>=11?[.6,.8,1.2]:[1.5,.85,.42];
-  return {pos:[best.x,best.y,best.z,Math.max(120,best.size*7)],col:hot.map(v=>v*fall*Math.min(1.6,score/80))};
+  const age=now-best.t0,fall=Math.exp(-age*5);
+  const cool=best.c===4||best.c===11||best.c===14||(best.c===18&&best.seed===1);
+  const hot=cool?[.55,.85,1.3]:best.c===13?[.38,1.1,.4]:[1.5,.78,.36];
+  return {pos:[...flashPosition(best,now),Math.max(120,best.size*4)],col:hot.map(v=>v*fall*Math.min(1.5,score/80))};
 }
 function applyShipLight(now){
   gl.uniform3fv(SU.sunDir,warLight.sunDir);gl.uniform3fv(SU.sunCol,warLight.sunCol);
@@ -21137,10 +21438,21 @@ function updateBroadcastCamera(now,dt){
   // Hold the payoff: stay on a death for 3.8 s before the director moves on.
   const s=ships[a.subject],died=s&&s.dead&&now-(s.deadT??-99)<3.8;
   let layout=null;
+  if(died&&a.revealAt==null)a.revealAt=a.clock;
   if(!died&&a.clock>=(a.nextThink||0)){
     a.nextThink=a.clock+.25;
     const live=ships.filter(q=>q&&!q.dead&&q.vao&&!q.reliefPending&&!q.cloaked);if(!live.length)return;
+    if(a.kind&&s&&!s.dead&&a.clock>=a.scanAt){
+      a.scanAt=a.clock+.65;
+      cinemaGroup(a,now);
+      // Reframe the same exchange only after a sustained obstruction.
+      const blocked=!cinemaInteriorKind(a.kind)&&cinemaObstructed(a,[cam.ex,cam.ey,cam.ez],[a.cx,a.cy,a.cz],live,now);
+      a.blocked=blocked?a.blocked+1:0;
+    }
     const shot=bc.director.update(.25,broadcastCandidates(now,live),id=>ships[id]&&!ships[id].dead);
+    if(!shot&&a.blocked>=2&&s&&!s.dead&&a.clock-a.started>=3.8){
+      layout=cinemaStart(a,{kind:a.kind,subject:a.subject,partner:a.partner},live,now);
+    }
     if(shot&&ships[shot.subject]&&!ships[shot.subject].dead){layout=cinemaStart(a,{kind:shot.kind,subject:shot.subject,partner:ships[shot.partner]&&!ships[shot.partner].dead?shot.partner:null},live,now);a.phase=shot.phase;}
   }
   if(!layout){if(!s||(s.dead&&!died))return;layout=cinemaLayout(a,now,dt);}
@@ -21510,7 +21822,7 @@ function audioShots(now){
     if(!m.payload||m.quiet||m.pending||m.launch||m.dead||now<m.t0||now-m.t0>(m.life||(pool===missiles?8:pool===plasmas?6:1.4))||audioVoiced.has(m))continue;audioVoiced.add(m);n++;
     const size=ships[m.from]?.slen,mine=m.from===own,d=Math.hypot(m.x-bc.ear[0],m.y-bc.ear[1],m.z-bc.ear[2]);
     if(!mine&&d>=A.range(m.artillery?"artillery":"gun",size)){far++;continue;}
-    A.ordnance?.(m.payload,m.x,m.y,m.z,m.race,size,m.artillery,mine);
+    A.ordnance?.(m.payload,m.x,m.y,m.z,m.race,size,m.artillery,mine,m.style);
   }
   bc.combat=bc.combat*.97+Math.min(n,10)*.03;
   if(n)bc.far=(bc.far||0)*.95+far/n*.05;// share of the fighting that is out of earshot
@@ -21622,7 +21934,7 @@ function updateAudio(wall,dt){
   }
   A.update(dt);
 }
-function unlockAudio(){const A=audio();if(A&&!A.unlocked){A.unlock();syncAudioSliders();bc.audioRaces=null;A.loadSamples?.("audio/manifest.json?v=thruster-combat-2");}}
+function unlockAudio(){const A=audio();if(A&&!A.unlocked){A.unlock();syncAudioSliders();bc.audioRaces=null;A.loadSamples?.("audio/manifest.json?v=cinema-combat-3");}}
 addEventListener("pointerdown",unlockAudio,{capture:true});addEventListener("keydown",unlockAudio,{capture:true});
 document.addEventListener?.("visibilitychange",()=>{const A=audio();if(!A||!A.unlocked)return;if(document.hidden)A.suspend();else A.resume();});
 let lastSoundVolume=.8;
@@ -21699,8 +22011,21 @@ p=vec3(p.x*orient.x-p.z*orient.y,p.y,p.x*orient.y+p.z*orient.x);
 world=p+pose.xyz;color=vec3(detail.zw,finish.x);gl_Position=vp*vec4(world,1.);}`,
 `#version 300 es
 precision highp float;in vec3 color;in vec3 world;out vec4 result;
-void main(){vec3 n=normalize(cross(dFdx(world),dFdy(world)));float shade=.38+.52*abs(dot(n,normalize(vec3(.45,.8,.35))));result=vec4(color*shade,1.);}`);
-  return distantShipRenderer={program,vbo:gl.createBuffer(),vp:gl.getUniformLocation(program,'vp'),groups:new Map(),data:new Float32Array(16384),count:0};
+uniform vec3 eye,sunDir,fillDir,sunCol,fillCol,sky,bg;
+uniform float fog;
+${fleetLightGLSL}
+void main(){
+  vec3 n=normalize(cross(dFdx(world),dFdy(world))),view=normalize(eye-world);
+  if(dot(n,view)<0.)n=-n;
+  float key=max(0.,dot(n,sunDir)),fill=max(0.,dot(n,fillDir));
+  vec3 lit=mix(bg,color,min(1.,hullShade(key,fill,n.y)));
+  lit*=mix(fillCol,sunCol,min(1.,key*1.6));
+  lit+=hullRim(n,view,color,key,fillCol,sunCol);
+  result=vec4(hullDepth(lit,sky,length(eye-world)*fog),1.);
+}`);
+  const lights={};
+  for(const key of ['eye','sunDir','fillDir','sunCol','fillCol','sky','bg','fog'])lights[key]=gl.getUniformLocation(program,key);
+  return distantShipRenderer={program,lights,vbo:gl.createBuffer(),vp:gl.getUniformLocation(program,'vp'),groups:new Map(),data:new Float32Array(16384),count:0};
 }
 function registerDistantHull(s,mesh){
   // refit configurations of one class share its distant representative:
@@ -21728,7 +22053,13 @@ function drawDistantShips(m){
   const k=PAINT_GAIN[palI],D=r.data;
   let offset=0;for(const g of r.groups.values()){g.offset=offset;for(const s of g.members){const p=xPose(s,battleTime),c=(s.finish||(s.finish=hullFinish(s))).color,i=offset++*16;
     D[i]=s.x;D[i+1]=s.y;D[i+2]=s.z;D[i+3]=s.slen/g.length;D[i+4]=Math.cos(s.yaw);D[i+5]=Math.sin(s.yaw);D[i+6]=p.ax[0];D[i+7]=p.ax[1];D[i+8]=p.ax[2];D[i+9]=p.ang;D[i+10]=c[0]*k;D[i+11]=c[1]*k;D[i+12]=c[2]*k;D[i+13]=0;D[i+14]=0;D[i+15]=0;}}
-  gl.useProgram(r.program);gl.uniformMatrix4fv(r.vp,false,m);gl.bindBuffer(gl.ARRAY_BUFFER,r.vbo);gl.bufferData(gl.ARRAY_BUFFER,r.data.subarray(0,offset*16),gl.STREAM_DRAW);
+  gl.useProgram(r.program);gl.uniformMatrix4fv(r.vp,false,m);
+  const u=r.lights;
+  gl.uniform3f(u.eye,cam.ex,cam.ey,cam.ez);
+  gl.uniform3fv(u.sunDir,warLight.sunDir);gl.uniform3fv(u.fillDir,warLight.fillDir);
+  gl.uniform3fv(u.sunCol,warLight.sunCol);gl.uniform3fv(u.fillCol,warLight.fillCol);
+  gl.uniform3fv(u.bg,bgc);gl.uniform3fv(u.sky,palI===2?warLight.fogCol:bgc);gl.uniform1f(u.fog,.48/sceneR);
+  gl.bindBuffer(gl.ARRAY_BUFFER,r.vbo);gl.bufferData(gl.ARRAY_BUFFER,r.data.subarray(0,offset*16),gl.STREAM_DRAW);
   for(const g of r.groups.values()){if(!g.members.length)continue;gl.bindVertexArray(g.vao);gl.bindBuffer(gl.ARRAY_BUFFER,r.vbo);for(let k=1;k<=4;k++)gl.vertexAttribPointer(k,4,gl.FLOAT,false,64,g.offset*64+(k-1)*16);gl.drawElementsInstanced(gl.TRIANGLES,g.indices,gl.UNSIGNED_INT,0,g.members.length);}
   gl.bindVertexArray(null);gl.useProgram(shipProg);
 }
@@ -21926,7 +22257,7 @@ function frame(nowMs){
   gl.uniform3fv(SU.eye,eye);
   gl.uniform3fv(SU.ink,inkc);
   gl.uniform3fv(SU.bg,bgc);
-  gl.uniform1f(SU.fog,0.14/sceneR);
+  gl.uniform1f(SU.fog,.48/sceneR);
   gl.uniform1f(SU.t,now);
   gl.uniform1f(SU.cloak,0);gl.uniform1f(SU.heat,0);gl.vertexAttrib1f(1,0);
   applyShipLight(now);
@@ -22252,7 +22583,7 @@ function frame(nowMs){
       }
       /* tracer fire: short bright rounds you can watch fly */
       const trr=scratchArray("trr");
-      for(const tr of tracers)if(tr.race===rc&&!tr.energy&&now>=tr.t0){
+      for(const tr of tracers)if(tr.race===rc&&!tr.energy&&!(tr.style&&tr.artillery)&&now>=tr.t0){
         const tail=boltTailTime(tr,now),a=[tr.x,tr.y,tr.z],b=[tr.x-tr.vx*tail,tr.y-tr.vy*tail,tr.z-tr.vz*tail];
         if(tr.artillery)boltSkin(a,b,tr.payload==='shell'?3.2:1.7,4,trr);
         else trr.push(...a,...b);
@@ -22266,13 +22597,13 @@ function frame(nowMs){
       }
       /* seeker trails ride the same colour as their fleet's fire */
       const tarr=scratchArray("tarr");
-      for(const ms of missiles)if(ms.race===rc&&now>=ms.t0){
+      for(const ms of missiles)if(!ms.style&&ms.race===rc&&now>=ms.t0){
         const tail=ms.payload==='torpedo'?.065:.12,a=[ms.x,ms.y,ms.z],b=[ms.x-ms.vx*tail,ms.y-ms.vy*tail,ms.z-ms.vz*tail];
         if(ms.payload==='torpedo')boltSkin(a,b,ms.artillery?3.4:1.7,4,tarr);
         else tarr.push(...a,...b);
       }
       // Bio spores leave a streak of acid, so a volley reads as a spray, not dots.
-      for(const pl of plasmas)if(pl.race===rc&&now>=pl.t0&&(pl.kind==="spore"||pl.artillery)){const k=pl.battery?.07:pl.big?.3:.2;
+      for(const pl of plasmas)if(!pl.style&&pl.race===rc&&now>=pl.t0&&(pl.kind==="spore"||pl.artillery)){const k=pl.battery?.07:pl.big?.3:.2;
         tarr.push(pl.x,pl.y,pl.z,pl.x-pl.vx*k,pl.y-pl.vy*k,pl.z-pl.vz*k);}
       if(tarr.length){
         gl.bindBuffer(gl.ARRAY_BUFFER,beamVbo);
@@ -22454,7 +22785,13 @@ function setNoUi(on){
 }
 document.getElementById("uiHide")?.addEventListener("click",()=>setNoUi(true));
 document.getElementById("uiBack")?.addEventListener("click",()=>setNoUi(false));
-addEventListener("pointermove",()=>{if(!document.body.classList.contains("noui"))return;document.body.classList.add("uiPeek");clearTimeout(uiPeekTimer);uiPeekTimer=setTimeout(()=>document.body.classList.remove("uiPeek"),1800);});
+function peekControls(){
+  if(!document.body.classList.contains("noui"))return;
+  document.body.classList.add("uiPeek");
+  clearTimeout(uiPeekTimer);
+  uiPeekTimer=setTimeout(()=>document.body.classList.remove("uiPeek"),2400);
+}
+addEventListener("pointermove",peekControls);
 for(const b of document.querySelectorAll("#bcSpeed [data-rate]"))b.addEventListener("click",()=>{const r=+b.dataset.rate;if(r)bc.lastRate=r;setRate(r===0&&warClock.rate===0?(bc.lastRate||1):r);});
 document.getElementById("bcReplayBtn").addEventListener("click",()=>{closeOptions();instantReplay();});
 document.getElementById("bcReplayChip").addEventListener("click",()=>instantReplay());

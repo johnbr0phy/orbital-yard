@@ -152,3 +152,21 @@ for(const renderer of ['native','three']){
   result.querySelector('[data-end="close"]').dispatch('click');b.run('afterFrame(100,1/30)');assert.equal(result.hidden,true);
  });
 }
+
+test('native: long presses, coalesced swipes and clear-screen taps leave the director in charge',()=>{
+ const b=setup('native'),canvas=b.elements.get('gl');
+ const gesture=(x,y,ms)=>{
+  canvas.dispatch('pointerdown',{pointerId:1,clientX:x,clientY:y,pointerType:'touch',timeStamp:100});
+  canvas.dispatch('pointerup',{pointerId:1,clientX:195,clientY:422,pointerType:'touch',timeStamp:100+ms});
+  assert.equal(b.run('sel'),null);
+  assert.equal(b.run('watchMode'),'broadcast');
+ };
+ gesture(195,422,700);
+ gesture(100,210,100);
+ b.run('setNoUi(true)');
+ gesture(195,422,90);
+ assert.ok(b.elements.get('body').classList.contains('uiPeek'));
+ b.elements.get('uiBack').dispatch('click');
+ tap(b,195,422);
+ assert.equal(b.run('sel'),b.run('menuShip.id'));
+});

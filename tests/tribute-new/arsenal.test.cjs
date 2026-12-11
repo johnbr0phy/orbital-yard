@@ -140,3 +140,40 @@ test('capital deaths have distinct reactor signatures, directed vents, and delay
   assert.equal(b.run('gun.ruptureStyle'),'organic');
   assert.ok(b.run('flashes.some(f=>f.c===13)'));
 });
+
+test('every fleet has a distinct signature and flag transfer changes cadence without resetting reload',()=>{
+  const b=scene(10,900);
+  assert.equal(b.run('new Set(FLEET_SIGNATURES.map(row=>row[0])).size'),23);
+  b.run('battleAI.story={sides:[{flag:0},{flag:1}]};gun.secondaryAt=0;layeredFire(gun,4);var ready=gun.secondaryAt;');
+  assert.ok(b.run('gun.arsenal.signature.flagship&&missiles.length===3&&missiles.every(m=>m.style==="salvo")'));
+  b.run('battleAI.story.sides[0].flag=99;layeredFire(gun,4.1);');
+  assert.ok(b.run('!gun.arsenal.signature.flagship&&gun.secondaryAt===ready'));
+});
+
+test('corona charges before release, can be interrupted, and still needs a contact',()=>{
+  const b=scene(5,900);
+  b.run('gun.secondaryAt=0;layeredFire(gun,4);');
+  assert.ok(b.run('gun.chargeUntil===4.75&&tracers.length===0'));
+  b.run('gun.stunT=4.6;layeredFire(gun,4.3);');
+  assert.ok(b.run('!gun.chargeUntil&&tracers.length===0'));
+  b.run('battleAI.index(ships,4.75,[],[]);battleAI.scan(gun,4.75);layeredFire(gun,4.75)');
+  assert.ok(b.run('gun.chargeUntil===5.5&&tracers.length===0'));
+  b.run('battleAI.index(ships,5.5,[],[]);battleAI.scan(gun,5.5);layeredFire(gun,5.5)');
+  assert.ok(b.run('!gun.chargeUntil&&tracers.length===2&&tracers.every(p=>p.style==="ion")'));
+});
+
+test('close sweep uses the ordinary secondary clock and fans out from live mounts',()=>{
+  const b=scene(7,750);
+  b.run('gun.secondaryAt=0;layeredFire(gun,4);');
+  assert.ok(b.run('plasmas.length===3&&plasmas.every(p=>p.style==="sweep")&&gun.secondaryAt>8'));
+  b.run('prepareProjectileLaunches(plasmas,4.3,6);');
+  assert.ok(b.run('plasmas.every(p=>!p.pending)&&plasmas[0].vz*plasmas[2].vz<0'));
+});
+
+test('dense battle scans rotate the sampled third',()=>{
+  const b=scene(9,950);
+  b.run('foeCache[1]=Array(162).fill({...target,x:50000});foeCache[1][2]=target;gun.batScan=0;batteryFire(gun,4,0);');
+  assert.equal(b.run('gun.batFoes.length'),0);
+  b.run('batteryFire(gun,5,0);batteryFire(gun,6,0);');
+  assert.ok(b.run('gun.batFoes.includes(target)'));
+});

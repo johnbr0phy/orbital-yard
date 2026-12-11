@@ -11,8 +11,8 @@
  const WEAPONS=['laser','phaser','pulse','kinetic','plasma','organic','ion-charge','ion-fire','arc','rail','beam'];
  const TIER={dur:[.55,1.35,2.7,4.4],gain:[.58,.84,1.05,1.16],sub:[0,64,46,34],tone:[1,.8,.65,.5]};
  const SHOT_SHAPES={
-  laser:{duration:.2,hz:1320,noise:.32,tone:.2,body:.043},
-  pulse:{duration:.17,hz:860,noise:.46,tone:.13,body:.05},
+  laser:{duration:.145,hz:1050,noise:.24,tone:.32,body:.032},
+  pulse:{duration:.132,hz:440,noise:.36,tone:.32,body:.038},
   kinetic:{duration:.13,hz:2120,noise:.7,tone:.025,body:.027},
   plasma:{duration:.34,hz:550,noise:.42,tone:.12,body:.085},
   organic:{duration:.31,hz:720,noise:.48,tone:.07,body:.075},
@@ -384,15 +384,22 @@
    let seed=(num(fleet,0)*733+take*7919+style.split('').reduce((a,c)=>a+c.charCodeAt(0)*37,193))>>>0,lp=0,phase=0,pk=0;
    const rand=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/2147483648-1;};
    const hue=.94+(num(fleet,0)%9)*.017,base=shape.hz*hue/(cls==='c'?1.18:1),sampleGain=m&&m.peak>1e-5?Math.min(2,.52/m.peak):0;
+   // A laser dives in pitch. A pulse has two lobes. Give contact a delayed
+   // low resonance in the same spatial buffer so it stays pinned to the hit.
+   const laser=style==='laser',pulse=style==='pulse',metal=style==='heavy'||style==='hull';
+   const ringHz=(style==='heavy'?105:style==='hull'?230:155)*hue/weight;
    for(let i=0;i<d.length;i++){
     const t=i/sr,r=rand();lp+=(r-lp)*(1-Math.exp(-2*Math.PI*(style==='organic'?850:1650)/sr));
-    phase+=2*Math.PI*base*(1+.13*Math.exp(-t/.009))/sr;
+    phase+=2*Math.PI*base*(1+(laser?1.7:pulse?.65:.13)*Math.exp(-t/(laser?.018:.009)))/sr;
     const attack=Math.min(1,t/.0008),tail=Math.min(1,(dur-t)/.025);
     const snap=(r-lp)*Math.exp(-t/.007)*(style==='phaser'||style==='beam'?.2:.52);
     const body=(lp*shape.noise+Math.sin(phase)*shape.tone)*Math.exp(-t/(shape.body*weight));
+    const age=t-(metal?.016:.024);
+    const ring=age>0&&(metal||pulse||cls==='c'&&!style.startsWith('shield'))?
+     Math.sin(2*Math.PI*ringHz*age)*Math.min(1,age*400)*Math.exp(-age/(metal?.054:.029))*.19:0;
     let rec=0;if(input){const at=(m.onset+t)*rs,j=Math.floor(at),k=at-j;rec=((input[j]||0)*(1-k)+(input[j+1]||0)*k)*sampleGain*(.35+.65*Math.exp(-t/(dur*.32)));}
     let discharge=0;if(hit&&hit.data){const at=(hit.onset+t)*hs,j=Math.floor(at),k=at-j;discharge=((hit.data[j]||0)*(1-k)+(hit.data[j+1]||0)*k)*hg*Math.exp(-t/(dur*.38));}
-    d[i]=(snap*(physical?.45:1)+body+rec+discharge)*attack*tail;pk=Math.max(pk,Math.abs(d[i]));
+    d[i]=(snap*(physical?.45:1)+body+ring+rec+discharge)*attack*tail;pk=Math.max(pk,Math.abs(d[i]));
    }
    // A bounded peak preserves headroom even when the source recording is much louder.
    if(pk>0)for(let i=0;i<d.length;i++)d[i]*=.78/pk;
@@ -657,11 +664,22 @@
   function driveBuffer(role,cls){
    if(role==='combat-thruster'||!has('combat-thruster')||!SMP[role])return null;
    const raw=SMP[role][0],fresh=SMP['combat-thruster'][num(role.match(/\d+$/)?.[0],0)%SMP['combat-thruster'].length];
-   const key=role+':'+takeKey(raw)+':'+takeKey(fresh);if(DRIVE_CACHE.has(key))return DRIVE_CACHE.get(key);
+   const key=role+':'+cls+':'+takeKey(raw)+':'+takeKey(fresh);if(DRIVE_CACHE.has(key))return DRIVE_CACHE.get(key);
    const sr=num(ctx.sampleRate,44100),b=mk('createBuffer',1,Math.round(sr*2),sr);if(!b)return null;
    const d=b.getChannelData(0),r=recordingInfo(raw),f=recordingInfo(fresh),rp=LOOPS.get(raw)||[0,num(raw.duration,2)],fp=LOOPS.get(fresh)||[0,num(fresh.duration,2)];
    const at=(source,data,points,t)=>{if(!data)return 0;const period=Math.max(.05,points[1]-points[0]),pos=(points[0]+t%period)*num(source.sampleRate,sr),i=Math.floor(pos),k=pos-i;return(data[i]||0)*(1-k)+(data[i+1]||0)*k;};
-   for(let i=0;i<d.length;i++){const t=i/sr;d[i]=.8*at(raw,r.data,rp,t)+.34*at(fresh,f.data,fp,t*(cls==='c'?.82:cls==='m'?.91:1));}
+   // Reinforce exhaust with a resonant band driven by the recording.
+   // The second band carries the weight through small speakers.
+   const hz=cls==='c'?64:cls==='m'?104:178,omega=2*Math.PI*hz/sr;
+   const low=2*Math.sin(omega/2),high=2*Math.sin(omega*1.16);
+   let l=0,h=0,body=0,edge=0;
+   for(let i=0;i<d.length;i++){
+    const t=i/sr,jet=at(fresh,f.data,fp,t*(cls==='c'?.76:cls==='m'?.9:1.04));
+    const mix=.74*at(raw,r.data,rp,t)+.4*jet;
+    l+=low*body;body+=low*(mix-l-.32*body);
+    h+=high*edge;edge+=high*(mix-h-.48*edge);
+    d[i]=clamp(mix+.48*body+.24*edge,-.96,.96);
+   }
    const n=Math.round(sr*.08);for(let i=0;i<n;i++){const k=i/n;d[d.length-n+i]=d[d.length-n+i]*(1-k)+d[i]*k;}
    LOOPS.set(b,[.08,2]);DRIVE_CACHE.set(key,b);if(DRIVE_CACHE.size>32)DRIVE_CACHE.delete(DRIVE_CACHE.keys().next().value);return b;
   }
@@ -678,11 +696,11 @@
     const target=clamp(num(s.throttle,num(s.thrust,num(s.speed,.5))),0,1),brake=clamp(num(s.braking,0),0,1),boost=clamp(num(s.boost,0),0,1),rcs=Math.max(brake,clamp(num(s.maneuver,0),0,1));
     let state=DRIVES.get(s.id);if(!state){state={burn:0,t:t-1/30};DRIVES.set(s.id,state);}
     state.burn=driveStep(state.burn,target,t-state.t,cls);state.t=t;state.seen=frame;const burn=state.burn;
-    const lvl=cls==='c'?.7:cls==='m'?.75:1,rate=(cls==='f'?.81:cls==='m'?.84:.87)+(cls==='f'?.31:cls==='m'?.18:.1)*burn+.035*boost;
+    const lvl=cls==='c'?.7:cls==='m'?.75:1,rate=(cls==='f'?.84:cls==='m'?.76:.69)+(cls==='f'?.31:cls==='m'?.18:.1)*burn+.035*boost;
     const tail=len*(cls==='c'?.45:.4),nx=s.x-f[0]*tail,ny=s.y-f[1]*tail,nz=s.z-f[2]*tail;
     const combined=driveBuffer(role,cls);
     emitter('n'+s.id,{ship:s.id,list:true,bus:'engines',role,freshRole:combined||role==='combat-thruster'?'combat-thruster':null,...(combined?{buf:combined}:{}),loop:true,x:nx,y:ny,z:nz,vx:s.vx,vy:s.vy,vz:s.vz,ox:-f[0],oy:-f[1],oz:-f[2],cone:[110,250,cls==='c'?.45:.55],
-     R,ref:cls==='c'?Math.min(len,1200)*.3:Math.max(12,len*3),level:lvl*(.25+.75*burn),gain:(cls==='f'?.8:.38)*(.055+.945*Math.pow(burn,1.2))*(1+.15*boost),pass:cls!=='c',rate,prio:0,rumble:cls==='c',phase:(s.id*1.37)%7,cut:(cls==='c'?1600:1900)+(cls==='c'?4200:11500)*burn,burn,braking:brake,boost});n++;
+     R,ref:cls==='c'?Math.min(len,1200)*.3:Math.max(12,len*3),level:lvl*(.25+.75*burn),gain:(cls==='f'?.76:cls==='m'?.42:.49)*(.034+.966*Math.pow(burn,1.2))*(1+.15*boost),pass:cls!=='c',rate,prio:0,rumble:cls==='c',phase:(s.id*1.37)%7,cut:(cls==='c'?1600:1900)+(cls==='c'?4200:11500)*burn,burn,braking:brake,boost});n++;
     if(rcs>.025){const r=fallbackDrive(0,'r');if(r){emitter('r'+s.id,{ship:s.id,list:true,bus:'engines',role:r,loop:true,x:s.x,y:s.y,z:s.z,vx:s.vx,vy:s.vy,vz:s.vz,
      R:Math.min(R,120+len*2),ref:Math.max(12,len),level:.34*rcs,gain:.13*Math.pow(rcs,1.2),rate:1,prio:.05,phase:(s.id*.37)%1.5,cut:4200,attack:.025,release:.09});n++;}}
     if(cls==='c'){// the hull: two decorrelated rumbles either side of the keel point nearest the ear, so a
@@ -807,9 +825,23 @@
    return {cancel(){if(!v.killed&&v.end>now())kill(v);},get active(){return !v.killed&&v.end>now();}};
   }
 
+  // A rising intake leaves a small gap before the .75 s release.
+  // Use the details budget so a crowd of charging ships cannot bury the shot.
+  function precharge(id,x,y,z,size){
+   if(!unlocked||!graph||paused)return false;
+   const pos=place(x,y,z,Math.min(950,range('gun',size)));
+   if(!pos.heard||!direct('details',pos,'charge:'+id))return false;
+   return !!voice('intake',.8,pos,.26*pos.gain,pos.cutoff,(t,o)=>{
+    const a=osc('triangle',190,t,t+.69),g=gain(0);
+    ramp(P(a,'frequency'),780,t+.64);
+    ramp(P(g,'gain'),.48,t+.58);ramp(P(g,'gain'),0,t+.68);
+    link(a,g,o);return{src:[a],dur:.69};
+   });
+  }
+
   // Secondary hardware has a distinct transient and body, so a torpedo tube cannot sound
   // like the same fleet's point-defence laser. Uses the existing bounded one-shot pool.
-  function ordnance(category,x,y,z,fleet,size,artillery=false,own=false){
+  function ordnance(category,x,y,z,fleet,size,artillery=false,own=false,signature=null){
    if(!unlocked||!graph||paused)return false;
    const R0=range(artillery?'artillery':'gun',size),pos=place(x,y,z,R0);
    if(!own&&!pos.heard){stats.culled++;return false;}
@@ -820,7 +852,14 @@
     const burst=(at,length,f,q,level)=>{const n=noiseSrc(t+at,t+at+length,1),bp=filter('bandpass',f,q),eg=env(gain(),t+at,.002,level,length);link(n,bp,eg,o);src.push(n);};
     const recorded=[(artillery?'artillery-':'launch-')+kind,'weapon-'+kind,...(/^(flak|rail|shell)$/.test(kind)?['combat-cannon']:[])].find(has);
     if(recorded){const r=shapedSample(recorded,t,o,jit(1,.03),.8,heavy?.7:.36);if(r)src.push(r.src);}
-    if(kind==='missile'||kind==='torpedo'){
+    // Signature replaces the generic launch envelope within this voice.
+    if(signature==='ion'){
+     burst(0,.018,3600,.85,.82);burst(.016,.19,640,2,.65);
+    }else if(signature==='sweep'){
+     burst(0,.22,440,.65,.62);burst(.07,.32,1600,.8,.48);
+    }else if(signature==='siege'){
+     burst(0,.03,2400,.65,.9);burst(.018,.36,175,.75,.84);
+    }else if(signature==='salvo'||kind==='missile'||kind==='torpedo'){
      burst(0,.026,2100,.7,.8);burst(.025,heavy?.52:.25,heavy?420:950,.55,.55);
      if(heavy)burst(.08,.24,180,.65,.45);
     }else if(kind==='flak'){
@@ -876,15 +915,15 @@
     if(!recorded)burst(.006,dur,1100+tier*360,.85);
     if(tier>=1){burst(.012,.22+tier*.08,150,.75);layer('xsub',.015,.16+.035*tier,.32+tier*.08,jit(1,.04));}
     const count=tier<2?0:failure==='magazine'?3+Math.floor(Math.random()*2):failure==='organic'?1:2;
-    let at=failure==='reactor'?.48:.17;
+    let at=0;
     for(let i=0;i<count;i++){
-     at+=(failure==='magazine'?.12:.2)+Math.random()*(failure==='magazine'?.28:.36);
+     at=i===0?(failure==='reactor'?.42:.15):at+.26+Math.random()*.08;
      const level=failure==='magazine'?.3:.22;
      if(!layer('explosion1',at,level,.38+jit(.12,.3),jit(failure==='crystal'?1.35:1,.12)))burst(at,.3,1800,level);
     }
-    if(failure==='reactor'&&tier>=2)burst(.36+Math.random()*.25,.4,260,.42);
+    if(failure==='reactor'&&tier>=2)burst(.42,.35,260,.52);
     if(failure==='organic')layer('vent',.16,.25,Math.min(1.2,dur),jit(.8,.08));
-    if(tier>=1&&pos.u<.55)layer(has('combat-debris')?'combat-debris':'xdebris',.18+Math.random()*.22,.2+.045*tier,Math.min(1.4,dur),jit(failure==='crystal'?1.32:.95,.12));
+    if(tier>=1&&pos.u<.55)layer(has('combat-debris')?'combat-debris':'xdebris',.27+Math.random()*.12,.23+.04*tier,Math.min(1.4,dur),jit(failure==='crystal'?1.32:.95,.12));
     if(tier>=2){
      layer(failure==='organic'?'xtail':'capital-break',.4+Math.random()*.3,.22,1.3,jit(failure==='crystal'?1.22:.94,.08));
      if(pos.u>.2)layer('xtail',.65,.12,1.8,.9);
@@ -904,7 +943,7 @@
   function silenceAfter(t,tier,u){
    if(!graph||t-lastDip<6)return false;lastDip=t;stats.dips++;
    const depth=.24+.3*smooth(0,.4,u),hold=tier===3?.55:.32;
-   duck(['weapons','engines','impacts','ambience'],depth,hold,.22,t+.08);dipFrom=t;dipUntil=t+.08+hold+.66;
+   duck(['weapons','engines','impacts','ambience'],depth,hold,.22,t+.045);dipFrom=t;dipUntil=t+.08+hold+.66;
    return true;
   }
   function farThunder(tier,pos,delay){
@@ -943,8 +982,8 @@
     const big=num(size,30)>150,wh=has('whoosh-'+(big?1:0))?'whoosh-'+(big?1:0):null;if(!wh)return false;
     const Rr=range('flyby',size),pc=place(num(x,0)+num(vx,0)*tca,num(y,0)+num(vy,0)*tca,num(z,0)+num(vz,0)*tca,Rr);if(!pc.heard){stats.culled++;return false;}
     if(!direct('flyby',pc,opts.ship==null?null:'pass:'+opts.ship))return false;
-    const buf=pick(SMP[wh]),t=now(),lead=Math.max(0,clamp(num(tca,.5),0,2)-peakAt(buf)),wx=num(vx,0)+L.vx,wy=num(vy,0)+L.vy,wz=num(vz,0)+L.vz;
-    const e=emitter('f'+(++seq),{ship:opts.ship,bus:'engines',role:wh,buf,x,y,z,vx:wx,vy:wy,vz:wz,R:Rr,ref:Math.max(20,num(size,20)*2),level:1.4,prio:1,gain:big?.32:.26,rate:jit(1,.025),noDoppler:true,dur:num(buf.duration,1)+lead});// the recording has its own Doppler
+    const rate=jit(big?.77:size>=45?.93:1.12,.03),buf=pick(SMP[wh]),t=now(),lead=Math.max(0,clamp(num(tca,.5),0,2)-peakAt(buf)/rate),wx=num(vx,0)+L.vx,wy=num(vy,0)+L.vy,wz=num(vz,0)+L.vz;
+    const e=emitter('f'+(++seq),{ship:opts.ship,bus:'engines',role:wh,buf,x,y,z,vx:wx,vy:wy,vz:wz,R:Rr,ref:Math.max(20,num(size,20)*2),level:1.4,prio:1,gain:big?.46:.35,rate,noDoppler:true,dur:num(buf.duration,1)/rate+lead});// the recording has its own Doppler
     duck(['ambience'],.5,Math.min(.9,tca+.12),.22);
     e.t0=t+lead;e.moving={x:num(x,0),y:num(y,0),z:num(z,0),vx:wx,vy:wy,vz:wz,t0:t};return {tca,gain:pc.gain,distance:pc.d};
    }
@@ -1073,7 +1112,7 @@
   // not declared again before the next update() has left the list and its voice is released.
 
   const api={
-   unlock,setVolume,setListener,weapon,ordnance,explosion,flyby,range,setDistant,loadSamples,useSamples,prepare,engine:engineDrone,ui,setIntensity,setSlowMo,stinger,update,
+   unlock,setVolume,setListener,weapon,precharge,ordnance,explosion,flyby,range,setDistant,loadSamples,useSamples,prepare,engine:engineDrone,ui,setIntensity,setSlowMo,stinger,update,
    ships,beams,shot,impact,whizz,damage,arrival,cockpit,coda,
    get unlocked(){return unlocked;},
    get hasSamples(){return Object.keys(SMP).length>0;},

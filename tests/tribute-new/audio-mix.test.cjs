@@ -331,3 +331,20 @@ test('all 21 new effects ship with provenance, loop validation and bounded downl
  for(const r of provenance.records){assert.ok(r.prompt.length>100);assert.match(r.source_sha256,/^[a-f0-9]{64}$/);}
  assert.ok(!/https?:\/\//.test(JSON.stringify(provenance)),'the audit record never retains signed download URLs');
 });
+
+test('ionic intake stays local, clears before release and shares the detail cap',()=>{
+ for(const hrtf of [true,false]){
+  const {ctx,a}=setup({quality:'Low',maxVoices:12,hrtf});
+  assert.equal(a.precharge(0,0,0,-1500,450),false);
+  const accepted=Array.from({length:60},(_,i)=>a.precharge(i,40,0,-60,450));
+  assert.equal(accepted.filter(Boolean).length,2);
+  assert.ok(ctx.stops.some(t=>t>.6&&t<.75));
+  a.suspend();assert.equal(a.precharge(61,40,0,-60,450),false);
+  a.resume();ctx.currentTime=.75;
+  for(const style of ['ion','salvo','sweep','siege']){
+   assert.ok(a.ordnance('missile',40,0,-60,5,450,style==='siege',false,style));
+   ctx.currentTime+=.15;
+  }
+  assert.ok(a.stats().voices<=12);
+ }
+});
