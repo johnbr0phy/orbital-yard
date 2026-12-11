@@ -1320,7 +1320,9 @@
           const members=q.mem.map(id=>this.ship(id)).filter(m=>this.live(m)&&m.arr&&m.ai&&!m.reliefGoal&&!(m.ai.breakUntil>now)&&!(m.ai.order&&['RESCUE','RAM','PANIC','BERSERK','RECOVER','TOW'].includes(m.ai.order.kind)&&now<m.ai.order.until));
           if(!members.length)continue;
           if(p.state==='forming'&&(q.role==='left'||q.role==='right')){
-            const lat=q.role==='left'?-1:1,point=[foe.x-dir*500,foe.y,foe.z+lat*3400];
+            // Keep the 900-unit arrival radius plus 220 of formation spread
+            // inside the 3800-unit closure radius and beyond the 1100 flank.
+            const lat=q.role==='left'?-1:1,point=[foe.x-dir*500,foe.y,foe.z+lat*2500];
             for(const m of members)if(length(m.x-point[0],m.z-point[2])>900)this.setOrder(m,'MANEUVER',{point,until,spread:220,posture:true});
           }else if(p.kind==='AMBUSH'&&p.state==='forming'&&q.role==='ambush'&&p.cover){
             const point=[p.cover.x,p.cover.y,p.cover.z];
