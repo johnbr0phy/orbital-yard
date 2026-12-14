@@ -14403,6 +14403,7 @@ uniform vec4 uMaterial,uPaint;
 uniform sampler2D uPlates;
 uniform vec2 uYaw;uniform vec4 uRot;
 uniform float uFog,uIn,uHurt,uTone,uCloak,uT,uHeat;
+uniform vec4 uScars[4],uEmbers;
 // One sun for every fleet: key from the system's star, cool fill from the
 // nebula / planet bounce, eclipses by worlds, and nearby transient lights.
 uniform vec3 uSunDir,uSunCol,uFillDir,uFillCol,uFogCol,uPtCol[3];
@@ -14797,6 +14798,31 @@ void main(){
     spill+=uPtCol[i]*(.18+metal.x)*(uInk*diffuse+vec3(.27*sheen))*fall*fall;
   }
   col+=spill/(1.+.65*spill);
+  // Damage in undeformed hull coordinates. A jagged carbon rim follows
+  // the plating through the ship's roll, wing flex or gravity-ring spin.
+  if(uScars[0].w>0.){
+    float soot=0.,fire=0.;
+    for(int i=0;i<4;i++){
+      vec4 mark=uScars[i];if(mark.w<=0.)break;
+      vec3 q=(p-mark.xyz)*vec3(.77,1.18,1.04)/mark.w;
+      float rr=dot(q,q);if(rr>1.64)continue;
+      // Broken runs of hot metal in the blackened crater. Keep the
+      // fine detail fixed to the skin even as the heat dies away.
+      float edge=sin(dot(q,vec3(11.,5.,-9.)))*sin(dot(q,vec3(3.,15.,10.)));
+      float grain=fract(sin(dot(floor(p*197.),vec3(9.7,13.1,57.4)))*1397.18);
+      float r=sqrt(rr)+.16*edge+.11*(grain-.5)+.14*(metal.x-.73);
+      soot=max(soot,1.-smoothstep(.42,1.07,r));
+      float crack=1.-smoothstep(.025,.13,abs(r-.34));
+      // Leave the split open and black inside, with the broken ribs
+      // hotter than the intervening void.
+      float pocket=(1.-smoothstep(.05,.45,r))*smoothstep(.12,.63,grain);
+      float seam=1.-smoothstep(.37,.71,metal.x);
+      float rim=crack*(.38+.68*grain)+seam*(1.-smoothstep(.22,.83,r));
+      fire=max(fire,uEmbers[i]*(pocket*.54+rim*smoothstep(.06,.25,r)));
+    }
+    col=mix(col,vec3(.022,.013,.017)*(.4+metal.x),soot*.96);
+    col+=vec3(1.58,.26,.012)*fire+vec3(.6,.87,.29)*fire*fire;
+  }
   // Wreckage stays readable against space under the tone curve: a cool edge lift.
   if(uMaterial.w>0.5){float wr=pow(1.0-max(dot(N,Vd),0.0),1.8);col+=vec3(.20,.22,.27)*(.05+wr*.30)*(uHeat>0.0?1.0:.8);}
   // Fresh wreckage: the fracture edges glow and cool from orange-white to
@@ -14836,10 +14862,10 @@ void main(){
   o=vec4(hullDepth(col,uFogCol,length(uEye-vW)*uFog),a);
 }`);
 const SU={shadow:0,shadowTile:0,sunAxes:0,plates:0,trim:0,accent:0,paint:0,paintOffset:0,material:0,vp:0,pos:0,yaw:0,rot:0,anim:0,t:0,eye:0,ink:0,bg:0,fog:0,inz:0,hurt:0,tone:0,cloak:0,
-  sunDir:0,sunCol:0,fillDir:0,fillCol:0,fogCol:0,occ:0,occN:0,pt:0,ptCol:0,heat:0};
+  sunDir:0,sunCol:0,fillDir:0,fillCol:0,fogCol:0,occ:0,occN:0,pt:0,ptCol:0,heat:0,scars:0,embers:0};
 for(const k of Object.keys(SU))SU[k]=gl.getUniformLocation(shipProg,
   {shadow:"uShadow",shadowTile:"uShadowTile",sunAxes:"uSunAxes",plates:"uPlates",trim:"uTrim",accent:"uAccent",paint:"uPaint",paintOffset:"uPaintOffset",material:"uMaterial",vp:"uVP",pos:"uPos",yaw:"uYaw",rot:"uRot",anim:"uAnim",t:"uT",eye:"uEye",ink:"uInk",
-   bg:"uBg",fog:"uFog",inz:"uIn",hurt:"uHurt",tone:"uTone",cloak:"uCloak",sunDir:"uSunDir",sunCol:"uSunCol",fillDir:"uFillDir",fillCol:"uFillCol",fogCol:"uFogCol",occ:"uOcc",occN:"uOccN",pt:"uPt",ptCol:"uPtCol",heat:"uHeat"}[k]);
+   bg:"uBg",fog:"uFog",inz:"uIn",hurt:"uHurt",tone:"uTone",cloak:"uCloak",sunDir:"uSunDir",sunCol:"uSunCol",fillDir:"uFillDir",fillCol:"uFillCol",fogCol:"uFogCol",occ:"uOcc",occN:"uOccN",pt:"uPt",ptCol:"uPtCol",heat:"uHeat",scars:"uScars[0]",embers:"uEmbers"}[k]);
 const beamProg=compile(`#version 300 es
 layout(location=0) in vec3 aP;
 uniform mat4 uVP;
@@ -14929,6 +14955,11 @@ void main(){
     vA=smoothstep(.045,.52,size)*mix(.17,1.,smoothstep(.7,5.,size));
     gl_PointSize=clamp(size,10.,84.);
   }
+  if(kind==40.){
+    float size=aS.x*uPx/max(gl_Position.w,1.);
+    vA=smoothstep(.6,4.,size);
+    gl_PointSize=clamp(size,11.,190.);
+  }
   if(kind==39.0){
     // Keep the navigation blink legible on approach. At fleet distance
     // these stationary lights should recede behind moving salvos.
@@ -14959,6 +14990,13 @@ void main(){
   float r=length(d)*2.0;
   vec3 col;
   float rw=0.9;
+  if(vC==40.){
+    if(r>1.)discard;
+    // A turbulent tongue of escaping gas, lit by the exposed decks.
+    float gas=plume(d),temp=clamp(.76-r+gas*.78,0.,1.);
+    vec3 hot=mix(vec3(.98,.074,.004),vec3(1.5,.77,.16),temp*temp);
+    o=vec4(hot*(1.+uHdr*temp),vA*(temp+.33*exp(-r*r*4.))*(1.-smoothstep(.64,1.,r)));return;
+  }
   if(vC>37.5){
     if(r>1.)discard;
     vec3 tint=vec3(floor(vSeed/256.),mod(floor(vSeed/16.),16.),mod(vSeed,16.))/15.;
@@ -17162,7 +17200,17 @@ function releasePanel(s,now){
   }
   if(best<0)return;
   const f=skin.panels.splice(best,1)[0],R=mulberry32((s.seed^Math.imul(f.start+1,0x85ebca6b))>>>0);
+  (skin.shed??=[]).push(f);
   const bank=shearBuffer(),data=bank.data,pivot=animatedMount(s,f.pivot,now);
+  // When a previously burning section leaves, keep its fire on the
+  // exposed structure. A collision may tear a panel without a direct shot.
+  if(s.scars)for(const m of s.scars){
+    if(V.len(V.sub(m.local,f.pivot))<=f.rad)m.local=scarSeat(s,animatedMount(s,m.local,now),now);
+  }
+  if(!hit&&!s.scars?.length){
+    const radius=Math.min(.1,Math.max(.046,f.rad/s.slen));
+    s.scars=[{local:scarSeat(s,pivot,now),radius,at:now,hot:now}];
+  }
   const root=V.norm([pivot[0]*.10,pivot[1],pivot[2]]),v=skin.v;
   let deepest=0;
   for(let j=0;j<f.count;j++){
@@ -17186,7 +17234,7 @@ function releasePanel(s,now){
   const impulse=Math.max(8,Math.min(220,s.slen*.17)+s.slen*.11)*(.85+R()*.48);
   const delta=V.sub(origin,[s.x,s.y,s.z]),omega=s.yawV||0;
   const drift=V.add(trafficVelocity(s),[-omega*delta[2],0,omega*delta[0]]);
-  const velocity=V.add(drift,V.mul(outward,impulse)),life=(low?3.5:5)+R()*1.5;
+  const velocity=V.add(drift,V.mul(outward,impulse)),life=(low?4.5:7)+R()*1.5;
   shearPieces[slot]={vao:bank.vao,first:slot*shearStride,icount:f.count,src:s.id,t0:now,life,
     origin,velocity,rad:f.rad,yaw:s.yaw,bax:pose.ax,bang:pose.ang,
     ax:V.norm([R()-.5,R()-.5,R()-.5]),spin:(1.6+R()*3.4)/Math.max(1,Math.pow(f.rad/12,.26)),
@@ -17215,6 +17263,87 @@ function posePanel(w,now){
   w.ang=w.spin*t;
   return true;
 }
+// Projectile contacts use a simplified envelope. Seat the lasting mark
+// on a surviving panel instead, once per strike, never in the render loop.
+function scarSeat(s,local,now){
+  let p=local;
+  const anim=RACE_DEFS[s.race]?.anim;
+  if(anim===3)p=animatedMount(s,p,-now);
+  else if(anim)for(let j=0;j<3;j++)p=V.add(p,V.sub(local,animatedMount(s,p,now)));
+  const hull=s.fireHull,skin=s.shearSkin,v=hull?.v||skin?.v,idx=hull?.i||s.damageIndices;
+  if(!v||!idx)return p;
+  let best=Infinity,seat=p;
+  function offer(x,y,z){
+    const d=(p[0]-x)**2+(p[1]-y)**2+(p[2]-z)**2;
+    if(d<best){best=d;seat=[x,y,z];}
+  }
+  function triangle(k){
+    if(skin?.shed)for(const f of skin.shed)if(k>=f.start&&k<f.start+f.count)return;
+    const a=3*idx[k],b=3*idx[k+1],c=3*idx[k+2];
+    if(a===b&&a===c)return;
+    // Orthogonal projection on the triangle, clamped to its three edges.
+    const x=v[a],y=v[a+1],z=v[a+2],dx=p[0]-x,dy=p[1]-y,dz=p[2]-z;
+    const ex=v[b]-x,ey=v[b+1]-y,ez=v[b+2]-z,fx=v[c]-x,fy=v[c+1]-y,fz=v[c+2]-z;
+    const ee=ex*ex+ey*ey+ez*ez,ff=fx*fx+fy*fy+fz*fz,ef=ex*fx+ey*fy+ez*fz;
+    const de=dx*ex+dy*ey+dz*ez,df=dx*fx+dy*fy+dz*fz,det=ee*ff-ef*ef;
+    if(det>1e-10){
+      const u=(de*ff-df*ef)/det,w=(df*ee-de*ef)/det;
+      if(u>=0&&w>=0&&u+w<=1){offer(x+u*ex+w*fx,y+u*ey+w*fy,z+u*ez+w*fz);return;}
+    }
+    const u=Math.min(1,Math.max(0,de/(ee||1))),w=Math.min(1,Math.max(0,df/(ff||1)));
+    const t=Math.min(1,Math.max(0,(df-de+ee-ef)/(ee+ff-2*ef||1)));
+    offer(x+u*ex,y+u*ey,z+u*ez);offer(x+w*fx,y+w*fy,z+w*fz);
+    offer(x+ex+t*(fx-ex),y+ey+t*(fy-ey),z+ez+t*(fz-ez));
+  }
+  function bound(n){
+    let d=0;
+    for(let j=0;j<3;j++)d+=Math.max(0,n.lo[j]-p[j],p[j]-n.hi[j])**2;
+    return d;
+  }
+  function visit(n){
+    if(bound(n)>=best)return;
+    if(n.ids){for(const i of n.ids)triangle(3*i);return;}
+    if(bound(n.left)<bound(n.right)){visit(n.left);visit(n.right);}
+    else{visit(n.right);visit(n.left);}
+  }
+  if(hull?.root)visit(hull.root);
+  else{ // Small craft carry no tree. Sample at most 256 faces.
+    const step=3*Math.ceil(idx.length/768);
+    for(let k=0;k<idx.length;k+=step)triangle(k);
+  }
+  return seat;
+}
+function rememberStrike(s,now,stage,old){
+  const hit=s.lastImpact;
+  if(!s.slen||!hit||hit.at!==now||hit.recorded)return;
+  hit.recorded=true;
+  if(stage===old&&now<(s.scarNext||0))return;
+  s.scarNext=now+.24;
+  const local=scarSeat(s,hit.local,now),marks=s.scars??=[];
+  const radius=(s.slen<55?.108:.056)+(hit.heavy?.022:0)+stage*.016;
+  const near=marks.find(m=>V.len(V.sub(m.local,local))<s.slen*.72*Math.max(m.radius,radius));
+  if(near){
+    near.radius=Math.min(.17,Math.max(radius,near.radius+.009));near.hot=now;
+    marks.splice(marks.indexOf(near),1);marks.push(near);
+  }else{
+    if(marks.length===4)marks.shift();
+    marks.push({local,radius,at:now,hot:now});
+  }
+}
+const scarData=new Float32Array(16),scarHeat=new Float32Array(4);
+function paintScars(s,now){
+  scarData.fill(0);
+  let i=0;
+  for(const mark of s.scars){
+    if(mark.at>now)continue;
+    const age=now-(mark.hot<=now?mark.hot:mark.at);
+    const heat=now>=s.criticalAt?.69:now>=s.faultAt?.42:.07;
+    scarData[i*4]=mark.local[0]/s.slen;scarData[i*4+1]=mark.local[1]/s.slen;
+    scarData[i*4+2]=mark.local[2]/s.slen;scarData[i*4+3]=mark.radius;
+    scarHeat[i++]=heat+(.98-heat)*Math.exp(-age*.63);
+  }
+  gl.uniform4fv(SU.scars,scarData);gl.uniform4fv(SU.embers,scarHeat);
+}
 // Damage thresholds are one-way: speed never compounds on repeated hits.
 function updateHullDamage(s,now){
   const ratio=s.hp/Math.max(1,s.hpMax),stage=ratio<.4?2:ratio<.7?1:0,old=s.damageStage||0;
@@ -17226,8 +17355,20 @@ function updateHullDamage(s,now){
       skin.lost=count;releasePanel(s,now);
     }
   }
-  if(stage<=old)return;
+  if(stage<=old){rememberStrike(s,now,stage,old);return;}
   s.damageStage=stage;
+  if(!old){
+    s.faultAt=now;
+    const hit=s.lastImpact?.at===now?s.lastImpact.local:null;
+    if(s.exhaust?.length){
+      let nearest=Infinity;
+      for(const port of s.exhaust){
+        const d=hit?Math.hypot(port[1]-hit[1],port[2]-hit[2]):-port[3];
+        if(d<nearest){nearest=d;s.faultPort=port;}
+      }
+    }
+  }
+  if(stage===2)s.criticalAt=now;
   const factors=[1,.85,.65],factor=factors[stage]/factors[old];
   s.spd*=factor;s.spdMax*=factor;
   // No instant stop: the throttle now wants less and the engines brake to it.
@@ -17245,13 +17386,14 @@ function updateHullDamage(s,now){
     }
     s.damagePods[j]=null;
   }
+  rememberStrike(s,now,stage,old);
   damageVent(s,now,stage);
 }
 function leakHullDust(s,now){
   if(s.shearSkin?.waiting&&s.shearSkin.panels.length)releasePanel(s,now);
   if(!s.damageStage||s.dead||now<(s.nextLeak||0)||dusts.length>=480)return;
   s.nextLeak=now+(s.damageStage===2?.6:1.2);
-  const port=s.leakPort||[-s.slen*.2,0,(s.exZ||s.slen*.12)*.7],p=gunWorld(s,port,now),velocity=trafficVelocity(s);
+  const port=s.scars?.at(-1)?.local||s.leakPort||[-s.slen*.2,0,(s.exZ||s.slen*.12)*.7],p=gunWorld(s,port,now),velocity=trafficVelocity(s);
   dusts.push({x:p[0],y:p[1],z:p[2],vx:velocity[0]*.65,vy:velocity[1]+1,vz:velocity[2]*.65,t0:now,leak:true});
 }
 const CRAFT_MOOD={RETREAT:"FLEE",ROUT:"FLEE",PANIC:"FLEE",EVADE:"EVADE",ESCORT:"DEFEND",RESCUE:"DEFEND",RECOVER:"DEFEND",TOW:"DEFEND",FLANK:"FLANK",MANEUVER:"FLANK",REGROUP:"REGROUP",HIDE:"REGROUP",HOLD:"REGROUP",DRIFT:"REGROUP",SEARCH:"SEARCH",CONVOY:"SEARCH"};
@@ -19574,7 +19716,7 @@ function impactNormal(t,point,now){
 }
 function impactFlourish(t,point,now,incoming,heavy=false,quiet=false){
   const local=weaponLocal(t,point,now),normal=impactNormal(t,point,now);
-  t.lastImpact={local,normal,at:now};
+  t.lastImpact={local,normal,at:now,heavy};
   if(now<(t.impactFxAt||0))return;
   t.impactFxAt=now+(heavy?.16:quiet?.22:.09);
   const velocity=trafficVelocity(t),hitSize=Math.max(5,Math.min(heavy?30:13,(t.slen||20)*(heavy?.045:.018)));
@@ -19590,7 +19732,9 @@ function impactFlourish(t,point,now,incoming,heavy=false,quiet=false){
 }
 function damageVent(s,now,stage){
   if(!s.slen||!Number.isFinite(s.x+s.y+s.z))return;
-  const hit=s.lastImpact,local=hit&&now-hit.at<.5?hit.local:s.leakPort||[-(s.slen||20)*.2,0,(s.exZ||4)*.7];
+  const hit=s.lastImpact,scar=s.scars?.at(-1);
+  const local=scar?.hot===now?animatedMount(s,scar.local,now):
+    hit&&now-hit.at<.5?hit.local:s.leakPort||[-(s.slen||20)*.2,0,(s.exZ||4)*.7];
   const p=gunWorld(s,local,now,true),way=trafficVelocity(s),size=Math.max(16,Math.min(170,(s.slen||20)*(.06+.025*stage)));
   const first=flash(...p,now,size,2,way);first.hull=s.id;first.local=local.slice();
   const second=flash(...p,now+.12,size*.72,deathEffectKind(s.race),way);second.hull=s.id;second.local=local.slice();
@@ -19633,12 +19777,14 @@ function heatFootprint(s,center,now,m,w,h,limit){
   const ax=m[0]*f[0]+m[4]*f[1]+m[8]*f[2],ay=m[1]*f[0]+m[5]*f[1]+m[9]*f[2],aw=m[3]*f[0]+m[7]*f[1]+m[11]*f[2];
   let count=0,left=w,right=0,bottom=h,top=0;
   for(const port of s.exhaust){
+    const power=outletPower(s,port,now);
+    if(power<.16)continue;
     writeDrivePoint(heatPoint,0,pose,port);
     const x=heatPoint[0],y=heatPoint[1],z=heatPoint[2],d=m[3]*x+m[7]*y+m[11]*z+m[15];
     if(d<2)continue;
-    const radius=port[3]*1.062*h/d;
+    const radius=port[3]*1.062*h/d*power;
     if(radius<(arc?1:2.2))continue;
-    const length=Math.min(d*.44,arc?s.slen*(.36+.34*drive):port[3]*(6+7*drive));
+    const length=power*Math.min(d*.44,arc?s.slen*(.36+.34*drive):port[3]*(6+7*drive));
     const px=m[0]*x+m[4]*y+m[8]*z+m[12],py=m[1]*x+m[5]*y+m[9]*z+m[13];
     const u=(1+px/d)*w*.5,v=(1+py/d)*h*.5;
     const a=(1+(px-ax*length)/(d-aw*length))*w*.5,b=(1+(py-ay*length)/(d-aw*length))*h*.5;
@@ -19765,6 +19911,61 @@ function drawEngineHeat(now,m,planes,post){
     gl.disable(gl.BLEND);gl.depthMask(true);gl.bindVertexArray(null);gl.bindTexture(gl.TEXTURE_2D,null);
   }
 }
+// Each view of the damaged outlet uses the same simulation-time misfire.
+// At critical damage its flame gutters out and the remaining bank labours.
+function outletPower(s,port,now){
+  if(!s.faultPort||now<s.faultAt)return 1;
+  const critical=now>=s.criticalAt;
+  if(port!==s.faultPort)return critical?.72:1;
+  if(reducedMotion)return critical?0:.32;
+  const t=now-s.faultAt;
+  const phase=t*6.2+(s.wf||0);
+  const surge=.5+.32*Math.sin(phase)+.18*Math.sin(phase*2.41);
+  return critical?.42*surge*Math.max(0,1-(now-s.criticalAt)*.9):.055+.86*surge*surge;
+}
+// Flames are reconstructed at render time from the same local points as the
+// scorch marks. No new particles, draw calls, random draws or live timers.
+function appendHullFires(now,planes,offset){
+  const time=flightRenderTime(now),low=modestBlasts();
+  const limit=Math.min(flPool.length/7,offset+(low?24:72));
+  for(const s of ships){
+    if(offset>=limit)break;
+    if(!s.damageStage||time<s.faultAt||s.id===pilotId||s.grace||!driveVisible(s,time))continue;
+    const center=driveCenter(s,time);
+    if(!sphereVis(planes,center.x,center.y,center.z,hullBerth(s)))continue;
+    const dist=Math.max(1,Math.hypot(center.x-cam.ex,center.y-cam.ey,center.z-cam.ez));
+    if(s.slen*rtH/dist<(low?16:9))continue;
+    const pose=drivePose(s,time,center),critical=time>=s.criticalAt;
+    let vents=0;
+    for(let j=(s.scars?.length||0)-1;j>=-1&&offset<limit;j--){
+      const mark=s.scars?.[j],engine=j<0;
+      if(engine?!s.faultPort:!mark||mark.at>time||vents>=(low?1:2))continue;
+      const local=engine?s.faultPort:mark.local;
+      const phase=(s.wf||0)+j*2.47+(reducedMotion?0:(time-s.faultAt)*3.1);
+      const pulse=reducedMotion?.8:.92+.13*Math.sin(phase*2.6)+.09*Math.sin(phase*5.3);
+      const size=engine?Math.min(.12*s.slen,local[3]*6)*(1-outletPower(s,local,time)):
+        mark.radius*s.slen*(critical?1.52:1.08);
+      if(size<.001)continue;
+      const i=offset*7;
+      writeDrivePoint(flPool,i,pose,local);
+      const x=engine?-1:local[0]*.12,y=engine?0:local[1],z=engine?0:local[2];
+      const scale=size/(Math.hypot(x,y,z)||1);
+      const a=pose.axes;
+      for(let k=0;k<3;k++)flPool[i+k]+=.09*scale*(x*a[0][k]+y*a[1][k]+z*a[2][k]);
+      flPool[i+3]=now;flPool[i+4]=size*pulse;flPool[i+5]=40;
+      flPool[i+6]=.27*j+(s.wf||0)+(reducedMotion?0:(time-s.faultAt)*.018);
+      offset++;vents++;
+      // An intermittent, narrow jet beyond the breach. Only close shots
+      // need this second layer. Both points share the depth-tested pass.
+      if(!low&&!engine&&critical&&size*rtH/dist>28&&offset<limit){
+        const h=.17+.06*Math.sin(phase*1.6),k=offset++*7;
+        for(let j=0;j<3;j++)flPool[k+j]=flPool[i+j]+scale*h*(x*a[0][j]+y*a[1][j]+z*a[2][j]);
+        flPool[k+3]=now;flPool[k+4]=size*.54*pulse;flPool[k+5]=40;flPool[k+6]=flPool[i+6]+.42;
+      }
+    }
+  }
+  return offset;
+}
 // Three nested glow samples per outlet; shared flash buffer and draw call, no particles.
 function appendEngineBurns(now,planes,offset){
   const renderTime=flightRenderTime(now);
@@ -19782,8 +19983,10 @@ function appendEngineBurns(now,planes,offset){
       if(count+3>MAX_ENGINE_SPRITES)return offset+count;
       if(port[3]*cvs.height/Math.max(1,distance)<(fighter?.66:1.2))continue;
       pose??=drivePose(s,renderTime,center);
-      const step=port[3]*(fighter?.6+1.68*throttle:.28+1.32*throttle);
-      const size=port[3]*pulse*(fighter?.85+.56*throttle:.66+.46*throttle);
+      const power=outletPower(s,port,renderTime);
+      if(power<.09)continue;
+      const step=port[3]*(fighter?.6+1.68*throttle:.28+1.32*throttle)*power;
+      const size=port[3]*pulse*(fighter?.85+.56*throttle:.66+.46*throttle)*power;
       const origin=(offset+count)*7;
       writeDrivePoint(flPool,origin,pose,port);
       for(let j=0;j<3;j++){
@@ -21130,9 +21333,11 @@ function capitalJets(out,at,now,planes,pixelScale){
       if(port[3]<pixel)continue;
       pose??=drivePose(s,now,center);
       writeDrivePoint(portPos,0,pose,port);
-      const length=port[3]*(3.1+5.5*drive)*(s.race===25?.62:1);
+      const power=outletPower(s,port,now);
+      if(power<.09)continue;
+      const length=port[3]*(3.1+5.5*drive)*(s.race===25?.62:1)*power;
       for(let i=0;i<3;i++)tail[i]=portPos[i]-length*pose.axes[0][i];
-      const light=(.32+.58*drive)*Math.min(1,port[3]/pixel-1)*(reducedMotion?.6:1);
+      const light=(.32+.58*drive)*Math.min(1,port[3]/pixel-1)*(reducedMotion?.6:1)*power;
       at=lightStreak(out,at,tail,portPos,0,1,port[3]*3.25,col,col,light);
     }
   }
@@ -21231,14 +21436,14 @@ function drawTrails(now,planes){
     const pixel=d*pixelScale;
     const fade=(1-d/reach)*(escort?.53:s.exhaust?.length?1:.8)*(reducedMotion?.42:1);
     const intensity=driveIntensity(s),pose=drivePose(s,now,center);
-    if(t.arc){at=freighterWake(out,at,t,pose,p,intensity,fade);continue;}
+    if(t.arc){at=freighterWake(out,at,t,pose,p,intensity,fade*outletPower(s,t.ports[0],now));continue;}
     for(let j=0;j<t.ports.length;j++){
       const port=t.ports[j];
       if(j&&port[3]<d*pixelScale*(j===1?.25:1.1))break;
       if(at+trailStride>trailLimit)break;
       writeDrivePoint(p,0,pose,port);
       const start=at,width=Math.min(pixel*24,Math.max(port[3]*(s.exhaust?.length?3.25:4.6),pixel*3.65));
-      const gain=fade*(s.race===21?.18:1)*(j?Math.min(1,port[3]/pixel*(j===1?1.1:.55)):.9);
+      const gain=fade*outletPower(s,port,now)*(s.race===21?.18:1)*(j?Math.min(1,port[3]/pixel*(j===1?1.1:.55)):.9);
       const neck=Math.max(s.slen*.1,port[3]*3)*(1+.4*intensity);
       const path=wakePath,count=buildWakePath(t,j,now,p,pose.axes[0],neck,intensity,escort);
       let sx=0,sy=0,sz=0;
@@ -26708,6 +26913,8 @@ function frame(nowMs){
     gl.uniform3f(SU.pos,center.x,center.y,center.z);
     const shadow=hullShadowMap?.tiles.get(s);
     if(shadow)gl.uniform4fv(SU.shadowTile,shadow);
+    const scarred=s.scars?.length&&!(s.cloakAmt>.04);
+    if(scarred)paintScars(s,renderNow);
     hullPoseUniforms(s,renderNow,SU);
     const RDd=RACE_DEFS[s.race];
     const reveal=ARRIVAL_STYLE[s.race]==="hyper"&&!reducedMotion?.055:.3;
@@ -26722,6 +26929,7 @@ function frame(nowMs){
     gl.bindVertexArray(s.vao);
     gl.drawElements(gl.TRIANGLES,s.icount,gl.UNSIGNED_INT,0);
     if(shadow)gl.uniform4f(SU.shadowTile,0,0,0,0);
+    if(scarred)gl.uniform4f(SU.scars,0,0,0,0);
     if(ck>0.04){gl.depthMask(true);gl.disable(gl.BLEND);}
   }
   gl.uniform3fv(SU.ink,inkc);gl.uniform4f(SU.material,0,1,-1,0);gl.uniform4f(SU.paint,0,0,0,0);
@@ -27060,7 +27268,7 @@ function frame(nowMs){
         flPool[i*7]=position[0];flPool[i*7+1]=position[1];flPool[i*7+2]=position[2];flPool[i*7+3]=f2.t0;
         flPool[i*7+4]=f2.size;flPool[i*7+5]=f2.c;flPool[i*7+6]=f2.seed||0;
       }
-      const driveCount=appendEngineBurns(now,FRP,nfl);
+      const driveCount=appendHullFires(now,FRP,appendEngineBurns(now,FRP,nfl));
       const ionCount=appendIonLances(now,appendIonCharges(now,driveCount));
       const totalEffects=appendMineBeacons(now,FRP,appendBoltHeads(now,FRP,ionCount));
       const arr=flPool.subarray(0,totalEffects*7);
