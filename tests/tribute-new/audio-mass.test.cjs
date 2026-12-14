@@ -57,6 +57,109 @@ test('a sub-heavy recording excites the plate in the phone speaker range',()=>{
  assert.ok(mid/energy>.12,'audible midrange fraction '+mid/energy);
 });
 
+// Measure energy above two one-pole lowpasses. These are relative
+// colour and timing checks on the actual mono buffers, before the bus EQ.
+function material(b){
+ const sr=b.sampleRate,d=b.getChannelData(0),k=1-Math.exp(-2*Math.PI*235/sr),h=1-Math.exp(-2*Math.PI*1250/sr);
+ let low=0,mid=0,total=0,phone=0,bright=0,late=0;
+ for(let i=0;i<d.length;i++){
+  const v=d[i];low+=k*(v-low);mid+=h*(v-mid);
+  total+=v*v;phone+=(v-low)**2;bright+=(v-mid)**2;
+  if(i>.09*sr)late+=v*v;
+ }
+ return {phone:phone/total,brightness:bright/phone,late:late/total};
+}
+
+test('a glancing strike sheds bright fragments while buckled plating carries a second load',()=>{
+ for(const rate of [8000,44100,48000]){
+  const s=scene(rate);
+  for(const size of [18,600]){
+   const glancing=material(contact(s,'hull',size)),buckled=material(contact(s,'heavy',size));
+   assert.ok(glancing.brightness>buckled.brightness*1.2);
+   assert.ok(glancing.late<.08&&buckled.late>.2);
+   assert.ok(buckled.phone>.3);
+  }
+ }
+});
+
+test('a volley on one patch of hull coalesces without masking heavy or spatially separated hits',()=>{
+ const {a,context,sources}=scene();
+ assert.ok(a.impact('hull',0,0,-100,20));
+ for(let j=1;j<30;j++)assert.equal(a.impact('hull',j,0,-100,20),false);
+ assert.ok(a.impact('heavy',4,0,-100,20));
+ assert.ok(a.impact('hull',100,0,-100,20));
+ a.update(.03);assert.equal(sources.length,3);
+ context.currentTime+=.06;
+ assert.ok(a.impact('hull',0,0,-100,20));
+});
+
+test('the long structural groan is recut around a late crest and promptly releases its voice',()=>{
+ const s=scene(),take=buffer(1,5*48000,48000),d=take.getChannelData(0);
+ for(let i=3*48000;i<3.18*48000;i++)d[i]=.72*Math.sin(i*2*Math.PI*775/48000);
+ s.a.useSamples({groan:take});
+ const b=contact(s,'groan',600);
+ assert.ok(b.duration<1.3);assert.notEqual(b,take);
+ const x=b.getChannelData(0);let y=0,z=0;
+ for(let i=.34*b.sampleRate|0;i<.5*b.sampleRate;i++){
+  const phase=i*2*Math.PI*775/(1.18*1.08*b.sampleRate);
+  y+=x[i]*Math.sin(phase);z+=x[i]*Math.cos(phase);
+ }
+ assert.ok(Math.hypot(y,z)>.006*b.sampleRate,'the recorded crest survives the trim');
+ s.context.currentTime+=1.6;s.a.update(.03);assert.equal(s.a.stats().impacts,0);
+});
+
+test('burst pressure has a distinct material, size and decay before any recordings arrive',()=>{
+ for(const rate of [8000,48000]){
+  const {a,context,sources}=scene(rate);
+  const strike=(tier,style)=>{
+   context.currentTime+=5;
+   const n=sources.length,event=a.explosion(tier,0,0,-60,null,style);
+   const b=sources[n].buffer,d=b.getChannelData(0);
+   assert.ok(Math.abs(sources[n].at-context.currentTime-event.delay)<.003);
+   assert.ok(d.every(Number.isFinite)&&d[0]===0&&d.at(-1)===0);
+   assert.ok(!sources.slice(n).some(s=>s.loop),'no looping noise under the attack');
+   assert.ok(material(b).phone>.28);
+   return b;
+  };
+  const crystal=material(strike(2,'crystal')),reactor=material(strike(2,'reactor'));
+  const magazine=material(strike(2,'magazine')),organic=material(strike(2,'organic'));
+  assert.ok(crystal.brightness>reactor.brightness*1.8);
+  assert.ok(organic.late>magazine.late&&magazine.late>reactor.late*2);
+  const fighter=strike(0,'reactor'),giant=strike(3,'reactor');
+  assert.ok(giant.duration>fighter.duration*2);
+  assert.equal(strike(3,'reactor'),giant);
+ }
+});
+
+test('alternate takes on the same ship carry different fracture patterns and reuse them',()=>{
+ const {a,context,sources}=scene();
+ a.useSamples({explosion0:[buffer(1,48000,48000),buffer(1,48000,48000)]});
+ const fire=()=>{
+  context.currentTime+=2;
+  const n=sources.length;
+  a.explosion(0,0,0,-40,null,'magazine');
+  return sources.slice(n).find(s=>s.buffer.sampleRate===24000).buffer;
+ };
+ const first=fire(),second=fire();
+ assert.notDeepEqual(first.getChannelData(0),second.getChannelData(0));
+ assert.equal(fire(),first);
+});
+
+test('a second nearby collapse keeps its attack but yields the secondary sequence',()=>{
+ const {a,context,sources}=scene();
+ const fire=tier=>{
+  const n=sources.length;
+  assert.ok(a.explosion(tier,0,0,-40,null,'magazine'));
+  const count=sources.length-n;
+  context.currentTime+=.43;
+  return count;
+ };
+ const lead=fire(2);assert.ok(lead>=4);
+ assert.equal(fire(2),1);
+ assert.ok(fire(3)>=lead);
+ context.currentTime+=2;assert.equal(fire(2),lead);
+});
+
 test('fighter drives cut out or shed a second burst before recordings arrive',()=>{
  for(const rate of [8000,48000]){
   const {a,sources,context}=scene(rate);

@@ -1213,30 +1213,61 @@
   // kind: 'hull' (light), 'heavy', 'shield-ring' (deflectors ring), 'shield-hum', 'shield-crackle'
   // (a machine barrier crackles), 'sparks', 'debris', 'groan'. Heard only near the ear.
   const IMPACT_ROLE={hull:'hit-light',heavy:'hit-heavy','shield-ring':'shield-ring','shield-hum':'shield-hum','shield-crackle':'shield-crackle',sparks:'sparks',debris:'debris',groan:'groan'};
-  // Contact is a short excitation of the struck material. The three modes are
-  // damped resonances in Hz. Later impulses are buckling, glancing or shedding
-  // fragments. One mono buffer keeps every part at the same point on the hull.
+  // Every contact is a single mono source on the struck surface. Timings
+  // are seconds for a frigate. Larger structures ring longer and lower.
   const CONTACT={
-   hull:           {len:.23,modes:[337,765,1732],decay:.036,echo:[.016,.058]},
-   heavy:          {len:.46,modes:[203,358,841],decay:.065,echo:[.033,.104]},
+   hull:           {len:.23,modes:[394,667,937,1352,1411,1924,2681,3770],decay:.031,echo:[.014,.048,.087]},
+   heavy:          {len:.46,modes:[172,285,365,397,588,895,1341,2097,3271],decay:.058,echo:[.008,.036,.093,.128,.219]},
    'shield-ring':  {len:.49,modes:[492,825,1555],decay:.096,echo:[.024]},
    'shield-hum':   {len:.37,modes:[239,272,508],decay:.079,echo:[.048,.095]},
    'shield-crackle':{len:.25,modes:[451,1088,2185],decay:.019,echo:[.009,.037,.043,.089,.14,.145]},
    sparks:         {len:.16,modes:[977,1771,2875],decay:.009,echo:[.029,.039,.083]},
    debris:         {len:.52,modes:[321,947,2047],decay:.035,echo:[.067,.163,.293]},
-   groan:          {len:1.05,modes:[205,286,470],decay:.14,echo:[.135,.222,.38]},
-   pressure:       {len:.47,modes:[194,317,526],decay:.052,echo:[.029,.078,.136]}
+   groan:          {len:1.05,modes:[205,286,470],decay:.14,echo:[.135,.222,.38]}
   };
   const CONTACT_CACHE=new Map();
+  // Excite a damped mode with the train of impulses in force[]. The sine
+  // factor keeps a unit blow equally strong on high and low modes.
+  function ringMode(d,force,sr,hz,decay,level){
+   const w=2*Math.PI*Math.min(.43,hz/sr),r=Math.exp(-1/(sr*decay));
+   const a=2*r*Math.cos(w),a2=r*r,k=Math.sin(w)*level;
+   let x=0,y=0;
+   for(let i=0;i<d.length;i++){const z=a*x-a2*y+k*force[i];y=x;x=z;d[i]+=z;}
+  }
+  // A glancing strike scatters quick little chips. On heavy hits the plate
+  // folds, then individual fasteners shear under load after a short gap.
+  // The point of contact changes which bending modes take the force.
+  function strikePlate(d,force,sr,spec,heavy,rand){
+   const powers=heavy?[1,.56,.71,.87,.44,.26]:[1,.61,.32,.16];
+   for(let n=0;n<powers.length;n++){
+    const at=n?spec.echo[n-1]*(.86+.26*rand()):.0007;
+    const amp=powers[n]*(n%2?-1:1);
+    force[Math.round(sr*at)]+=amp;
+    let t=at;
+    for(let j=0;j<(heavy?19:7);j++){
+     t+=.00018+rand()*(.00048+j*.000096);
+     force[Math.round(sr*t)]+=amp*(rand()-.5)*(.73-.025*j);
+    }
+   }
+   for(let j=0;j<spec.modes.length;j++){
+    const hz=spec.modes[j]*(.964+.072*rand()),decay=spec.decay*(.79+.45*rand())/(1+.29*j);
+    const level=(rand()>.5?1:-1)*(.087+.108*rand())/(1+.126*j);
+    ringMode(d,force,sr,hz,decay,level);
+   }
+  }
   // Keep the surface response in the same cached voice as the impact. A
   // deflector splits into two close pitches as it recovers. The hum instead
   // saturates in pulses. A machine field re-strikes in short, uneven pairs.
   function shieldResponse(kind,d,impulse,sr){
    if(kind==='shield-crackle'){
-    let prev=0;
+    // Each arc rekindles in the same field, releasing charge through
+    // two moving bands. A little dry current at the edge keeps it sharp.
+    const core=motorBand(sr,506,9),edge=motorBand(sr,1780,5);
+    let charge=0;
     for(let i=0;i<d.length;i++){
      const burst=impulse[i];
-     d[i]=.63*d[i]+.52*(burst-.75*prev);prev=burst;
+     charge=Math.max(Math.abs(burst),charge*.98);
+     d[i]=.42*d[i]+2.9*core(burst,.65+charge)+1.95*edge(burst,1.4-.78*charge)+.09*burst;
     }
     return;
    }
@@ -1253,25 +1284,22 @@
   function contactBuffer(kind,scale,body,detail){
    const key=kind+':'+scale+':'+takeKey(body)+':'+takeKey(detail);
    if(CONTACT_CACHE.has(key))return CONTACT_CACHE.get(key);
-   const spec=CONTACT[kind],pressure=kind==='pressure',groan=kind==='groan',shield=kind.startsWith('shield-');
+   const spec=CONTACT[kind],metal=kind==='hull'||kind==='heavy',groan=kind==='groan',shield=kind.startsWith('shield-');
    const weight=scale===2?1.18:scale===1?1:.86,sr=Math.min(24000,num(ctx.sampleRate,44100));
    const len=Math.ceil(sr*spec.len*weight),b=mk('createBuffer',1,len,sr);
    if(!b||!b.getChannelData)return body||detail;
    const d=b.getChannelData(0),impulse=new Float32Array(len),decay=spec.decay*weight;
-   let seed=5371+spec.modes[1]*73+scale*971;
-   // Excite each mode with the same seeded, uneven burst. A long, diffuse
-   // pressure front and a series of dry metallic taps use different envelopes.
-   const fall=Math.exp(-1/(sr*decay*(pressure?.88:groan?.7:.28)));
-   let level=1,at=0,next=spec.echo[0]*weight*sr;
-   for(let i=0;i<len;i++){
-    if(i>=next){level=kind==='shield-crackle'?.86-.095*at:pressure?.85-.16*at:.62-.13*at;next=(spec.echo[++at]??spec.len)*weight*sr;}
-    seed=(1664525*seed+1013904223)>>>0;impulse[i]=(seed/2147483648-1)*level;level*=fall;
-   }
-   for(let j=0;j<3;j++){
-    const w=2*Math.PI*spec.modes[j]/(weight*sr),r=Math.exp(-1/(sr*decay*(1-j*.18)));
-    const a=2*r*Math.cos(w),a2=r*r,k=Math.sin(w)*(.48-.065*j)/Math.sqrt(sr*decay);
-    let x=0,y=0;
-    for(let i=0;i<len;i++){const z=a*x-a2*y+k*impulse[i];y=x;x=z;d[i]+=z;}
+   let seed=5371+spec.modes[1]*73+scale*971+takeKey(body)*7919+takeKey(detail)*163;
+   const rand=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
+   if(metal)strikePlate(d,impulse,sr*weight,spec,kind==='heavy',rand);
+   else{
+    const fall=Math.exp(-1/(sr*decay*(groan?.7:.28)));
+    let level=1,at=0,next=spec.echo[0]*weight*sr;
+    for(let i=0;i<len;i++){
+     if(i>=next){level=kind==='shield-crackle'?.86-.095*at:.62-.13*at;next=(spec.echo[++at]??spec.len)*weight*sr;}
+     impulse[i]=(2*rand()-1)*level;level*=fall;
+    }
+    for(let j=0;j<3;j++)ringMode(d,impulse,sr,spec.modes[j]/weight,decay*(1-j*.18),(.48-.065*j)/Math.sqrt(sr*decay));
    }
    // The source takes range from sub-heavy to nearly all treble. Retain their
    // transients and texture around the plate response, with softer top octaves.
@@ -1279,9 +1307,12 @@
     if(!take)return;
     const m=recordingInfo(take);if(!m.data||!m.peak)return;
     const rate=num(take.sampleRate,sr),step=rate/(stretch*sr),src=m.data.length?m.data:take.getChannelData(0);
-    const gain=g*Math.min(2,.75/m.peak),end=Math.min(len,Math.floor((src.length-m.onset*rate-1)/step));
+    // Several groans take over a second to reach their first buckle.
+    // Bring the crest forward and let the structure decay in this voice.
+    const onset=groan?Math.max(m.onset,peakAt(take)-.29):m.onset;
+    const gain=g*Math.min(2,.75/m.peak),end=Math.min(len,Math.floor((src.length-onset*rate-1)/step));
     const k=1-Math.exp(-2*Math.PI*160/sr);
-    let p=m.onset*rate,lp=0,sub=0;
+    let p=onset*rate,lp=0,sub=0;
     for(let i=0;i<end;i++,p+=step){
      const n=Math.floor(p),v=src[n]+(src[n+1]-src[n])*(p-n);
      lp+=.61*((step>1.4?.5*v+.25*(src[n]+src[n+1]):v)-lp);
@@ -1289,14 +1320,14 @@
      d[i]+=(lp-.9*sub)*gain*(1-i/len)*Math.min(1,(end-i)/80);
     }
    };
-   imprint(body,shield?.31:.53,weight*1.08);
-   imprint(detail,shield?.21:.4,weight);
+   imprint(body,groan?1:shield?.28:metal?.67:.53,weight*1.08);
+   imprint(detail,shield?.11:metal?.32:.4,weight);
    if(shield)shieldResponse(kind,d,impulse,sr*weight);
    let pk=0,low=0,mid=0,bass=0;
-   const k1=1-Math.exp(-2*Math.PI*(pressure?590:3110)/sr),k2=1-Math.exp(-2*Math.PI*125/sr),hp=1-Math.exp(-2*Math.PI*57/sr);
+   const k1=1-Math.exp(-2*Math.PI*(shield?2380:3110)/sr),k2=1-Math.exp(-2*Math.PI*125/sr),hp=1-Math.exp(-2*Math.PI*57/sr);
    for(let i=0;i<len;i++){
     mid+=k1*(impulse[i]-mid);low+=k2*(mid-low);
-    const x=d[i]+(mid-low)*(pressure?1.18:groan?.08:.32)+low*(pressure?1.5:.48);
+    const x=d[i]+(mid-low)*(metal?.21:groan||shield?.08:.32)+low*.48;
     bass+=hp*(x-bass);
     d[i]=(x-bass)*Math.min(1,i/(sr*(groan?.07:.001)),(len-1-i)/(sr*.024));
     pk=Math.max(pk,Math.abs(d[i]));
@@ -1310,14 +1341,18 @@
    const R=kind==='groan'?range('drive',mass)*.7:kind==='debris'?range('debris',mass):range('hit',mass)*(heavy?1.6:1),d=Math.hypot(x-L.x,y-L.y,z-L.z);
    if(d>=R){stats.culled++;return false;}
    const detail=kind==='sparks'||kind==='debris'||kind==='groan';
-   if(!direct(detail?'details':'impacts',{d,R},null,heavy?1:0))return false;
+   // A simultaneous volley against one patch of hull reads as a single
+   // strike. Reserve independent attacks for heavier fire and other ships.
+   const patch=detail?null:'hit:'+kind+':'+Math.round(x/72)+':'+Math.round(y/72)+':'+Math.round(z/72);
+   if(!direct(detail?'details':'impacts',{d,R},patch,heavy?1:0))return false;
    const freshRole=kind==='debris'?'combat-debris':'combat-impact';
    const physical=kind!=='groan'&&kind!=='sparks'&&has(freshRole)?pick(SMP[freshRole]):null;
    const take=recorded?pick(SMP[role]):null,scale=mass>=180?2:mass>=45?1:0;
-   const buf=kind==='groan'&&take?take:contactBuffer(kind,scale,take,physical);
+   const buf=contactBuffer(kind,scale,take,physical);
    if(!buf)return false;
    const cluster=detail?1:1+.38*(DIRECT.impacts.length-1);
-   const rate=jit(1,detail?.12:.07),gain=clamp(num(g,1),0,2)*(detail?.3:heavy?.76:.52)/cluster;
+   const level=detail?.3:heavy?.76:kind==='shield-ring'?.36:kind==='shield-hum'?.42:.52;
+   const rate=jit(1,detail?.12:.07),gain=clamp(num(g,1),0,2)*level/cluster;
    emitter('i'+(++seq),{bus:'impacts',role,freshRole:physical?freshRole:null,buf,x,y,z,vx:0,vy:0,vz:0,R,ref:36+.18*mass,level:detail?.48:heavy?1.6:1.1,prio:detail?0:heavy?.8:.35,gain:gain*jit(1,.07),rate,dur:(buf.duration||.4)/rate,release:.024});
    stats.hits++;if(/^shield/.test(kind))stats.shields++;
    return true;
@@ -1589,6 +1624,70 @@
    return 1/(1+overlap*.81);
   }
 
+  // The first few breaches belong to the flash itself. Each successive
+  // compartment contributes a pressure pulse and drives the surrounding
+  // structure. The offsets below are for a capital ship, in seconds.
+  const BREACH={
+   magazine:{at:[0,.013,.031,.061,.107,.122],modes:[152,284,382,621,932,1760],decay:.024,width:.0015},
+   reactor: {at:[0,.005,.011,.038,.049,.054,.072],modes:[104,194,298,427,581,837],decay:.036,width:.0029},
+   organic: {at:[0,.019,.026,.074,.121,.138,.181],modes:[188,322,495,765,1032],decay:.013,width:.0021},
+   crystal: {at:[0,.002,.008,.021,.025,.032,.041],modes:[234,401,849,1340,1975,2699,3312],decay:.043,width:.0008}
+  };
+  const FRONTS=new Map();
+  function blastFront(tier,style,take=0){
+   const spec=BREACH[style],key=tier+':'+style+':'+take;
+   if(FRONTS.has(key))return FRONTS.get(key);
+   const sr=Math.min(24000,num(ctx.sampleRate,44100)),scale=[.43,.73,1,1.28][tier];
+   const len=Math.ceil(sr*.442*scale),b=mk('createBuffer',1,len,sr);
+   if(!b||!b.getChannelData)return null;
+   const d=b.getChannelData(0),force=new Float32Array(len);
+   let seed=357+spec.modes[0]*79+tier*221+take*8599;
+   const rand=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
+   // A fast compression and a wider rarefaction, then scattered returns
+   // of different widths. No oscillator sweep or continuous noise bed.
+   for(let j=0;j<spec.at.length;j++){
+    const t=spec.at[j]*scale*(take?.9+.2*rand():1),level=1-j*.092;
+    for(let k=0;k<28;k++){
+     const path=rand(),time=t+(k?path*path*.057*scale:0);
+     const start=Math.round(time*sr),width=spec.width*sr*scale*(.51+rand()+path);
+     const fall=Math.exp(-1/width),end=Math.min(len,start+Math.ceil(8*width));
+     let pressure=level*(k?(rand()-.5)*.88*(1-path*.72):1);
+     force[start]+=pressure;
+     for(let i=start;i<end;i++){
+      d[i]+=pressure*(1-(i-start)/width);pressure*=fall;
+     }
+    }
+   }
+   // Cavities scatter the energy into the phone's passband. The brittle
+   // lattice carries high partials out past the initial shower of shards.
+   const pitch=Math.pow(scale,-.37);
+   for(let j=0;j<spec.modes.length;j++){
+    const decay=spec.decay*scale/(style==='crystal'?1:1+.21*j);
+    ringMode(d,force,sr,spec.modes[j]*pitch,decay,(j%2?-.24:.31)/(1+.11*j));
+   }
+   let peak=0,low=0,dc=0;
+   // A pressurised membrane stretches and snaps back as each pocket
+   // opens. Both bands follow the pressure envelope in opposite directions.
+   if(style==='organic'){
+    const open=motorBand(sr,510,12),throat=motorBand(sr,1240,9),relax=Math.exp(-1/(sr*scale*.013));
+    let stretch=0;
+    for(let i=0;i<len;i++){
+     stretch=Math.max(stretch*relax,Math.min(1,Math.abs(force[i])));
+     const x=d[i];
+     d[i]=x+.93*open(x,.69+.89*stretch)+.84*throat(x,1.29-.61*stretch);
+    }
+   }
+   const lp=1-Math.exp(-2*Math.PI*4800/sr),hp=1-Math.exp(-2*Math.PI*34/sr);
+   for(let i=0;i<len;i++){
+    low+=lp*(d[i]-low);dc+=hp*(low-dc);
+    const v=low-dc;
+    d[i]=v/(1+.92*Math.abs(v))*Math.min(1,i/(.0006*sr),(len-1-i)/(.03*sr));
+    peak=Math.max(peak,Math.abs(d[i]));
+   }
+   if(peak>0)for(let i=0;i<len;i++)d[i]*=.78/peak;
+   return rememberBuffer(FRONTS,key,b);
+  }
+
   // The drive tears free on small craft. On a large hull, successive joints
   // slip under load and excite the same length of metal at changing tension.
   // Bake each gesture into a mono source so a hit needs no live filter bank.
@@ -1628,10 +1727,14 @@
    if(!direct('explosions',pos,null,big?2:0))return false;
    const cutoff=pos.cutoff*TIER.tone[tier],front=now()+delay,room=massGain(front);
    const strength=TIER.gain[tier]*pos.gain,g=strength*room;
-   const failure=profile||['reactor','magazine','crystal','organic'][Math.floor(Math.random()*4)];
+   const failure=Object.prototype.hasOwnProperty.call(BREACH,profile)?profile:['reactor','magazine','crystal','organic'][Math.floor(Math.random()*4)];
    const crystal=failure==='crystal',organic=failure==='organic',magazine=failure==='magazine';
    const rate=jit((crystal?1.19:organic?.83:1)*(tier===0?1.15:tier===3?.88:1),.052);
-   const close=pos.u<.54&&room>.38,signature=boom&&has('boom-'+boom)?'boom-'+boom:null;
+   // Let one large collapse finish its secondary sequence before
+   // another nearby starts one. The direct blast survives.
+   const clear=!big||!voices.some(v=>!v.killed&&v.collapse>=tier&&v.strength>strength*.6&&Math.abs(v.front-front)<.86);
+   const close=pos.u<.54&&room>.57,signature=boom&&has('boom-'+boom)?'boom-'+boom:null;
+   const collapse=big&&clear&&room>.57&&pos.u<.72;
    const fighter=tier===0&&(boom==='tie'||boom==='cookoff');
    const v=voice('explosion'+tier,(big?3:2)+(1-pos.u)*.9,pos,g,cutoff,(t0,o)=>{
     const t=t0+delay,src=[],dur=TIER.dur[tier];let end=0;
@@ -1639,24 +1742,28 @@
      const r=shapedSample(role,t+at,o,speed,level,length,lead);
      if(r){src.push(r.src);end=Math.max(end,at+r.dur);}return !!r;
     };
-    const plate=contactBuffer('pressure',Math.min(tier,2));
-    const hit=(at,level,speed)=>layer(plate,at,level,.46,speed);
-    const fracture=(kind,at,level,speed)=>{
-     const b=breakupBuffer(kind),r=b&&sample(null,t+at,o,speed,level,false,b);
+    // Prepared gestures already carry their full attack and release.
+    // A second exponential envelope would bury the later breaches.
+    const gesture=(b,at,level,speed)=>{
+     const r=b&&sample(null,t+at,o,speed,level,false,b);
      if(!r)return;
      set(P(r.g,'gain'),level,t+at+r.dur-.009);ramp(P(r.g,'gain'),0,t+at+r.dur);
      stop(r.src,t+at+r.dur+.006);src.push(r.src);end=Math.max(end,at+r.dur);
     };
-    // A short, focused crack followed by the slower flex of the hull. The
-    // pressure layer remains audible on speakers that lose the recordings' sub.
-    if(close&&!layer('xcrack',0,.54,.13,rate)){
-     const s=noiseSrc(t,t+.05),f=filter('bandpass',2150*rate,.84);
-     link(s,f,env(gain(),t,.0015,.7,.048),o);src.push(s);end=.05;
+    // Match each recording with its own fracture pattern. A change of
+    // take varies the order and spacing of the internal breaks as well.
+    const takes=SMP['explosion'+tier],take=takes&&pick(takes),variant=take?takes.indexOf(take):0;
+    const hit=(at,level,speed,size=tier)=>gesture(blastFront(size,failure,variant),at,level,speed);
+    const fracture=(kind,at,level,speed)=>gesture(breakupBuffer(kind),at,level,speed);
+    // One coherent attack. Give the closest breach the leading crack,
+    // let the slower recorded roar well up behind it. A crowded or far
+    // explosion keeps just its silhouette and the falloff in the air.
+    if(close&&room>.72)layer('xcrack',0,organic?.12:.29,.097,rate);
+    const recorded=layer(take,.012,big?.38:.31,Math.min(dur,.36+tier*.26),rate);
+    hit(.001,(recorded?(big?.69:.61):.79)*(crystal?.79:1),rate);
+    if(close&&room>.72&&tier>=1&&has('combat-explosion')){
+     layer('combat-explosion',big?.076:.041,.27,big?.51:.31,jit(rate,.055),.042);
     }
-    const physical=has('combat-explosion');
-    const recorded=layer('explosion'+tier,.01,physical?.38:.56,Math.min(dur,.48+tier*.33),rate);
-    if(physical)layer('combat-explosion',.018,.42,Math.min(dur,.64),jit(rate,.055));
-    hit(.004,recorded?(close?1.12:.75):.98,rate);
     if(fighter&&close){
      // One drive flares and cuts out. The other spins down behind two pops.
      const howl=boom==='tie';
@@ -1666,33 +1773,36 @@
     }else if(signature&&close)layer(signature,.064,.25,Math.min(.72,dur),jit(1,.06));
     // Leave gaps between failures. Magazines run down a keel, a reactor
     // buckles once after a pause, and brittle shards separate very quickly.
-    if(big&&room>.38&&pos.u<.72){
+    if(collapse){
      const rupture=(at,level,speed)=>{
-      if(!layer('explosion1',at,level,.45,speed))hit(at,level*1.38,speed);
+      if(!layer('explosion1',at,level,.38,speed))hit(at,level*1.12,speed,1);
      };
      if(magazine){
-      rupture(.18,.32,jit(1.22,.07));rupture(.34,.42,jit(.97,.08));rupture(jit(.71,.1),.34,jit(1.06,.08));
+      rupture(.18,.32,jit(1.22,.07));hit(.42,.48,jit(.89,.08),1);rupture(jit(.75,.048),.34,jit(1.06,.08));
      }else if(crystal){
       rupture(.13,.36,1.32);layer('xdebris',.25,.35,.64,jit(1.28,.1))||hit(.25,.33,1.52);
      }else if(organic){
       layer('vent',.09,.24,.95,.68);rupture(.33,.4,.74);
      }else{
-      hit(.46,.67,.88);rupture(.48,.51,.91);
+      hit(.46,.58,.84,1);rupture(.49,.43,.91);
      }
-     if(close&&!organic&&!crystal&&src.length<8)fracture('keel',magazine?.43:.57,.39,jit(tier===3?.77:.94,.05));
+     if(close&&!organic&&!crystal&&src.length<8)fracture('keel',magazine?.48:.57,.34,jit(tier===3?.77:.94,.05));
      const tail=tier===3?'age-end':organic?'groan':crystal?'xtail':'capital-break';
-     if(!layer(tail,magazine?.95:.77,tier===3?.32:.24,tier===3?3.45:1.86,jit(.98,.08),tier===3?.69:.29)){
+     if(!layer(tail,magazine?.93:.77,tier===3?.3:.22,tier===3?3.45:1.86,jit(.98,.08),tier===3?.69:.29)){
       if(!layer('xtail',.84,.24,1.78,.94,.28)){
        hit(.91,.19,.62);
        if(tier===3&&src.length<9)hit(1.74,.17,.76);
       }
      }
     }
-    if(tier>=1&&close)layer(has('combat-debris')?'combat-debris':'xdebris',jit(big?.64:.29,.13),.3,Math.min(.84,dur),jit(crystal?1.33:.91,.12));
+    if(tier>=1&&close&&clear&&room>.72&&src.length<10){
+     const debris=layer(has('combat-debris')?'combat-debris':'xdebris',jit(big?.64:.29,.13),.28,Math.min(.84,dur),jit(crystal?1.33:.91,.12));
+     if(!debris&&!big)hit(.29,.27,jit(.95,.12),0);
+    }
     return{src,dur:delay+end+.01};
    },false,'explosions');
    if(!v)return false;
-   v.front=front;v.strength=strength;
+   v.front=front;v.strength=strength;if(collapse)v.collapse=tier;
    // The visible flash precedes the pressure front at a distance. Use the
    // last few milliseconds of travel to part the volley before the hit.
    const clearAt=Math.max(now(),front-.055);
@@ -1725,7 +1835,7 @@
    const g=TIER.gain[tier]*.16*k*k*smooth(1,1.1,pos.d/pos.R),cutoff=450;
    if(g<.0001){stats.culled++;return false;}
    const v=voice('thunder',1+k*.5,{...pos,u:1},g,cutoff,(t0,o)=>{
-    const rumble=SMP[role]?role:contactBuffer('pressure',2);
+    const rumble=SMP[role]?role:blastFront(3,'reactor');
     const r=shapedSample(rumble,t0+delay,o,jit(SMP[role]?.91:.57,.055),1,1.18+tier*.27,.18);
     return r?{src:[r.src],dur:delay+r.dur}:{src:[],dur:0};
    },true,'explosions');
