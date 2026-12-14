@@ -65,7 +65,12 @@ test('fracture edges glow where fragments were joined, and the glow cools',()=>{
   assert.deepEqual(r.a,[0,1,1]);assert.deepEqual(r.b,[1,1,0]);assert.deepEqual(r.c,[0,0,0]);
   // Heat on wreckage decays exponentially from the break (3.2 s pieces, 6 s disabled hulls).
   assert.match(page,/gl\.uniform1f\(SU\.heat,w\.pending\?0:Math\.exp\(-Math\.max\(0,now-w\.t0\)\/\(w\.disabled\?6:3\.2\)\)\)/);
-  assert.match(page,/vec3 hot=mix\(vec3\(\.42,\.05,\.01\),vec3\(1\.35,\.60,\.16\),uHeat\*uHeat\)/,'orange cooling to dark red');
+  // Check the actual direction of the heat ramp across palette changes.
+  const ramp=page.match(/vec3 hot=mix\(vec3\(([.\d,]+)\),vec3\(([.\d,]+)\),uHeat\*uHeat\)/);
+  assert.ok(ramp,'quadratic fracture heat ramp');
+  const [cold,hot]=ramp.slice(1).map(rgb=>rgb.split(',').map(Number));
+  assert.ok(cold[0]>cold[1]*4&&cold[1]>cold[2]&&hot[0]>hot[1]&&hot[1]>hot[2]&&
+    hot.every((v,i)=>v>cold[i]),'orange cooling to dark red');
 });
 
 test('objectives win wars: a convoy run and a held station decide them',()=>{

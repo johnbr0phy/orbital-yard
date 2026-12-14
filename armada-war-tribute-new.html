@@ -632,7 +632,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 }
 </style>
 <link rel="stylesheet" href="assets/tribute/helm.css">
-<link rel="stylesheet" href="assets/tribute/launch.css?v=missions-1">
+<link rel="stylesheet" href="assets/tribute/launch.css?v=map-1">
 <link rel="icon" href="assets/tribute/orbit.svg">
 </head>
 <body class="menu-start">
@@ -724,7 +724,25 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <div id="card" aria-label="Ship and crew"></div>
 <div id="bcTop" aria-live="off">
   <div id="bcScore"></div>
-  <div id="bcObjective" hidden></div>
+  <div id="missionDock">
+    <div class="missionStrip">
+      <span id="bcObjective" hidden></span>
+      <button id="missionToggle" type="button" aria-expanded="false" aria-controls="missionPanel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.8 10a10 10 0 1 1-7.5-7.7M17.9 11a6 6 0 1 1-5-4.9M12 12l9-9"></path><circle cx="12" cy="12" r="1.2"></circle></svg>Map
+      </button>
+    </div>
+    <section id="missionPanel" aria-label="Live mission map" hidden>
+      <canvas id="missionPlot" width="800" height="460" aria-label="Fleet positions and objective. Select a ship to follow it."></canvas>
+      <div class="missionInfo">
+        <div class="missionPlans">
+          <div><b id="missionFleetA"></b><span id="missionPlanA"></span></div>
+          <div><b id="missionFleetB"></b><span id="missionPlanB"></span></div>
+        </div>
+        <p id="missionDetail"></p>
+        <div class="missionTools"><span id="missionHintFollow">Tap a ship to follow</span><button id="missionAction" type="button">Action camera</button></div>
+      </div>
+    </section>
+  </div>
 </div>
 <div id="bcFeed" aria-live="polite" aria-label="Kill feed"></div>
 <div id="bcTicker" aria-live="polite"></div>
@@ -805,6 +823,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
 <script src="armada-post-new.js?v=orbital-light-2"></script>
 <script src="armada-broadcast-new.js?v=tribute-polish-1"></script>
+<script src="assets/tribute/map.js?v=1"></script>
 <script src="armada-replay-new.js?v=inertial-replay-1"></script>
 <script src="armada-audio-new.js?v=resonance-3"></script>
 <script src="armada-cosmos-new.js?v=orbital-light-3"></script>
@@ -21729,7 +21748,7 @@ addEventListener("keydown",e=>{
   if(e.target&&/^(BUTTON|SUMMARY|A)$/.test(e.target.tagName)&&(k===' '||k==='enter'))return;
   if((k==='?'||(e.key==='/'&&e.shiftKey))&&!e.repeat&&document.getElementById('bcHelp').hidden===false){closeHelp(true);e.preventDefault();return;}
   if(battleMenuOpen())return;
-  if(k==='tab'&&e.target?.closest?.('#quickBar,#pick,#warMenu,#bcHelp,#bcEnd'))return;
+  if(k==='tab'&&e.target?.closest?.('#quickBar,#pick,#warMenu,#bcHelp,#bcEnd,#missionDock'))return;
   if(pilotId!=null&&[' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
   if(COSMOS&&!e.repeat&&COSMOS.key(k,e))return;
   keys.add(k);
@@ -21959,6 +21978,7 @@ function battleMenuOpen(){
 }
 function dismissWorldPanel(){return typeof COSMOS!=="undefined"&&COSMOS?.dismissPanel?.()||false;}
 function cancelBattleInput(){
+  closeMissionMap();
   cancelFlightInput();
   for(const id of ptrs.keys())try{cvs.releasePointerCapture(id);}catch(e){}
   ptrs.clear();pdown=null;pinch0=null;pmoved=false;
@@ -21981,6 +22001,7 @@ function openHelp(){
   document.getElementById("bcHelp").hidden=false;document.getElementById("bcHelpClose").focus?.();
 }
 function dismissTopMenu(){
+  if(!missionPanel.hidden){closeMissionMap(true);return true;}
   if(document.getElementById("bcHelp").hidden===false){closeHelp(true);return true;}
   if(document.getElementById("bcEnd").hidden===false){hideEndCard();document.getElementById("bCurate").focus?.();return true;}
   if(document.getElementById("pick").classList.contains("on")){closePicker();return true;}
@@ -22940,13 +22961,68 @@ function missionStatus(st){
   if(o.kind==="STATION")return "Station · ▲ "+Math.floor(o.progress[0])+"   ◆ "+Math.floor(o.progress[1])+"  / 90";
   return "Last fleet standing";
 }
+const missionPanel=document.getElementById("missionPanel"),missionToggle=document.getElementById("missionToggle"),
+  missionPlot=document.getElementById("missionPlot");
+let missionDots=[];
+function closeMissionMap(focus=false){
+  if(missionPanel.hidden)return;
+  missionPanel.hidden=true;missionDots=[];
+  missionToggle.setAttribute("aria-expanded","false");
+  if(focus)missionToggle.focus({preventScroll:true});
+}
+function missionDetail(o){
+  if(o.kind==="CONVOY")return SIDE_SHAPE[o.side]+" must get "+o.need+" of "+o.ids.length+" transports to the jump point. Gold squares mark the convoy.";
+  if(o.kind==="STATION")return (o.holder>=0?SIDE_SHAPE[o.holder]+" controls the station. ":"Station unclaimed. ")+"Hold the ring to score 90 points.";
+  if(o.kind==="FLAGSHIP")return "Destroy the opposing flagship first. Circles mark the two flagships.";
+  return "Eliminate the opposing fleet. Circles mark flagships.";
+}
+function drawMissionMap(st){
+  const colors=sideRace.map(raceColour);
+  missionDots=FleetPlot.draw(missionPlot,ships,st.objective,st.sides.map(s=>s.flag),colors,sel);
+  const label=(id,value)=>{
+    const el=document.getElementById(id);
+    if(el.textContent!==value)el.textContent=value;
+  };
+  for(const side of [0,1]){
+    const suffix=side?"B":"A";
+    label("missionFleet"+suffix,SIDE_SHAPE[side]+" "+raceShort(sideRace[side]));
+    document.getElementById("missionFleet"+suffix).style.color=colors[side];
+    label("missionPlan"+suffix,PLAN_NAMES[st.sides[side].plan?.kind]||"Awaiting orders");
+  }
+  label("missionDetail",missionDetail(st.objective));
+}
 function updateObjectiveChip(now){
-  const el=document.getElementById("bcObjective"),st=battleAI.story;
-  el.hidden=!st.ready||!st.objective||!!replayState||!Number.isFinite(warT0)||winner!=null;
-  if(el.hidden)return;
+  const el=document.getElementById("bcObjective"),st=battleAI.story,classes=document.body.classList;
+  el.hidden=!st.ready||!st.objective||!!replayState||!Number.isFinite(warT0)||winner!=null||
+    pilotId!=null||classes.contains("noui")||classes.contains("away")||battleMenuOpen();
+  if(el.hidden){closeMissionMap();return;}
   const t=missionStatus(st);
   if(el.textContent!==t)el.textContent=t;
+  missionToggle.hidden=!window.FleetPlot;
+  if(!missionPanel.hidden)drawMissionMap(st);
 }
+missionToggle.addEventListener("click",()=>{
+  if(!missionPanel.hidden){closeMissionMap();return;}
+  if(!window.FleetPlot||document.getElementById("bcObjective").hidden||battleMenuOpen())return;
+  cancelBattleInput();dismissWorldPanel();card(null);
+  missionToggle.setAttribute("aria-expanded","true");
+  missionPanel.hidden=false;missionPanel.scrollTop=0;
+  updateObjectiveChip(battleTime);
+});
+missionPlot.addEventListener("click",e=>{
+  const rect=missionPlot.getBoundingClientRect();
+  if(!rect.width||!rect.height||missionPanel.hidden)return;
+  const scale=missionPlot.width/rect.width;
+  const id=FleetPlot.pick(missionDots,(e.clientX-rect.left)*scale,(e.clientY-rect.top)*missionPlot.height/rect.height,scale);
+  if(id==null||!FleetPlot.ready(ships[id]))return;
+  closeMissionMap();select(id,false);ui("click");
+});
+document.getElementById("missionAction").addEventListener("click",()=>{
+  closeMissionMap(true);setWatchView("action");
+});
+document.addEventListener("pointerdown",e=>{
+  if(!missionPanel.hidden&&!e.target.closest?.("#missionDock"))closeMissionMap();
+});
 // Floating tags over what the viewer should be able to find: aces, the two
 // flagships, the station and the convoy's jump point. At most a dozen.
 const tagEls=[];
@@ -24464,7 +24540,7 @@ function rosterDraw(){
 // Hide all UI: the battle alone. U, Esc or the corner chip bring it back.
 let uiPeekTimer=0;
 function setNoUi(on){
-  if(on)closeOptions();
+  if(on){closeOptions();closeMissionMap();}
   document.body.classList.toggle("noui",!!on);document.body.classList.remove("uiPeek");
   const b=document.getElementById("uiHide");if(b)b.setAttribute("aria-pressed",String(!!on));
   if(!on)document.getElementById("uiHide")?.blur?.();

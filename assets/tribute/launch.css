@@ -93,8 +93,7 @@ body.menu-start #pick,#muster{background:linear-gradient(110deg,#020913eb,#07142
 #pick .launchSeat label:has(:checked){border-color:#ffc16d;background:#ffc16d1f;color:#ffce8c}
 @media(max-width:470px){#pick .launchSeat label{padding:4px;line-height:1.1;font-size:12px}}
 /* Transient feedback stays out of the line of sight. */
-body:not(.battle-details) #toast{top:calc(85px + env(safe-area-inset-top));max-width:85vw;transform:translateX(-50%);white-space:normal;text-align:center}
-@media(max-height:500px){body:not(.battle-details) #toast{top:64px}}
+body:not(.battle-details) #toast{top:calc(108px + env(safe-area-inset-top));max-width:85vw;transform:translateX(-50%);white-space:normal;text-align:center}
 .soundCheck{display:flex;align-items:center;gap:12px;color:#bfd4e4;font:13px/1.4 system-ui}
 #bar #soundTest{flex:none;min-height:44px;font:600 14px system-ui;letter-spacing:0;background:#ffc16d;color:#08131e;border:0;border-radius:5px;opacity:1}
 
@@ -105,6 +104,69 @@ body:not(.battle-details) #toast{top:calc(85px + env(safe-area-inset-top));max-w
 #missionHint{grid-column:1/-1;margin:6px 0 0;color:#b3c8da;font:13px/1.4 system-ui}
 #missionHint:empty{display:none}
 #bcScore{display:contents}
-#bcObjective{position:absolute;left:50%;top:100%;transform:translateX(-50%);width:max-content;max-width:100%;box-sizing:border-box;border:1px solid #aecdea38;border-top:0;border-radius:0 0 9px 9px;background:#07111de8;color:#fbd49b;padding:6px 15px;font:550 12px system-ui;font-variant-numeric:tabular-nums;letter-spacing:.015em;text-align:center;white-space:pre}
-body.piloting #bcObjective,body.away #bcObjective{display:none}
+#missionDock{
+  position:absolute;left:50%;top:100%;transform:translateX(-50%);width:min(540px,100%);
+  display:flex;flex-direction:column;align-items:center;
+  max-height:calc(100dvh - 100% - 110px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  text-shadow:none;--border:#aecdea40;
+}
+#missionDock [hidden],.missionStrip:has(#bcObjective[hidden]),
+body:is(.piloting,.intro,.away,.noui,.replaying,.ending) #missionDock{display:none}
+.missionStrip{
+  max-width:100%;display:flex;align-items:center;flex:none;
+  border:1px solid var(--border);border-top:0;border-radius:0 0 9px 9px;
+  background:#07111df2;overflow:hidden;
+}
+#bcObjective{color:#fbd49b;padding:5px 12px;font:550 12px system-ui;font-variant-numeric:tabular-nums;text-align:center;white-space:pre-wrap}
+#missionDock button{
+  display:flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;min-height:36px;
+  background:#152b40;border:1px solid var(--border);border-radius:5px;color:#c9e7ff;
+  font:600 13px system-ui;white-space:nowrap;cursor:pointer;pointer-events:auto;
+}
+#missionDock #missionToggle{border-width:0 0 0 1px;border-radius:0;font-size:12px}
+#missionToggle svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+#missionDock button:hover,#missionDock button[aria-expanded=true]{background:#244e70;color:white}
+#missionDock button:focus-visible{outline:2px solid white;outline-offset:-3px}
+#bcTop:has(#missionPanel:not([hidden])){z-index:11}
+#missionPanel{
+  box-sizing:border-box;width:100%;margin-top:7px;padding:12px;overflow:auto;overscroll-behavior:contain;
+  pointer-events:auto;border:1px solid var(--border);border-radius:10px;background:#081522fa;
+  box-shadow:0 12px 40px #0009;font:13px/1.4 system-ui;color:#e3f1ff;scrollbar-width:thin;
+}
+#missionPlot{
+  display:block;width:100%;height:auto;border-radius:5px;background:radial-gradient(ellipse,#0d2539,#030d1a);
+  outline:1px solid #a9d7ff33;cursor:crosshair;touch-action:pan-y;
+}
+.missionInfo{padding:12px 2px 0}
+.missionPlans,.missionTools{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.missionPlans>div{max-width:49%}
+.missionPlans>div+div{text-align:right}
+.missionPlans b{display:block;font-size:12px;letter-spacing:.06em}
+.missionPlans span{font-weight:550}
+#missionDetail{color:#fbd49b;margin:10px 0}
+.missionTools{color:#afc6da;border-top:1px solid #a9d7ff25;padding-top:10px;font-size:12px}
+@media(max-width:700px),(max-height:500px),(pointer:coarse){
+  #missionDock{max-height:calc(100dvh - 100% - 90px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  #missionDock button{min-height:44px}
+  #missionDock #missionToggle{min-height:40px}
+}
+@media(max-width:360px){
+  #bcObjective{font-size:11px;padding-inline:8px}
+  #missionDock button{padding:0 9px}
+}
+@media(min-width:560px) and (max-height:550px){
+  #missionDock{width:min(660px,calc(100vw - 2 * var(--edge-x,16px)))}
+  #missionPanel{display:grid;grid-template-columns:clamp(43%,calc((100dvh - 213px - env(safe-area-inset-bottom) - env(safe-area-inset-top)) * 1.73),56%) 1fr;align-items:center;gap:14px;padding:10px}
+  .missionInfo{padding:0;font-size:12px}
+  #missionDetail{margin:7px 0}
+  .missionTools{padding-top:7px}
+  #missionDock button{padding-inline:9px}
+}
+@media(min-width:560px) and (max-height:350px){
+  #missionPanel{grid-template-columns:39% 1fr;padding:6px;gap:10px}
+  .missionInfo{line-height:1.25}
+  #missionDetail{margin:5px 0}
+  .missionTools{padding:0;border:0}
+}
+body.battle-details #bcPlan{top:calc(147px + env(safe-area-inset-top))}
 body.battle-details #bcTicker{top:calc(134px + env(safe-area-inset-top))}
