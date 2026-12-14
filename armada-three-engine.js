@@ -19387,14 +19387,19 @@ function cinemaChoose(a,live,now){
       let s=ships[c.subject],t=ships[c.partner];if(!t||s.side===t.side)continue;
       if(s.slen>t.slen)[s,t]=[t,s];
       const key=s.id*ships.length+t.id;if(seen.has(key))continue;seen.add(key);
-      const members=cinemaMembers(kind,s,t,live,now);
-      if(!members.includes(s.id)||!members.includes(t.id))continue;
-      const mid=V.mul(V.add(cinemaPosition(s,now),cinemaPosition(t,now)),.5);
-      let radius=1;
-      for(const id of members){
-        const q=ships[id];
-        radius=Math.max(radius,V.len(V.sub(cinemaPosition(q,now),mid))+q.slen*.5);
-      }
+      // Beyond the 64 visible members, estimate the span from the search
+      // radius. Sorting the entire fleet for every finalist can stall a cut.
+      let radius=Math.max(2200,Math.min(9000,s.slen*4));
+      if(active.length<=64){
+        const members=cinemaMembers(kind,s,t,active,now);
+        if(!members.includes(s.id)||!members.includes(t.id))continue;
+        const mid=V.mul(V.add(cinemaPosition(s,now),cinemaPosition(t,now)),.5);
+        radius=1;
+        for(const id of members){
+          const q=ships[id];
+          radius=Math.max(radius,V.len(V.sub(cinemaPosition(q,now),mid))+q.slen*.5);
+        }
+      }else if(Math.hypot(s.x-t.x,s.y-t.y,s.z-t.z)>radius*2)continue;
       const score=c.score+Math.min(12,36*Math.sqrt(s.slen*t.slen)/radius);
       if(score>high){wide={...c,subject:s.id,partner:t.id};high=score;}
     }

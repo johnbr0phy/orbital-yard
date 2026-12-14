@@ -45,7 +45,8 @@ function fire(b,ships,now,flags,objectiveIds){
   const az=(b.seed%509)*.01234+b.volley*2.4;
   const axis=add(mul(b.side,Math.cos(az)),mul(cross(b.up,b.side),Math.sin(az)));
   const normal=unit(add(b.up,mul(axis,.132)));
-  const origin=add(b.body.center,mul(normal,b.body.radius*1.001));
+  // Put the light just above the terrain to clear depth quantisation at orbital distances.
+  const origin=add(b.body.center,mul(normal,b.body.radius*1.007));
   const items=pack.map((s,i)=>({id:s.id,pos:point(s),when:now+1.9+i*.115}));
   return {origin,normal,axis,up:b.up,items,start:now,side,world:b.body.name||'Planet',
     center:items[0].pos,end:now+3.72,losses:0,last:items.at(-1).when,done:false};
@@ -61,7 +62,19 @@ function step(b,time,now,ships,flags,callbacks,objectiveIds=[]){
     b.history.push(q);if(b.history.length>10)b.history.shift();
     callbacks.charge(q);
   }
-  if(!q||q.done)return;
+  if(!q)return;
+  // A narrow view needs longer to establish the split. Check the sight
+  // line once, even when the whole group has already gone down.
+  if(q.escort!=null&&q.portraitCut==null&&now>=q.items[0].when+.34){
+    const s=ships[q.escort];
+    q.portraitCut=false;
+    if(activeEscort(s)){
+      const f=unit(sub(q.center,point(s))),r=unit(cross(f,[0,1,0]));
+      const ground=unit(sub(q.origin,point(s)));
+      q.portraitCut=dot(f,ground)>.87&&Math.abs(dot(r,ground))<.245;
+    }
+  }
+  if(q.done)return;
   for(const hit of q.items){
     if(hit.resolved)continue;
     const s=ships[hit.id];
@@ -70,7 +83,11 @@ function step(b,time,now,ships,flags,callbacks,objectiveIds=[]){
     hit.pos=point(s);
     if(now<hit.when)continue;
     hit.resolved=true;
-    if(!q.struck){q.struck=true;callbacks.burst(q,hit.pos);}
+    if(!q.struck){
+      q.struck=true;
+      q.escort=chooseEscort(q,ships);
+      callbacks.burst(q,hit.pos);
+    }
     callbacks.impact(q,s,hit);
     if(s.dead)q.losses++;
   }
@@ -78,9 +95,50 @@ function step(b,time,now,ships,flags,callbacks,objectiveIds=[]){
   if(head)q.center=head.pos;
   if(now>=q.last){q.done=true;callbacks.finish(q);}
 }
-// The action camera puts the surface and the incoming lance below the
-// formation, then tracks the expanding debris without snapping to a killer.
-function view(q,now,aspect,reduced){
+function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
+function activeEscort(s){
+  return s&&s.arr&&s.vao&&!s.dead&&!s.disabled&&!s.cloaked&&!s.grace&&!s.jumped&&
+    !s.reliefPending&&!(s.cloakAmt>.05)&&s.slen>=6&&s.slen<=180;
+}
+// Match the wide shot's line of sight to a nearby passing fighter. Choose
+// once at the first hit so a dropped frame cannot change the featured ship.
+function chooseEscort(q,ships){
+  const locked=q.items.filter(h=>!h.missed);
+  if(!locked.length)return null;
+  const center=mul(locked.reduce((p,h)=>add(p,h.pos),[0,0,0]),1/locked.length);
+  const span=Math.max(75,...locked.map(h=>len(sub(h.pos,center))));
+  const planet=unit(sub(q.origin,center));
+  let best=null,score=-Infinity;
+  for(const s of ships){
+    if(!activeEscort(s)||locked.some(h=>h.id===s.id))continue;
+    const line=sub(center,point(s)),d=len(line);
+    if(d<span*1.7||d>span*4.5||d<s.slen*3)continue;
+    const f=unit(line),toward=dot(f,planet);
+    if(toward<.48||Math.abs(f[1])>.9)continue;
+    const value=3*toward-1.3*Math.abs(d/span-2.25)+Math.min(1,s.slen/22);
+    if(value>score){score=value;best=s.id;}
+  }
+  return best;
+}
+function alongside(q,ship,now,aspect,center){
+  const from=point(ship),f=unit(sub(center,from)),right=unit(cross(f,[0,1,0])),up=cross(right,f);
+  const t=clamp((now-q.items[0].when)/1.82),portrait=aspect<.82;
+  const distance=ship.slen*(portrait?3.44-.44*t:2.75-.54*t)/Math.max(.49,Math.min(1,aspect));
+  const lateral=portrait?.075*(1.2-.43*t):Math.min(.55,aspect*.31)*(1-.28*t);
+  const height=portrait?.148:.124;
+  const track=add(mul(right,lateral),mul(up,height));
+  const eye=add(from,mul(sub(track,f),distance));
+  let look=unit(add(unit(sub(center,eye)),portrait?mul(up,.088):mul(track,-.205)));
+  if(portrait){
+    // Leave room for both the surface flash and the lowermost burst.
+    const r=unit(cross(look,[0,1,0])),ground=unit(sub(q.origin,eye));
+    const x=dot(r,ground)/Math.max(.1,dot(look,ground));
+    const limit=aspect*.34;
+    look=unit(add(look,mul(r,Math.max(-.076,Math.min(.076,x-Math.max(-limit,Math.min(limit,x)))))));
+  }
+  return {eye,look,far:len(sub(q.origin,eye))*1.15};
+}
+function view(q,now,aspect,reduced,ships){
   const a=Math.max(0,now-q.start),t=clamp(a/3.72);
   const down=unit(sub(q.origin,q.center)),side=unit(cross(down,q.up));
   const u=unit(cross(side,down)),theta=.32,bank=reduced?.13:.19-.17*t;
@@ -91,6 +149,10 @@ function view(q,now,aspect,reduced){
     const average=mul(p.reduce(add,[0,0,0]),1/p.length);
     center=mix(q.center,average,.78);
     for(const v of p)span=Math.max(span,len(sub(v,center)));
+  }
+  if(!reduced&&ships&&q.escort!=null&&(aspect>=.82||q.portraitCut)&&
+     activeEscort(ships[q.escort])&&len(sub(center,point(ships[q.escort])))>1){
+    return alongside(q,ships[q.escort],now,aspect,center);
   }
   // Start in the squadron, easing back just enough to see the split.
   const pull=clamp((a-.42)/1.75);

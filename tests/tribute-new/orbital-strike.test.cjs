@@ -164,6 +164,17 @@ test('the engine records one planetary event and removes grouped losses without 
   assert.equal(events.length,1);
   assert.equal(events[0].losses,q.losses);
   assert.equal(events[0].name,q.world);
+  const original=structuredClone(q.center);
+  const replay=b.run(`(()=>{
+    const q=surfaceBattery.current,h=q.items[0],s=ships[h.id];
+    replayState={t:h.when-.1};
+    s.vao={};s.x+=42;
+    const before=surfaceScene(replayState.t),after=surfaceScene(h.when);
+    replayState=null;
+    return [before.center[0]===s.x,after.center===h.pos];
+  })()`);
+  assert.deepEqual(Array.from(replay),[true,true]);
+  assert.deepEqual(Array.from(q.center),original);
 });
 
 test('taking the helm during a charge limits damage and a new mission ship is spared', ()=>{
@@ -179,4 +190,41 @@ test('taking the helm during a charge limits damage and a new mission ship is sp
   assert.equal(b.run('mission.hp'),missionHp);
   assert.ok(q.items[1].missed);
   assert.equal(q.losses,0);
+});
+
+test('a passing escort frames the first blast, with a wide fallback on loss or reduced motion', ()=>{
+  const a=scene(), q=a.step(a.battery.next);
+  assert.equal(q.escort,undefined);
+  const near=a.ships.at(-1);
+  const c=[0,1,2].map(i=>q.items.reduce((v,h)=>v+h.pos[i],0)/q.items.length);
+  const dir=c.map((v,i)=>q.origin[i]-v);
+  [near.x,near.y,near.z]=dir.map((v,i)=>c[i]-v/Math.hypot(...dir)*194);
+  near.slen=15;
+  a.step(q.items[0].when);
+  assert.equal(q.escort,near.id);
+  assert.ok(!q.items.some(h=>h.id===near.id));
+  const first=q.items[0].when;
+  assert.deepEqual(strike.view(q,first,390/844,false,a.ships),strike.view(q,first,390/844,false));
+  const now=first+.38;
+  a.step(now);
+  assert.equal(q.portraitCut,true);
+  for(const aspect of [390/844,16/9,1]){
+    const wide=strike.view(q,now,aspect,false);
+    const pose=strike.view(q,now,aspect,false,a.ships);
+    const ray=[near.x,near.y,near.z].map((n,i)=>n-pose.eye[i]);
+    const dist=Math.hypot(...ray);
+    const dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0);
+    const [x,,z]=pose.look,l=Math.hypot(x,z);
+    const right=[-z/l,0,x/l],up=[-x*pose.look[1]/l,l,-z*pose.look[1]/l];
+    const depth=dot(ray,pose.look);
+    // The portrait lens backs up to leave room for both lower forks.
+    const size=near.slen/(dist*2*Math.tan(.44)*Math.min(1,aspect));
+    assert.ok(depth>0&&size>.24&&size<.55);
+    assert.ok(Math.abs(dot(ray,right))<depth*Math.tan(.44)*aspect);
+    assert.ok(Math.abs(dot(ray,up))<depth*Math.tan(.44));
+    assert.deepEqual(strike.view(q,now,aspect,true,a.ships),strike.view(q,now,aspect,true));
+    near.dead=true;
+    assert.deepEqual(strike.view(q,now,aspect,false,a.ships),wide);
+    near.dead=false;
+  }
 });
