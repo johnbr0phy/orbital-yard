@@ -235,8 +235,11 @@ function makeRenderer(){
    }else gl.uniform3f(loc.rgb,0,0,0);
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
    gl.uniform4f(loc.state,time,e.hurt,state.firing?.78+.22*Math.sin(time*31):0,mode==='portrait'?1:0);
-   draw(body,bodyCount,1,base*(suited?.65:.88),0,-steer*.16);
-   draw(head,headCount,0,yaw,pitch,bank);
+   // Look past the shoulder along the pilot's course. The same model
+   // still turns and braces in response to events outside the glass.
+   const aft=mode==='cockpit'&&state.pull!=null;
+   draw(body,bodyCount,1,aft?3.05:base*(suited?.65:.88),0,-steer*.16);
+   draw(head,headCount,0,aft?2.8+(yaw-base)*.55:yaw,pitch,bank);
    return stage;
  };
 }
@@ -330,8 +333,9 @@ function paint(canvas,p,state,time,mode){
    try{renderer=makeRenderer();}catch(err){console.warn('Crew lighting unavailable',err);renderer=null;}
  }
  if(!renderer)return false;
- const layer=renderer(p,state,time,mode);
- if(!layer)return false;
+ const riding=mode==='cockpit'&&state.pull!=null;
+ const layer=riding&&!state.pull?null:renderer(p,state,time,mode);
+ if(!layer&&!riding)return false;
  const comms=mode==='portrait',portrait=canvas.clientHeight>canvas.clientWidth;
  const width=comms?520:Math.min(1100,Math.max(390,Math.round((canvas.clientWidth||1100)*Math.min(1.6,root.devicePixelRatio||1))));
  const height=comms?300:Math.round(width*(canvas.clientHeight||660)/(canvas.clientWidth||1100));
@@ -340,6 +344,14 @@ function paint(canvas,p,state,time,mode){
  if(!ctx)return false;
  ctx.clearRect(0,0,width,height);
  ctx.save();root.PilotCanopy(ctx,width,height,p,state,time,mode);ctx.restore();
+ if(riding){
+   if(layer){
+     const t=state.pull,scale=Math.min(width*(portrait?.0035:.00185),height*.0033)*(1.32-.32*t);
+     const x=width*(-.34+.54*t),y=height*(1.07-.36*t);
+     ctx.drawImage(layer,x-160*scale,y-100*scale,320*scale,320*scale);
+   }
+   return true;
+ }
  const x=width*(comms?.49:portrait?.36:.25),y=height*(comms?.43:portrait?.62:.56);
  const scale=(comms?1.64:Math.min(width*(portrait?.0052:.0022),height*.00365))*
   (suitsPilot(p)?1:.9);

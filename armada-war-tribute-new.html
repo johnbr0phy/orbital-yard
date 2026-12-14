@@ -804,7 +804,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="assets/tribute/cascade.js?v=1"></script>
 <script src="assets/tribute/orbital-strike.js?v=4"></script>
 <script src="assets/tribute/orbital-light.js?v=2"></script>
-<script src="assets/tribute/flightdeck.js?v=banks-1"></script>
+<script src="assets/tribute/flightdeck.js?v=ride-1"></script>
 <script src="armada-battle-ai-new.js?v=cavalry-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
 <script src="armada-post-new.js?v=drive-heat-1"></script>
@@ -26735,7 +26735,11 @@ function cameraMountBasis(basis){
 }
 function camBasis(){
   if(pilotId!=null&&!replayState){const s=ships[pilotId];if(s&&!s.dead)return cameraMountBasis([[1,0,0],[0,0,1],[0,1,0]].map(v=>battleAI.bodyDirection(s,v)));}
-  if(!replayState&&watchMode==='action'&&sel==null&&cinemaInteriorKind(actionCamera?.kind)&&actionCamera.interiorQ&&(actionCamera.visit||!liveSurfaceEvent(flightRenderTime(battleTime))))return cameraMountBasis([[1,0,0],[0,0,1],[0,1,0]].map(v=>ArmadaBattleAI.Attitude.rotate(actionCamera.interiorQ,v)));
+  if(!replayState&&watchMode==='action'&&sel==null&&cinemaInteriorKind(actionCamera?.kind)&&actionCamera.interiorQ&&(actionCamera.visit||!liveSurfaceEvent(flightRenderTime(battleTime)))){
+    const ride=actionCamera.battleShot;
+    if(ride?.basis)return cameraMountBasis(ride.basis);
+    return cameraMountBasis([[1,0,0],[0,0,1],[0,1,0]].map(v=>ArmadaBattleAI.Attitude.rotate(actionCamera.interiorQ,v)));
+  }
   const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
   const f=[cy*cp,sp,sy*cp],r=[-sy,0,cy];
   if(camFrame){
@@ -27081,7 +27085,7 @@ function updateCinemaInterior(now){
     }
     document.body.appendChild(cinemaInteriorLabel);
   }
-  cinemaInteriorCanvas.hidden=false;cinemaInteriorLabel.hidden=!!a.visit;
+  cinemaInteriorCanvas.hidden=false;cinemaInteriorLabel.hidden=!!a.visit||!!a.battleShot;
   const key=s.id+':'+a.kind;if(key===cinemaInteriorId&&now<cinemaInteriorAt)return;cinemaInteriorId=key;cinemaInteriorAt=now+1/15;
   const p=s.crewProfile??=window.ArmadaCrew.profile(s.seed??s.id,s.race,s.meta?.klass||'',!!s.hulls||s.slen>=180),d=battleAI.describe(s);
   const state={fear:d.fear,hull:s.hp/s.hpMax,hit:Math.max(0,1-(now-(s.hurtT??-100))/1.5),firing:now-(s.lastFire??-100)<1,speed:s.v||0,turn:s.yawV||0};
@@ -27092,8 +27096,9 @@ function updateCinemaInterior(now){
       beamColors:BEAMCOL,flashPosition,previous:a.crewSenses});
     Object.assign(state,a.crewSenses);
   }
+  if(a.battleShot?.ride)state.pull=a.battleShot.pull;
   window.ArmadaCrew.drawInterior(cinemaInteriorCanvas,p,state,reduced?0:now,a.kind);
-  if(a.visit)return;
+  if(a.visit||a.battleShot)return;
   const wide=innerWidth>innerHeight;
   cinemaInteriorLabel.style.left=wide?'49%':'12%';
   cinemaInteriorLabel.style.top=wide?'34%':'max(106px,18%)';
@@ -27637,6 +27642,132 @@ function cinemaRelief(a,now){
     return {kind:'relief',id:friend.id,other:lead.id,at:now,wave:wave.id};
   }
 }
+// Choose a real forward engagement. Prefer the pilot already on screen or
+// a pilot aiming at the same large ship. Never turn a ship to get a shot.
+function cinemaPickFlight(a,now){
+  if(!a.battleJoined||a.clock<(a.flightCheck??0)||a.clock-(a.lastFlight??-40)<21||
+     a.clock-(a.lastInterior??-40)<7||cinemaInteriorKind(a.kind)||liveSurfaceEvent(now)||
+     document.body.classList.contains('noui'))return;
+  a.flightCheck=a.clock+.24;
+  const held=a.clock-a.started;
+  let choice=null,best=-Infinity;
+  for(const s of ships){
+    if(!cinemaReady(s)||!s.arr||s.grace||s.hulls||s.slen>=65||!s.ai||s.wreckRun||s.routing)continue;
+    const t=ships[s.strafe?.group.target??s.ai.target];
+    if(!cinemaReady(t)||!t.arr||t.grace||t.side===s.side)continue;
+    const linked=a.subject===s.id||a.subject===t.id||a.partner===t.id||a.partner===s.id;
+    if(!linked&&held<4.2&&a.until-a.clock>.3)continue;
+    if(!s.strafe&&now-(s.lastFire??-100)>1.15)continue;
+    const target=s.strafe?.point||cinemaPosition(t,now),d=V.sub(target,cinemaPosition(s,now));
+    const range=V.len(d),axis=battleAI.bodyDirection(s,[1,0,0]),alignment=V.dot(V.norm(d),axis);
+    if(range<Math.max(140,5*s.slen)||range>1950||alignment<.96||Math.abs(axis[1])>.88)continue;
+    const size=t.slen/range;
+    if(size<.055&&!s.strafe)continue;
+    const score=(linked?3:0)+(s.id===a.subject?2:0)+(s.strafe?3:0)+Math.min(.9,size)+alignment*5;
+    if(score<=best||cinemaBlocked([s.x,s.y,s.z],target,s.id,t.id,ships.filter(cinemaReady)))continue;
+    best=score;choice={kind:s.strafe?'strafe':'flight',id:s.id,other:t.id,ride:true};
+  }
+  return choice;
+}
+// Most of the time the arm is rigid. Look a fraction of a second ahead
+// for a hull crossing this short sight line, including smaller escorts
+// that the wide shot's obstruction test would ignore.
+function cinemaChaseArm(shot,s,p,look,right,up,back,lift,clock,now,dt){
+  const place=(angle,rise=0)=>V.add(p,V.add(V.mul(up,lift+back*Math.sin(rise)),
+    V.add(V.mul(look,-back*Math.cos(angle)*Math.cos(rise)),V.mul(right,back*Math.sin(angle)))));
+  if(clock>=(shot.sweepAt??0)){
+    shot.sweepAt=clock+.08;
+    const near=[],velocity=trafficVelocity(s);
+    for(const q of ships){
+      if(q===s||!cinemaReady(q)||!q.arr||q.grace)continue;
+      const reach=back*1.2+q.slen+180,dx=q.x-p[0],dy=q.y-p[1],dz=q.z-p[2];
+      if(dx*dx+dy*dy+dz*dz>reach*reach)continue;
+      const v=V.sub(velocity,trafficVelocity(q));
+      for(const ahead of [0,.16,.32]){
+        const step=V.mul(v,ahead);
+        if(V.len(V.sub([dx,dy,dz],step))<back*1.17+q.slen*.7+6)near.push({q,step});
+      }
+    }
+    const obstruction=(angle,rise)=>{
+      const eye=place(angle,rise);
+      return near.find(({q,step})=>weaponSegmentHit(V.add(p,step),V.add(eye,step),q,now,3)!=null);
+    };
+    const crossing=near.length&&obstruction(0,0);
+    if(!crossing){
+      if(clock>(shot.clearAt??0))shot.avoid=null;
+    }else{
+      shot.clearAt=clock+.24;
+      if(!shot.avoid||obstruction(...shot.avoid)){
+        // Moving sideways through another ship's path can just delay the
+        // obstruction. Go above it for a lateral crossing, around a dive.
+        const v=V.sub(velocity,trafficVelocity(crossing.q));
+        const across=Math.abs(V.dot(v,right))>Math.abs(V.dot(v,up));
+        const sign=shot.avoid?.[0]<0?-1:1;
+        const turns=[.32,-.32,.62,-.62,.94,-.94,1.22,-1.22].map(x=>[x*sign,0]);
+        const lifts=[[0,.42],[0,.72],[0,-.55]];
+        const paths=across?[...lifts,...turns]:[...turns,...lifts];
+        const clear=paths.find(([angle,rise])=>!obstruction(angle,rise));
+        if(clear)shot.avoid=clear;
+      }
+    }
+  }
+  const k=1-Math.exp(-dt*(shot.avoid?11:4));
+  const [angle,rise]=shot.avoid||[0,0];
+  shot.swing=(shot.swing||0)*(1-k)+angle*k;
+  shot.rise=(shot.rise||0)*(1-k)+rise*k;
+  return place(shot.swing,shot.rise);
+}
+// Stay on the same side of the fight from the canopy through the reveal.
+// Bank belongs to the hull. The chase arm follows heading and pitch only,
+// with a constant offset in metres and no lag in the ship's translation.
+function cinemaFlight(a,shot,s,t,now,dt){
+  const elapsed=a.clock-a.started,p=cinemaPosition(s,now);
+  const axis=battleAI.bodyDirection(s,[1,0,0]),aspect=cvs.width/Math.max(1,cvs.height);
+  const target=s.strafe?.point||cinemaPosition(t,now),direction=V.norm(V.sub(target,p));
+  const aligned=V.dot(direction,axis);
+  if(a.kind==='cockpit'){
+    if(elapsed<2.35&&(aligned>.68||elapsed<.95)){
+      const k=Math.max(0,Math.min(1,(elapsed-.93)/.72));
+      shot.view=k?'shoulder':'eyes';shot.pull=k*k*(3-2*k);
+      const layout=cinemaInteriorLayout(a,now,dt,false);
+      // A pilot can track slightly off the nose. Keep the target in the
+      // windshield without snapping the pilot's view around on a flyby.
+      const aim=V.norm(V.lerp(axis,direction,Math.min(.85,Math.max(0,(aligned-.80)*5))));
+      shot.look=shot.look?V.norm(V.lerp(shot.look,aim,1-Math.exp(-dt*9))):aim;
+      // Begin with a little of the ship's bank. The shoulder shot levels
+      // into the same horizon and line of sight as the exterior camera.
+      const right=V.norm(V.cross(shot.look,[0,1,0])),up=V.cross(right,shot.look);
+      const wing=ArmadaBattleAI.Attitude.rotate(a.interiorQ,[0,0,1]);
+      const bank=.58*V.dot(wing,up)*(1-shot.pull);
+      const r=V.add(V.mul(right,Math.cos(bank)),V.mul(up,Math.sin(bank)));
+      shot.basis=[shot.look,r,V.cross(r,shot.look)];
+      layout.focus=V.add(layout.eye,V.mul(shot.look,1000));return layout;
+    }
+    a.kind='chase';a.kindAt.chase=a.clock;shot.outAt=elapsed;
+    shot.look=shot.look||axis;
+  }
+  const age=elapsed-shot.outAt;
+  const k=Math.max(0,Math.min(1,(age-2.55)/1.95)),ease=k*k*(3-2*k);
+  shot.view=k?'wide':'fixed';
+  const look=V.norm(V.lerp(shot.look,axis,1-Math.exp(-dt*10)));
+  shot.look=look;
+  const right=V.norm(V.cross(look,[0,1,0])),up=V.cross(right,look);
+  if(Math.abs(look[1])>.987)return;
+  const beam=s.meta?.beam||2*s.exZ||s.slen*.7,height=s.meta?.height||2*s.exY||s.slen*.24;
+  if(shot.aspect!==aspect){
+    shot.aspect=aspect;
+    shot.arm=Math.max(18,s.slen*1.5,s.slen*.5+Math.hypot(beam,height)/(Math.tan(.44)*Math.min(aspect,.77)*1.04));
+  }
+  const back=shot.arm*(1+ease*2.4),lift=back*(.17+ease*.21);
+  const eye=cinemaChaseArm(shot,s,p,look,right,up,back,lift,a.clock,now,dt);
+  const sight=V.norm(V.sub(p,eye)),vertical=V.cross(V.norm(V.cross(sight,[0,1,0])),sight);
+  const focus=V.add(p,V.mul(vertical,back*(.145-.053*ease)));
+  if(a.clock>=(shot.check??0)){
+    shot.check=a.clock+.12;
+    if(cinemaBlocked(eye,p,s.id,null,ships.filter(cinemaReady))||firstDebrisHit(eye,p,now))return;
+  }
+  return {eye,focus,far:Math.max(6000,V.len(V.sub(target,eye))+t.slen*2)};
+}
 function cinemaBattleShot(a,now,dt){
   if(a.visit||a.aboard||watchMode!=='action'||sel!=null||pilotId!=null||replayState||reducedMotion||
      a.threat||a.payoff||a.ancient?.index===a.index||a.feature?.priority>=3||a.pending?.priority>=3){
@@ -27650,12 +27781,21 @@ function cinemaBattleShot(a,now,dt){
     if(!shot&&a.battlePending&&now-a.battlePending.at<1.8&&a.clock-(a.lastBeat??-60)>5){
       shot=a.battlePending;a.battlePending=null;
     }
+    if(!shot)shot=cinemaPickFlight(a,now);
     if(!shot)return;
     const s=ships[shot.id],other=ships[shot.other];
     if(!cinemaReady(s))return;
     const paired=cinemaReady(other)&&shot.kind!=='sever'&&shot.kind!=='collision';
     const chase=shot.kind==='relief'||shot.kind==='strafe'||s.slen<100&&paired;
-    cinemaStart(a,{kind:chase?'chase':'capital',subject:s.id,partner:paired?other.id:null,
+    if(shot.kind==='strafe'&&paired&&!shot.ride&&s.strafe?.point&&a.clock-(a.lastFlight??-40)>12){
+      // A close run may already be past the canopy view. Pick it up aft.
+      shot.ride=true;shot.outAt=0;shot.look=battleAI.bodyDirection(s,[1,0,0]);
+    }
+    if(shot.ride){
+      cinemaStart(a,{kind:shot.outAt===0?'chase':'cockpit',subject:s.id,partner:other.id,hold:shot.outAt===0?5.25:7.55},live(),now);
+      a.lastFlight=a.clock;
+      if(a.kind==='cockpit')a.lastInterior=a.clock;
+    }else cinemaStart(a,{kind:chase?'chase':'capital',subject:s.id,partner:paired?other.id:null,
       hold:shot.kind==='relief'?4.6:shot.kind==='stand'?5.4:3.8,flank:1.32,lift:chase?.16:.42},live(),now);
     a.battleShot=shot;a.lastBeat=a.clock;
   }
@@ -27669,17 +27809,30 @@ function cinemaBattleShot(a,now,dt){
         const incoming=cinemaStart(a,{kind:'arrival',subject:lead.id,partner:null,hold:3.4},live(),now);
         shot.lane=true;a.battleShot=shot;return incoming;
       }
-      // Keep the incoming ship across the cut. Follow a pilot actually
-      // breaking off to face it, or the ship it came here to intercept.
-      if(now-lead.reliefArrivedAt>1.55){
-        const pool=live(),foe=pool.find(q=>q.ai?.turnOnArrival?.id===lead.id&&q.ai.turnOnArrival.until>now)
-          ||pool.find(q=>q.id===lead.ai?.target&&q.side!==lead.side&&q.arr);
-        const layout=cinemaStart(a,{kind:lead.slen>150?'capital':'chase',subject:lead.id,partner:foe?.id??null,hold:3.25},pool,now);
+      // A booked lane can close in the last second. If the lead is
+      // delayed, follow an actual intercept of another ship in this wave.
+      const first=reliefBatches[shot.wave]?.arrivedAt;
+      if(now-lead.reliefArrivedAt>1.55||first!=null&&now-first>2.15){
+        const pool=live();
+        const defender=pool.find(q=>q.ai?.turnOnArrival?.id===lead.id&&q.ai.turnOnArrival.until>now)
+          ||pool.find(q=>{
+            const order=q.ai?.turnOnArrival,inbound=ships[order?.id];
+            return order?.until>now&&cinemaReady(inbound)&&inbound.arr&&inbound.reliefBatch===shot.wave;
+          });
+        const inbound=defender?ships[defender.ai.turnOnArrival.id]:lead.arr?lead:pool.find(q=>q.arr&&q.reliefBatch===shot.wave);
+        if(!inbound){a.battleShot=null;a.until=a.clock;return;}
+        const foe=defender||pool.find(q=>q.id===inbound.ai?.target&&q.side!==inbound.side&&q.arr);
+        const layout=cinemaStart(a,{kind:inbound.slen>150?'capital':'chase',subject:inbound.id,partner:foe?.id??null,hold:3.25},pool,now);
         a.battleShot={kind:'counter'};return layout;
       }
     }
   }
   if(a.clock>=a.until||!cinemaReady(s)||t&&(!cinemaReady(t)||shot.kind==='relief'&&warT0+t.delay-now>1.6)){
+    a.battleShot=null;a.until=a.clock;return;
+  }
+  if(shot.ride){
+    const layout=cinemaFlight(a,shot,s,t,now,dt);
+    if(layout)return layout;
     a.battleShot=null;a.until=a.clock;return;
   }
   return cinemaLayout(a,now,dt);

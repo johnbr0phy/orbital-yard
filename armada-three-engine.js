@@ -19321,7 +19321,7 @@ function updateCinemaInterior(now){
     }
     document.body.appendChild(cinemaInteriorLabel);
   }
-  cinemaInteriorCanvas.hidden=false;cinemaInteriorLabel.hidden=!!a.visit;
+  cinemaInteriorCanvas.hidden=false;cinemaInteriorLabel.hidden=!!a.visit||!!a.battleShot;
   const key=s.id+':'+a.kind;if(key===cinemaInteriorId&&now<cinemaInteriorAt)return;cinemaInteriorId=key;cinemaInteriorAt=now+1/15;
   const p=s.crewProfile??=window.ArmadaCrew.profile(s.seed??s.id,s.race,s.meta?.klass||'',!!s.hulls||s.slen>=180),d=battleAI.describe(s);
   const state={fear:d.fear,hull:s.hp/s.hpMax,hit:Math.max(0,1-(now-(s.hurtT??-100))/1.5),firing:now-(s.lastFire??-100)<1,speed:s.v||0,turn:s.yawV||0};
@@ -19332,8 +19332,9 @@ function updateCinemaInterior(now){
       beamColors:BEAMCOL,flashPosition,previous:a.crewSenses});
     Object.assign(state,a.crewSenses);
   }
+  if(a.battleShot?.ride)state.pull=a.battleShot.pull;
   window.ArmadaCrew.drawInterior(cinemaInteriorCanvas,p,state,reduced?0:now,a.kind);
-  if(a.visit)return;
+  if(a.visit||a.battleShot)return;
   const wide=innerWidth>innerHeight;
   cinemaInteriorLabel.style.left=wide?'49%':'12%';
   cinemaInteriorLabel.style.top=wide?'34%':'max(106px,18%)';

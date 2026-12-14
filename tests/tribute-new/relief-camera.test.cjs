@@ -41,3 +41,16 @@ test('visits, selection and manual flight cannot be interrupted by event cameras
     assert.ok(b.run('!a.battlePending&&!cinemaBattleShot(a,20,.03)&&!a.seenRelief'));
   }
 });
+
+test('a delayed berth hands the shot to a real intercept in the same wave',()=>{
+  const b=ambush();
+  b.run(`
+    advance(20.1);caller.dead=true;advance(20.5);
+    wave.arrivedAt=21;lead.delay=24;
+    const wing={...lead,id:3,delay:21,arr:true,reliefArrivedAt:21};
+    ships.push(wing);wave.ids.push(3);
+    enemy.ai={turnOnArrival:{id:3,until:25}};
+    advance(23.3);
+  `);
+  assert.ok(b.run("a.battleShot?.kind==='counter'&&a.subject===3&&a.partner===1"));
+});
