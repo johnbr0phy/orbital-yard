@@ -41,6 +41,25 @@ test('continuous hull contact catches a rotating tip even when both endpoint box
   assert.ok(r.endpointsClear&&r.stopped&&r.clear);assert.equal(r.health,200);
 });
 
+test('rotating grazes preserve both ships’ travel along the contact plane',()=>{
+  const b=scene(),r=b.run(`(()=>{
+    const a=ships[0],b=hull(1,0,6.05);ships.push(b);
+    a.vx=90;b.vx=60;a.vy=6;b.vy=-6;
+    let clear=true;
+    for(let i=0;i<3;i++){
+      const now=1+i/30;
+      prepareTraffic(now);
+      for(const s of ships){s.x+=s.vx/30;s.y+=s.vy/30;}
+      a.bodyQ=ArmadaBattleAI.Attitude.fromAngles(0,0,.05);
+      collide(now);
+      clear&&=!trafficContact(trafficBox(a,now),trafficBox(b,now));
+    }
+    return {clear,ax:a.x,bx:b.x,closing:a.vy-b.vy};
+  })()`);
+  assert.ok(r.clear&&r.closing<=1e-8);
+  assert.ok(Math.abs(r.ax-9)<1e-8&&Math.abs(r.bx-6)<1e-8);
+});
+
 test('hull contact preserves tangential momentum and shares the normal impulse',()=>{
   const b=scene(),r=b.run(`(()=>{const a=ships[0],b=hull(1,15,0,0);ships.push(b);a.vx=10;a.vz=5;b.vx=-10;b.vz=-3;collide(1);return {ax:a.vx,bx:b.vx,az:a.vz,bz:b.vz,clear:!trafficContact(trafficBox(a,1),trafficBox(b,1))};})()`);
   assert.ok(Math.abs(r.ax)<1e-9&&Math.abs(r.bx)<1e-9);assert.equal(r.az,5);assert.equal(r.bz,-3);assert.ok(r.clear);
@@ -88,4 +107,19 @@ test('cached hull transforms follow rotation, interpolation and translation', ()
   })()`);
   assert.ok(state.error<1e-9);
   assert.ok(state.reused&&state.midpoint&&state.restored);
+});
+
+test('a fast crossing that starts inside the turn padding cannot skip a thin hull',()=>{
+  const b=scene();
+  const result=b.run(`(()=>{
+    const a=ships[0],b=hull(1);ships.push(b);
+    Object.assign(a,{x:5,y:6.15,vx:-216,vy:-381,vz:12});
+    b.vx=0;
+    prepareTraffic(1);
+    a.bodyQ=ArmadaBattleAI.Attitude.fromAngles(.009,.02,.023);
+    a.x+=a.vx/30;a.y+=a.vy/30;a.z+=a.vz/30;
+    collide(1+1/30);
+    return {sameSide:a.y>b.y,clear:!trafficContact(trafficBox(a,2),trafficBox(b,2))};
+  })()`);
+  assert.ok(result.sameSide&&result.clear);
 });

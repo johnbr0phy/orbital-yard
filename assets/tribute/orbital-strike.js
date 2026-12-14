@@ -133,8 +133,12 @@ function alongside(q,ship,now,aspect,center){
     // Leave room for both the surface flash and the lowermost burst.
     const r=unit(cross(look,[0,1,0])),ground=unit(sub(q.origin,eye));
     const x=dot(r,ground)/Math.max(.1,dot(look,ground));
-    const limit=aspect*.34;
-    look=unit(add(look,mul(r,Math.max(-.076,Math.min(.076,x-Math.max(-limit,Math.min(limit,x)))))));
+    // Ease into and out of the edge correction. A hard clamp changes
+    // the pan velocity in a single frame as the horizon crosses the margin.
+    const excess=Math.abs(x)-aspect*.34;
+    const ramp=v=>v<=-.038?0:v>=.038?v:(v+.038)**2/.152;
+    const offset=Math.sign(x)*(ramp(excess)-ramp(excess-.076));
+    look=unit(add(look,mul(r,offset)));
   }
   return {eye,look,far:len(sub(q.origin,eye))*1.15};
 }

@@ -841,9 +841,9 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="assets/tribute/headgear.js"></script>
 <script src="assets/tribute/xeno.js"></script>
 <script src="assets/tribute/canopy.js?v=3"></script>
-<script src="assets/tribute/lifeboats.js?v=1"></script>
+<script src="assets/tribute/lifeboats.js?v=2"></script>
 <script src="assets/tribute/cascade.js?v=1"></script>
-<script src="assets/tribute/orbital-strike.js?v=2"></script>
+<script src="assets/tribute/orbital-strike.js?v=3"></script>
 <script src="assets/tribute/orbital-light.js?v=1"></script>
 <script src="assets/tribute/flightdeck.js?v=3"></script>
 <script src="armada-battle-ai-new.js?v=missions-1"></script>
@@ -15223,7 +15223,11 @@ function trafficSweep(a,b,da,db){
   const at=(box,q,d,u)=>({...box,o:{x:box.o.x-d[0]*(1-u),y:box.o.y-d[1]*(1-u),z:box.o.z-d[2]*(1-u)},axes:[[1,0,0],[0,1,0],[0,0,1]].map(v=>Q.rotate(q,v))});
   // An existing overlap is depenetration, not a new rotational impact.
   if(trafficContact(at(a,qa,da,0),at(b,qb,db,0)))return trafficContact(a,b,da,db);
-  const tolerance=Math.max(.4,Math.min(...a.e,...b.e)*.2),steps=Math.max(1,Math.min(48,Math.ceil((a.radius*aa+b.radius*ab)/tolerance)));
+  const thinA=Math.min(...a.e),thinB=Math.min(...b.e),tolerance=Math.max(.4,Math.min(thinA,thinB)*.2);
+  // A close graze can start inside the rotation padding. Limit travel per
+  // interval so that it cannot cross the whole padded hull before the end.
+  const travel=Math.hypot(da[0]-db[0],da[1]-db[1],da[2]-db[2]);
+  const steps=Math.min(48,Math.max(1,Math.ceil((a.radius*aa+b.radius*ab)/tolerance),Math.ceil(travel/(thinA+thinB))));
   // Each interval uses its midpoint orientation and the exact maximum corner
   // travel as padding. Translation is continuous within the interval, so even
   // a thin hull or fast tip cannot jump between sampled attitudes unnoticed.
@@ -15245,9 +15249,11 @@ function resolveTraffic(a,b,now){
   const x=a.o,y=b.o,n=hit.normal,mx=debrisMass(x),my=debrisMass(y),total=mx+my;
   if(hit.rotating){
     const Q=ArmadaBattleAI.Attitude,u=Math.max(0,hit.enter-1e-5);
-    for(const [box,previous,delta]of[[a,pa,da],[b,pb,db]]){
+    // Stop rotation at first contact. The shared correction below removes
+    // only the remaining approach, preserving drift along the surface.
+    hit.depth=Math.max(0,-V.dot(V.sub(da,db),n)*(1-u));
+    for(const box of [a,b]){
       const o=box.o,q=Q.blend(o.trafficPreviousRotation||box.rotation,box.rotation,u);
-      o.x=previous[0]+delta[0]*u;o.y=previous[1]+delta[1]*u;o.z=previous[2]+delta[2]*u;
       if(o.uid!=null){const p=Q.pose(q,o.yaw||0);o.bax=p.ax;o.bang=p.ang;o.ax=[0,1,0];o.ang=0;o.spin=0;}
       else{o.bodyQ=q;o.bodyTrimQ=q;o.bodyManeuver=null;o.bodyOmega=[0,0,0];o.bodyAlpha=[0,0,0];o.pilotYawRate=o.pilotPitchRate=o.pilotRollRate=0;}
       o.trafficPreviousRotation=q;
@@ -17783,6 +17789,10 @@ function onWorkerMsg(e){
       frameTheWar();
       if(boardingSide>=0)toast("Waiting for your ship");
     }
+    // Build the effect programs behind the muster screen, before the first
+    // loss or volley can interrupt a tracking shot.
+    if(surfaceBattery&&window.OrbitalLight)drawSurfaceLight??=window.OrbitalLight.make(gl,compile,V);
+    window.ArmadaLifeboats?.prepare?.(gl,compile);
     warT0=battleTime+0.25;
     ionNext=[warT0+28,warT0+34];
   }
@@ -18243,7 +18253,7 @@ function effectLife(kind){return kind===18?.20:kind===17?.075:kind===16?1.05:kin
 // In the first seconds of an arrival the visible hull slides into place.
 // Apply that same displacement to the hot bells and each historical sample.
 function drivePose(s,now){
-  const center=warT0!==Infinity&&now-warT0-(s.delay||0)<2?cinemaPosition(s,now):null;
+  const center=warT0!==Infinity&&now-warT0-(s.delay||0)<4?cinemaPosition(s,now):null;
   return {s,now,axes:hullAxes(s,xPose(s,now)),x:center?center[0]:s.x,y:s.y,z:center?center[2]:s.z};
 }
 // Resolve the hull axes once per ship. Each outlet writes straight to its
@@ -18256,10 +18266,11 @@ function writeDrivePoint(out,i,pose,port){
 }
 // Three nested glow samples per outlet; shared flash buffer and draw call, no particles.
 function appendEngineBurns(now,planes,offset){
+  const renderTime=flightRenderTime(now);
   let count=0;
   for(const s of ships){
     if(s.dead||!s.vao||!s.arr||s.grace||s.cloakAmt>.05||!s.exhaust?.length)continue;
-    if(now-warT0<(s.delay||0)||!sphereVis(planes,s.x,s.y,s.z,hullBerth(s)))continue;
+    if(renderTime-warT0<(s.delay||0)||!sphereVis(planes,s.x,s.y,s.z,hullBerth(s)))continue;
     const distance=Math.hypot(s.x-cam.ex,s.y-cam.ey,s.z-cam.ez);
     const throttle=Math.max(.03,Math.min(1.4,(s.engineBurn??((s.v||0)/Math.max(1,s.spd||1)))+(s.engineBoost||0)*.35));
     const fighter=!s.hulls&&s.slen<=TRAIL.maxLen;
@@ -18268,7 +18279,7 @@ function appendEngineBurns(now,planes,offset){
     for(const port of s.exhaust){
       if(count+3>MAX_ENGINE_SPRITES)return offset+count;
       if(port[3]*cvs.height/Math.max(1,distance)<(fighter?.66:1.2))continue;
-      pose??=drivePose(s,now);
+      pose??=drivePose(s,renderTime);
       const step=port[3]*(fighter?.6+1.68*throttle:.28+1.32*throttle);
       const size=port[3]*pulse*(fighter?.85+.56*throttle:.66+.46*throttle);
       const origin=(offset+count)*7;
@@ -19250,7 +19261,7 @@ function drawTrails(now,planes){
   let at=0;
   const out=trailVertices,p=[0,0,0],reach=4200,pixelScale=2*Math.tan(.44)/Math.max(1,rtH);
   // A fixed-step sample may still be in front of the interpolated hull.
-  const renderTime=flightRenderTime(now);
+  now=flightRenderTime(now);
   if(!replayState)for(const s of ships){
     if(at+16*(TRAIL.points+2)>trailLimit)break;
     const t=s.trail;if(!t?.count||s.dead||s.id===pilotId||s.cloakAmt>.05)continue;
@@ -19271,7 +19282,7 @@ function drawTrails(now,planes){
       let x=p[0],y=p[1],z=p[2],age=0,power=intensity,sx=0,sy=0,sz=0;
       for(let k=0;k<=t.count;k++){
         const slot=((t.head-1-k+2*TRAIL.points)%TRAIL.points)*t.stride,l=slot+2+j*3;
-        if(k<t.count&&data[slot]>renderTime)continue;
+        if(k<t.count&&data[slot]>now)continue;
         const dx=data[l]-x,dy=data[l+1]-y,dz=data[l+2]-z;
         const len2=dx*dx+dy*dy+dz*dz;
         if(k<t.count&&len2<.0001)continue;
@@ -19291,7 +19302,7 @@ function drawTrails(now,planes){
           out[at++]=col[0];out[at++]=col[1];out[at++]=col[2];out[at++]=light;
         }
         if(end)break;
-        x=data[l];y=data[l+1];z=data[l+2];age=Math.max(0,Math.min(1,(renderTime-data[slot])*(escort?1.8:1)));power=data[slot+1];
+        x=data[l];y=data[l+1];z=data[l+2];age=Math.max(0,Math.min(1,(now-data[slot])*(escort?1.8:1)));power=data[slot+1];
       }
       if(at-start<(start?48:32))at=start;
       else if(start)stitchTrail(out,start);
@@ -20954,21 +20965,24 @@ const surfaceEffects={
       x:q.center[0],y:q.center[1],z:q.center[2]});
   }
 };
+function liveSurfaceEvent(now){
+  const event=surfaceBattery?.current;
+  return event&&now>=event.start&&now<=event.end?event:null;
+}
 function surfaceScene(now){
   if(!surfaceBattery)return null;
-  const event=replayState?surfaceBattery.history.find(q=>q.start<=now&&now<=q.end):surfaceBattery.current;
-  if(!event||now>event.end)return null;
-  if(!replayState)return event;
-  // During replay the hulls hold their recorded poses. Follow those poses
-  // until impact, preserving the original hit points and the live event.
+  const event=replayState?surfaceBattery.history.find(q=>q.start<=now&&now<=q.end):liveSurfaceEvent(now);
+  if(!event)return null;
+  if(!replayState&&!interp.on)return event;
+  // Follow the same interpolated hulls the GPU sees. Keep each point fixed
+  // once it has landed and never write a display pose back to the simulation.
   const items=event.items.map(h=>{
     const s=ships[h.id];
-    return !h.missed&&now<h.when&&s?.vao?{...h,pos:[s.x,s.y,s.z]}:h;
+    return !h.missed&&now<h.when&&(replayState||!h.resolved)&&s?.vao?{...h,pos:[s.x,s.y,s.z]}:h;
   });
   return {...event,items,center:items.find(h=>!h.missed)?.pos||event.center};
 }
-function frameSurfaceStrike(now){
-  const q=surfaceScene(now);
+function frameSurfaceStrike(now,q){
   if(!q||sel!=null||pilotId!=null||watchMode!=='action'||actionCamera?.visit||intro||replayState)return;
   // Establish the surface, then follow a passing fighter through the impact.
   const pose=window.OrbitalStrike.view(q,now,cvs.width/Math.max(1,cvs.height),reducedMotion,ships);
@@ -21072,7 +21086,7 @@ function cameraMountBasis(basis){
 }
 function camBasis(){
   if(pilotId!=null&&!replayState){const s=ships[pilotId];if(s&&!s.dead)return cameraMountBasis([[1,0,0],[0,0,1],[0,1,0]].map(v=>battleAI.bodyDirection(s,v)));}
-  if(!replayState&&watchMode==='action'&&sel==null&&cinemaInteriorKind(actionCamera?.kind)&&actionCamera.interiorQ&&(actionCamera.visit||!surfaceScene(battleTime)))return cameraMountBasis([[1,0,0],[0,0,1],[0,1,0]].map(v=>ArmadaBattleAI.Attitude.rotate(actionCamera.interiorQ,v)));
+  if(!replayState&&watchMode==='action'&&sel==null&&cinemaInteriorKind(actionCamera?.kind)&&actionCamera.interiorQ&&(actionCamera.visit||!liveSurfaceEvent(flightRenderTime(battleTime))))return cameraMountBasis([[1,0,0],[0,0,1],[0,1,0]].map(v=>ArmadaBattleAI.Attitude.rotate(actionCamera.interiorQ,v)));
   const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
   const f=[cy*cp,sp,sy*cp],r=[-sy,0,cy];
   if(camFrame){
@@ -21315,8 +21329,12 @@ function cinemaSpring(state,key,target,dt,rate){
 function cinemaHeat(s,now){
   return Math.max(0,1-(now-(s.lastFire??-100))/3)*6+Math.max(0,1-(now-(s.hurtT??-100))/2)*4;
 }
+function arrivalSlide(age){
+  // At four seconds the residual offset is below half a millimetre.
+  return age<4?SLIDE*Math.exp(-Math.max(0,age)*3.4):0;
+}
 function cinemaPosition(s,now){
-  const age=now-warT0-(s.delay||0),slide=!s.dead&&age<2?SLIDE*Math.exp(-Math.max(0,age)*3.4):0;
+  const slide=s.dead?0:arrivalSlide(now-warT0-(s.delay||0));
   return [s.x-Math.cos(s.yaw||0)*slide,s.y,s.z-Math.sin(s.yaw||0)*slide];
 }
 function cinemaHull(s,now){
@@ -21982,7 +22000,7 @@ function pilotStep(s,now,dt){
   leakHullDust(s,now);
 }
 function updateCrewPortrait(now,force=false){
-  if(actionCamera?.visit||!surfaceScene(now))updateCinemaInterior(now);
+  if(actionCamera?.visit||replayState||!liveSurfaceEvent(flightRenderTime(now)))updateCinemaInterior(now);
   else if(cinemaInteriorCanvas){cinemaInteriorCanvas.hidden=cinemaInteriorLabel.hidden=true;cinemaInteriorId=null;}
   refreshCrewWatch(now);
   if(!window.ArmadaCrew||(!crewShown&&pilotId==null)||(!force&&now<crewFrameAt))return;
@@ -24455,6 +24473,7 @@ function frame(nowMs){
   const replaying=replayFrame(elapsed);
   if(document.body.classList.contains("ending"))return; // The last highlight just ended.
   const simElapsed=replaying?0:warClock.advance(elapsed);
+  const previousAccumulator=battleAccumulator;
   if(warT0===Infinity)battleAccumulator=0;else battleAccumulator+=simElapsed;
   let stepped=0;const simulationStarted=performance.now();
   const maxSteps=warClock.rate>1?Math.ceil(warClock.rate*2):2;
@@ -24474,6 +24493,10 @@ function frame(nowMs){
   try{
   if(replayState)replayApply();
   else if(Number.isFinite(warT0))interpolateIn(Math.max(0,Math.min(1,battleAccumulator*30)));
+  // A display frame may contain zero or several fixed steps. Track the
+  // actual interpolated motion, including capped frames and slow motion.
+  const renderNow=flightRenderTime(now);
+  const renderDt=Math.max(0,dt+battleAccumulator-previousAccumulator);
   unshakeView();
   const cameraStart=[cam.ex,cam.ey,cam.ez];
   // The galaxy may be flying the camera: a jump between worlds, a descent to a city.
@@ -24482,16 +24505,16 @@ function frame(nowMs){
      nose. Drag breaks into an orbit. Empty sky is free flight. */
   if(cosmosDriving){}
   else if(replayState){replayCamera(elapsed);}
-  else if(pilotId!=null){updateWatchCamera(now,dt);}
+  else if(pilotId!=null){updateWatchCamera(renderNow,renderDt);}
   else if(sel!=null&&ships[sel]&&!ships[sel].dead){
     const s=ships[sel];
     if(!orb)orb=chaseCamInit(s);
     let chaseK=6;
     if(intro&&!intro.done&&intro.catch){
-      const u=Math.min(1,(now-(intro.caughtT||now))/2.5);
+      const u=Math.min(1,(renderNow-(intro.caughtT||renderNow))/2.5);
       chaseK=1.55+u*u*10;
     }
-    const k=1-Math.exp(-dt*chaseK);
+    const k=1-Math.exp(-renderDt*chaseK);
     if(orb.chase){
       const cy=Math.cos(s.yaw),sy=Math.sin(s.yaw);
       const dist=orb.dist,h=orb.h||Math.max(10,s.slen*0.55);
@@ -24522,7 +24545,7 @@ function frame(nowMs){
     const [f,r]=camBasis();
     // In the galaxy, free flight is slow among ships and near the ground and
     // runs away with itself in open space; wall time, so it flies while paused.
-    const sp=COSMOS?COSMOS.flyStep(elapsed,keys.has("shift"))*(Math.hypot(cam.ex,cam.ey,cam.ez)<12000?camLook*.5:1):(keys.has("shift")?sceneR*0.28:sceneR*0.09)*dt*camLook;
+    const sp=COSMOS?COSMOS.flyStep(elapsed,keys.has("shift"))*(Math.hypot(cam.ex,cam.ey,cam.ez)<12000?camLook*.5:1):(keys.has("shift")?sceneR*0.28:sceneR*0.09)*renderDt*camLook;
     const up=camFrame?[camFrame[1],camFrame[4],camFrame[7]]:[0,1,0];
     if(keys.has("w")){cam.ex+=f[0]*sp;cam.ey+=f[1]*sp;cam.ez+=f[2]*sp;}
     if(keys.has("s")){cam.ex-=f[0]*sp;cam.ey-=f[1]*sp;cam.ez-=f[2]*sp;}
@@ -24531,9 +24554,10 @@ function frame(nowMs){
     if(keys.has("q")){cam.ex-=up[0]*sp;cam.ey-=up[1]*sp;cam.ez-=up[2]*sp;}
     if(keys.has("e")){cam.ex+=up[0]*sp;cam.ey+=up[1]*sp;cam.ez+=up[2]*sp;}
   }
+  const volley=surfaceScene(renderNow);
   if(pilotId==null&&!replayState&&!cosmosDriving){
-    updateWatchCamera(now,elapsed);
-    if(surfaceBattery?.current)frameSurfaceStrike(now);
+    updateWatchCamera(renderNow,elapsed);
+    if(volley)frameSurfaceStrike(renderNow,volley);
   }
   if(worldBodies.length){const end=[cam.ex,cam.ey,cam.ez],move=worldMove(watchMode==='free'&&!cosmosDriving?cameraStart:end,end,3);[cam.ex,cam.ey,cam.ez]=move.position;}
   shakeView(elapsed,cosmosDriving);
@@ -24546,7 +24570,7 @@ function frame(nowMs){
   const FRP=frustumPlanes(m);
   const submitStarted=performance.now();perfFrameStart();
   const post=imagePipeline();
-  drawHullShadows(now,FRP);
+  drawHullShadows(renderNow,FRP);
   if(post){post.resize(renderScale,qualityTier,!denseSingleSample);post.begin();rtH=post.height;}else rtH=cvs.height;
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);
@@ -24572,10 +24596,10 @@ function frame(nowMs){
   gl.uniform3fv(SU.ink,inkc);
   gl.uniform3fv(SU.bg,bgc);
   gl.uniform1f(SU.fog,.48/sceneR);
-  gl.uniform1f(SU.t,now);
+  gl.uniform1f(SU.t,renderNow);
   gl.uniform1f(SU.cloak,0);gl.uniform1f(SU.heat,0);gl.vertexAttrib1f(1,0);
   applyShipLight(now);
-  const T=now-warT0;
+  const T=renderNow-warT0;
   let alive=0;const far=distantShips();far.count=0;for(const g of far.groups.values())g.members.length=0;
   for(const s of ships){
     if(!s.vao)continue;
@@ -24640,12 +24664,12 @@ function frame(nowMs){
       continue;
     }
     const age=warT0===Infinity?-1:T-s.delay;
-    const slide=SLIDE*Math.exp(-Math.max(0,age)*3.4);
+    const slide=arrivalSlide(age);
     const cy=Math.cos(s.yaw),sy=Math.sin(s.yaw);
     gl.uniform3f(SU.pos,s.x-cy*slide,s.y,s.z-sy*slide);
     const shadow=hullShadowMap?.tiles.get(s);
     if(shadow)gl.uniform4fv(SU.shadowTile,shadow);
-    hullPoseUniforms(s,now,SU);
+    hullPoseUniforms(s,renderNow,SU);
     const RDd=RACE_DEFS[s.race];
     gl.uniform1f(SU.inz,Math.min(1,age/0.3,s.lodDither??1));
     gl.uniform1f(SU.hurt,Math.max(0,Math.exp(-(now-s.hurtT)*7))*0.85);
@@ -24662,7 +24686,7 @@ function frame(nowMs){
   }
   gl.uniform3fv(SU.ink,inkc);gl.uniform4f(SU.material,0,1,-1,0);gl.uniform4f(SU.paint,0,0,0,0);
   drawDistantShips(m);
-  drawBarrels(now,m,FRP);
+  drawBarrels(renderNow,m,FRP);
   /* the litter of the war: charred pieces adrift, tumbling where they
      died — and beneath them the boneyard, every earlier piece kept */
   gl.uniform1f(SU.inz,1.0);
@@ -24704,17 +24728,16 @@ function frame(nowMs){
   gl.uniform1f(SU.inz,1.0);
   gl.uniform1f(SU.tone,0.42);
 
-  window.ArmadaLifeboats?.draw({gl,compile,m,eye,ships,pods,now:flightRenderTime(now),height:rtH,
+  window.ArmadaLifeboats?.draw({gl,compile,m,eye,ships,pods,now:renderNow,height:rtH,
     planes:FRP,sphereVis,hullAxes,compact:modestBlasts(),reduced:reducedMotion,replay:replayState,
     colors:RACE_DEFS,sideRace,light:starSystem?.light,liveTime:battleTime});
   drawWorlds(m,now,true);
   if(COSMOS)COSMOS.drawTransparent(mSky);
   drawNebula(m);
   drawTrails(now,FRP);
-  const volley=surfaceScene(now);
   if(volley&&window.OrbitalLight){
     drawSurfaceLight??=window.OrbitalLight.make(gl,compile,V);
-    drawSurfaceLight(volley,now,m,eye,camBasis(),reducedMotion);
+    drawSurfaceLight(volley,renderNow,m,eye,camBasis(),reducedMotion);
   }
   /* beams */
   if(beams.length||tracers.length||missiles.length||plasmas.length){

@@ -51,7 +51,7 @@ test('the arrival wake stays behind the visible bell during sub-frame motion',()
    battleAccumulator=1/60;interpolateIn(.5);
    let vertices=0;gl.drawArrays=(_,first,n)=>{vertices=n;};
    drawTrails(1,[]);const count=appendEngineBurns(1,[],0);
-   return {vertices,count,previous,tip:cinemaPosition(s,1)[0]-9,glow:flPool[0],
+   return {vertices,count,previous,tip:cinemaPosition(s,1-1/60)[0]-9,glow:flPool[0],
      start:(trailVertices[0]+trailVertices[8])*.5,end:(trailVertices[16]+trailVertices[24])*.5};
  })()`);
  assert.equal(result.vertices,4,'the fixed-step sample ahead of the hull is skipped');

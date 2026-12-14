@@ -249,11 +249,13 @@ function collect(ctx,data,priority=new Float32Array(36)){
     data[i+4]=u;data[i+5]=v;data[i+6]=w;data[i+7]=age;
     data[i+8]=col[0];data[i+9]=col[1];data[i+10]=col[2];data[i+11]=seed;
   }
+  // podStep moves by the final velocity of each tick. Interpolate that
+  // step for live frames, or undo multiple steps of drag during a replay.
+  const lag=Math.max(0,(ctx.liveTime??now)-now);
+  const back=replay?Math.expm1(.35*lag)/(30*Math.expm1(.35/30)):Math.min(lag,1/30);
   for(const p of pods){
     if(p.state!=='drift'||now<p.t0)continue;
     const age=now-p.t0;
-    // Story motion uses exponential drag. Undo it for a highlight rewind.
-    const back=replay?Math.expm1(.35*Math.max(0,ctx.liveTime-now))/(30*Math.expm1(.35/30)):0;
     const speed=Math.hypot(p.vx,p.vy,p.vz);
     add(p.x-p.vx*back,p.y-p.vy*back,p.z-p.vz*back,p.vx,speed>1e-7?p.vy:1,p.vz,age,
       2.15,p.id*2.4,sideRace[p.side],true);
@@ -320,13 +322,21 @@ function makeRenderer(gl,compile){
   };
 }
 const data=new Float32Array(MAX*12),priority=new Float32Array(36);
-let render;
+const renderers=new WeakMap();
+function prepare(gl,compile){
+  let render=renderers.get(gl);
+  if(!render){
+    render=makeRenderer(gl,compile);
+    renderers.set(gl,render);
+  }
+  return render;
+}
 function draw(ctx){
   const {near,total}=collect(ctx,data,priority);
   if(!total)return;
-  render??=makeRenderer(ctx.gl,ctx.compile);
+  const render=prepare(ctx.gl,ctx.compile);
   render(ctx,data,near,total);
 }
-if(typeof module==='object')module.exports={model,collect,draw};
-else root.ArmadaLifeboats={draw};
+if(typeof module==='object')module.exports={model,collect,prepare,draw};
+else root.ArmadaLifeboats={prepare,draw};
 })(globalThis);
