@@ -1,0 +1,153 @@
+/* The helm keeps the centre open. Only the controls intercept touches. */
+#cockpitHud{
+  --edge:max(20px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --top:calc(18px + env(safe-area-inset-top));
+  --bottom:calc(16px + env(safe-area-inset-bottom));
+  --ice:#9edcff;
+  --amber:#ffc16d;
+  position:fixed;inset:0;z-index:5;pointer-events:none;
+  color:#edf6ff;font:500 13px/1.4 system-ui;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 3px #010817,0 0 6px #010817;
+  background:linear-gradient(#020914e0,transparent calc(var(--top) + 165px)),
+             linear-gradient(to top,#020914bb,transparent calc(var(--bottom) + 110px));
+}
+#flightInstruments{position:absolute;inset:0;width:100%;height:100%}
+#cockpitHud button,#flightStick{
+  pointer-events:auto;cursor:pointer;touch-action:none;-webkit-touch-callout:none;
+  font:600 13px system-ui;letter-spacing:0;
+  color:#e9f6ff;border:1px solid #b7defb75;background:#071629bc;
+  border-radius:7px;box-sizing:border-box;-webkit-tap-highlight-color:transparent;
+}
+#cockpitHud button:focus-visible{outline:2px solid white;outline-offset:2px}
+#cockpitHud button:active,#cockpitHud button.held,#cockpitHud button[aria-pressed="true"]{
+  border-color:var(--ice);background:#15476af2;box-shadow:0 0 12px #6acbff36 inset;color:white
+}
+#flightReadouts,#flightTarget{
+  position:absolute;top:var(--top);width:min(210px,calc(50% - var(--edge) - 50px));
+}
+#flightReadouts{left:var(--edge);--tint:var(--ice)}
+#flightTarget{right:var(--edge);text-align:right;--tint:var(--amber)}
+#flightShip,#flightMark{
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:13px;letter-spacing:.045em;color:var(--tint);
+}
+.helmValue{font-size:26px;font-weight:600;line-height:1.35;letter-spacing:.015em}
+.helmValue small{font-size:14px;font-weight:500;letter-spacing:0}
+.helmMeter:not([hidden]){display:flex;gap:7px;align-items:center;line-height:1.5}
+.helmMeter span{font-weight:600}
+.helmMeter i{
+  height:4px;flex:1;color:var(--tint);background:linear-gradient(90deg,currentColor var(--level),#7596b354 var(--level));
+  box-shadow:0 1px 3px #03111fd9;border-radius:1px
+}
+.helmMeter.critical,.helmMeter.critical i,#flightReserve.critical{color:#ff927c}
+#flightTarget .helmMeter{flex-direction:row-reverse}
+#flightTarget .helmMeter i{transform:scaleX(-1)}
+#flightTarget.manual .helmValue{font-size:15px;line-height:2}
+#flightArc{font-weight:600;color:var(--amber);line-height:1.5}
+#flightTarget.manual #flightArc{color:#d1e6ff}
+#flightWorld{color:#c9def5;margin-top:6px;white-space:pre-line}
+#helmPortrait{
+  display:block;margin-top:12px;width:150px;max-width:100%;height:auto;
+  border:1px solid #9bd8fa42;border-radius:4px;box-sizing:border-box
+}
+#flightBearing,#flightStatus,.flightHelp{
+  position:absolute;left:50%;transform:translateX(-50%);text-align:center
+}
+#flightBearing{top:calc(var(--top) + 56px)}
+#cockpitHud #flightExit{padding:0 10px;min-height:44px}
+#flightExit kbd{color:var(--ice);margin-left:4px}
+#flightHeading{margin-top:9px;font:600 13px ui-monospace,monospace;letter-spacing:.09em}
+#flightStatus{
+  bottom:calc(var(--bottom) + 60px);font-size:12px;text-transform:uppercase;
+  font-weight:600;letter-spacing:.1em;white-space:nowrap
+}
+#flightStatus b{color:var(--amber)}
+#flightStatus b:not(:empty)::after{content:" • ";color:var(--ice)}
+#flightWeapons.firing{color:var(--amber)}
+.flightHelp{bottom:var(--bottom);width:calc(100% - 80px);line-height:1.6;color:#d0e1ec}
+#flightTouch{display:none}
+@media(max-width:820px),(max-height:540px),(pointer:coarse){
+  body.piloting #bcTop,body.piloting #bcTags,body.piloting #bcObjective,body.piloting #bcFeed,body.piloting #bcTicker,
+  .flightHelp,#flightExit kbd{display:none}
+  #cockpitHud{
+    --edge:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
+    --top:calc(12px + env(safe-area-inset-top));
+    --bottom:calc(12px + env(safe-area-inset-bottom));
+    --gap:clamp(4px,1.5vw,7px);
+    --pad:clamp(44px,min(14vw,13.2vh),58px);
+    --controls:calc(3 * var(--pad) + 2 * var(--gap));
+    font-size:12px
+  }
+  @supports(height:100dvh){
+    #cockpitHud{--pad:clamp(44px,min(14vw,13.2dvh),58px)}
+  }
+  #flightShip,#flightMark{font-size:12px}
+  .helmValue{font-size:22px}
+  .helmMeter:not([hidden]){gap:5px}
+  #flightBearing{top:var(--top)}
+  #cockpitHud #flightExit{font-size:12px}
+  #helmPortrait{width:98px}
+  #flightTouch{
+    position:absolute;bottom:var(--bottom);left:var(--edge);right:var(--edge);
+    display:flex;justify-content:space-between;gap:8px;
+  }
+  .helmPad{
+    width:var(--controls);display:grid;gap:var(--gap);
+    grid-template-columns:repeat(3,minmax(44px,1fr));grid-template-rows:repeat(3,var(--pad));
+  }
+  #flightTouch button{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+    padding:0;font-size:12px;min-height:44px;
+  }
+  #flightTouch svg{
+    pointer-events:none;width:20px;height:20px;
+    fill:none;stroke:var(--ice);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round
+  }
+  #flightTouch #flightNext{grid-column:span 2;flex-direction:row;gap:6px}
+  #flightTouch #flightFire,#flightStick{
+    position:relative;grid-column:span 2;grid-row:span 2;
+    border-radius:50%;aspect-ratio:1;align-self:center;justify-self:center;
+    width:min(100%,calc(2 * var(--pad) + var(--gap)));
+  }
+  #flightStick{
+    display:grid;place-items:center;background:#0716297d;
+    box-shadow:inset 0 0 18px #91d2ff22;cursor:grab
+  }
+  #flightGrip{
+    display:grid;place-items:center;width:54%;height:54%;border-radius:50%;
+    color:#effaff;border:1px solid var(--ice);background:#193950ce;
+    box-shadow:inset 0 0 12px #84d3ff30,0 4px 15px #0318256b;
+  }
+  #flightStick.held #flightGrip{background:#225f82;color:white;box-shadow:0 0 12px #84d3ff66}
+  #flightTouch #flightFire{
+    border-color:#ffd190ad;color:#ffcf88;background:#2b170dc9;
+    box-shadow:inset 0 0 22px #ffab4333;font-weight:700;
+    font-size:15px;letter-spacing:.1em;text-transform:uppercase;padding-top:18%
+  }
+  #flightStick svg,#flightTouch #flightFire svg{
+    position:absolute;inset:0;width:100%;height:100%;stroke-width:2;
+  }
+  #flightTouch #flightFire svg{stroke:currentColor}
+  #flightFire svg circle:first-child{transform:rotate(-90deg);transform-origin:center;stroke-dasharray:var(--ready,100) 100}
+  #flightTouch #flightFire.held,#flightTouch #flightFire:active{
+    border-color:#ffefd6;background:#ffc16de8;color:#271204;box-shadow:0 0 18px #ffbb5266
+  }
+  #flightStatus{bottom:calc(var(--bottom) + var(--controls) + 12px);width:max-content;max-width:94%;white-space:normal}
+}
+@media(max-height:680px){
+  #helmPortrait{display:none}
+}
+@media(max-height:540px) and (min-width:550px){
+  #flightReadouts,#flightTarget{width:min(210px,calc(50% - var(--edge) - 96px))}
+  #flightStatus{bottom:calc(var(--bottom) + 6px);white-space:normal;max-width:calc(100% - 2 * var(--edge) - 2 * var(--controls) - 16px)}
+  #flightStatus b:not(:empty){display:block}
+  #flightStatus b:not(:empty)::after{content:none}
+}
+@media(max-height:360px){
+  #flightWorld{margin-top:0;white-space:normal}
+  #flightReadouts,#flightTarget{line-height:1.2}
+}
+@media(max-width:360px){
+  #cockpitHud{--edge:max(8px,env(safe-area-inset-left),env(safe-area-inset-right));--gap:4px}
+  #flightTouch button{font-size:11px}
+}

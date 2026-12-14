@@ -237,23 +237,14 @@ body.intro #wasd{
 #watchDock{position:fixed;left:20px;bottom:72px;z-index:9;max-width:calc(100vw - 40px);padding:10px 12px;background:#15202bef;border:1px solid #536677;border-radius:10px;color:#e8edf2;font:12px system-ui}
 #watchLabel{color:#acbdcb;margin-bottom:8px;max-width:540px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .watchButtons{display:flex;gap:5px;flex-wrap:wrap}
-#watchDock button,#card button,#flightTouch button{font:12px system-ui;color:#e8edf2;background:#263747;border:1px solid #597084;border-radius:5px;min-height:34px;padding:6px 11px;cursor:pointer}
+#watchDock button,#card button{font:12px system-ui;color:#e8edf2;background:#263747;border:1px solid #597084;border-radius:5px;min-height:34px;padding:6px 11px;cursor:pointer}
 #watchDock button:hover,#card button:hover{background:#3a5165}#watchDock button:focus-visible,#card button:focus-visible{outline:2px solid #c5e4ff;outline-offset:3px}
 #watchDock button[aria-pressed=true]{background:#c0d3e2;color:#172535}
 #card{left:auto;right:20px;bottom:76px;width:280px;max-width:calc(100vw - 40px);max-height:58vh;overflow:auto;background:#15202bf5;border:1px solid #536677;border-radius:10px;padding:14px;color:#e8edf2;font:12px/1.5 system-ui;letter-spacing:0}
 #card h2{font:600 16px/1.25 system-ui;margin:0 28px 8px 0}#card .k{font-size:11px;color:#bccbd8;opacity:1}#cardX{position:absolute;right:7px;top:6px;border:0!important;min-height:28px!important;padding:2px 9px!important;font-size:20px!important}
 #crewPortrait{width:100%;height:auto;display:block;margin:12px 0 8px;border-radius:6px}#crewName{font-weight:600}#card details{margin-top:10px}#card summary{cursor:pointer;color:#b9cee0}#card .thought{font:12px/1.4 system-ui;min-height:0}
-#cockpitHud{position:fixed;inset:0;pointer-events:none;z-index:5;color:#d5e5ed;font:12px system-ui;box-shadow:inset 0 -90px 80px -45px #071019}
-#helmPortrait{position:absolute;right:5%;bottom:125px;width:155px;height:auto;border:1px solid #354e5c;border-radius:5px}@media(max-width:650px){#helmPortrait{width:105px;bottom:205px}}
-#flightInstruments{position:absolute;inset:0;width:100%;height:100%}#flightReadouts{position:absolute;left:5%;top:34%;line-height:1.8;font:12px monospace;white-space:pre-line;text-shadow:0 1px 3px #000}#flightTarget{position:absolute;right:5%;top:34%;max-width:210px;font:12px monospace;line-height:1.8;text-align:right;white-space:pre-line;text-shadow:0 1px 3px #000}#flightTouch{pointer-events:auto}#cockpitHud #flightStatus{bottom:100px}@media(max-width:650px){#flightReadouts,#flightTarget{font-size:10px;top:23%;max-width:125px}.flightHelp{display:none}#flightTouch{bottom:48px;flex-wrap:wrap;max-width:95%}}
-#cockpitHud[hidden]{display:none}.cockpitBeam{position:absolute;inset:0;border:14px solid #233646;border-bottom-width:56px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,0 0,3% 5%,3% 86%,97% 86%,97% 5%,3% 5%)}
-.crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);opacity:.65;font-size:25px}#flightStatus{position:absolute;left:50%;bottom:62px;transform:translateX(-50%)}.flightHelp{position:absolute;left:50%;top:115px;transform:translateX(-50%);background:#15202bde;padding:8px 12px;border-radius:5px;white-space:nowrap}
-#flightTouch{display:none;position:absolute;bottom:170px;right:12px;max-width:220px;gap:5px;flex-wrap:wrap;pointer-events:auto}
 body.piloting #brand,body.piloting #score,body.piloting #bar,body.piloting #watchDock{display:none}body.piloting #wasd{display:none}
-@media(max-width:820px){#watchDock{left:10px;bottom:95px;max-width:calc(100vw - 20px)}#card{right:10px;bottom:210px;max-height:42vh;width:250px}#watchDock button{padding:6px 8px}.flightHelp{white-space:normal;top:80px;width:70%;text-align:center}#flightTouch{display:flex}#flightStatus{bottom:220px}}
-
-#helmLeave{position:absolute;right:25px;top:22px;pointer-events:auto;background:#203342;color:#d5e2ea;border:1px solid #68828e;border-radius:4px;padding:10px;cursor:pointer}#helmLeave:focus-visible,#flightTouch button:focus-visible{outline:2px solid #ccecf1}
-@media(max-width:820px){#flightTouch{left:12px;right:12px;bottom:65px;max-width:none;justify-content:center}#cockpitHud #flightStatus{bottom:220px;max-width:60%;text-align:center}#helmPortrait{bottom:265px;width:110px}.flightHelp{display:none}}
+@media(max-width:820px){#watchDock{left:10px;bottom:95px;max-width:calc(100vw - 20px)}#card{right:10px;bottom:210px;max-height:42vh;width:250px}#watchDock button{padding:6px 8px}}
 
 /* Opening choice: no fleet roster or battle controls until needed. */
 #warMenu{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 40%,#18232baa,#080c10e8)}
@@ -363,18 +354,75 @@ body.replaying #bcTop,body.replaying #bcFeed,body.replaying #bcMomentum,body.rep
 body.replaying::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:4;box-shadow:inset 0 0 0 3px #ffffff30}
 #bcHover{position:fixed;left:0;top:0;z-index:9;pointer-events:none;background:#0b1218e6;color:#eef3f6;border:1px solid #4d5f6c;border-radius:5px;padding:5px 9px;font:12px system-ui;white-space:nowrap}
 #bcHover small{display:block;color:#a9bac5;font-size:11px}
-#bcEnd{position:fixed;inset:0;z-index:25;display:grid;place-items:center;padding:16px;background:linear-gradient(#05080bcc,#05080bee);overflow:auto}
-.bcEndPanel{width:min(640px,100%);color:#eef3f6;font:14px/1.55 system-ui}
-.bcEndPanel .eyebrow{font:11px "IBM Plex Mono",monospace;letter-spacing:.28em;color:#a3afb7;text-transform:uppercase}
-.bcEndPanel h2{font:700 clamp(30px,6vw,52px)/1.05 "Saira Condensed",system-ui;letter-spacing:.06em;margin:8px 0 10px;text-transform:uppercase}
-.bcLosses{display:flex;gap:18px;flex-wrap:wrap;color:#c8d3d9;font-size:13px}
-.bcMvp{display:flex;gap:14px;align-items:center;margin:16px 0;padding:12px;background:#121c24;border:1px solid #33434f;border-radius:8px}
-.bcMvp canvas{width:170px;height:auto;border-radius:6px;flex:0 0 auto}.bcMvp b{font-size:17px}.bcRecord{color:#9fb0ba;font-size:12px;margin-top:4px}
-.bcStory{margin:8px 0 18px;padding-left:20px;color:#dfe7ec}.bcStory li{margin:3px 0}
-.bcCall{font-weight:600;color:#ffcf8a;margin:0 0 8px}.bcCall.ok{color:#9ef0b0}
-.bcEndButtons{display:flex;flex-wrap:wrap;gap:8px}
-.bcEndButtons button{font:13px system-ui;color:#e8edf2;background:#263747;border:1px solid #597084;border-radius:6px;min-height:42px;padding:8px 14px;cursor:pointer}
-.bcEndButtons button.primary{background:#dfe8ee;color:#111c24;border-color:#dfe8ee;font-weight:600}
+#bcEnd{position:fixed;inset:0;z-index:25;display:grid;place-items:center;background:linear-gradient(#020710b3,#020710f5);--gold:#ffc16d;--pad:22px}
+#bcEnd .bcEndPanel{width:min(740px,100%);max-width:100%;color:#eef3f6;font:14px/1.45 system-ui;border-radius:10px;background:#091421;box-shadow:0 24px 80px #0009}
+#bcEnd .dialogHeader{padding:8px var(--pad);background:#0c1928}
+#bcEnd .dialogHeader h2{display:flex;align-items:center;gap:10px;color:#cad7e4;font:600 13px/1.3 system-ui;letter-spacing:.12em;text-transform:uppercase}
+#bcEnd .dialogHeader button{background:transparent;border-radius:5px}
+#bcEnd .dialogBody{padding:0 var(--pad) 12px}
+#bcEnd .bcFinale{position:relative;isolation:isolate;margin:0 calc(-1 * var(--pad));padding:var(--pad);display:flex;flex-direction:column;justify-content:flex-end;min-height:164px;box-sizing:border-box;background:#112438;text-shadow:0 2px 10px #02060b}
+#bcEnd .bcFinale canvas,#bcEnd .bcFinale::after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;z-index:-1}
+#bcEnd .bcFinale::after{content:"";background:linear-gradient(90deg,#030b16ba,transparent 90%),linear-gradient(transparent,#091421f5)}
+#bcEnd .eyebrow{font:600 11px/1.4 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:#b9cfe1}
+#bcEnd .bcFinale h3{font:700 clamp(30px,6.2vw,46px)/1.08 "Saira Condensed",system-ui;letter-spacing:.025em;margin:5px 0 0;text-transform:uppercase;text-wrap:balance}
+#bcEnd .bcFinale h3 span{display:block;color:var(--gold);font-size:.7em;margin-top:2px}
+#bcEnd .bcFinale p{margin:7px 0 0;font-weight:500}
+#bcEnd .bcCall{color:#c1d8ed;margin:0 0 8px}
+#bcEnd .bcCall.ok{color:#9eecc6}
+#bcEnd .bcLosses{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;text-align:right}
+#bcEnd .bcLosses th,#bcEnd .bcLosses td{padding:9px 0 9px 10px;border-bottom:1px solid #9db6d029}
+#bcEnd .bcLosses th:first-child{text-align:left;padding-left:0}
+#bcEnd .bcLosses :is(td,thead th){white-space:nowrap}
+#bcEnd .bcLosses thead th{font:500 12px system-ui;color:#acc0d3;padding-block:0 6px}
+#bcEnd .bcLosses tbody th{font-weight:600;line-height:1.28}
+#bcEnd .bcLosses tbody td{width:12%;color:#c4d1de}
+#bcEnd .bcLosses tbody td:last-child{font-size:17px;font-weight:700;color:#fff}
+#bcEnd .bcLosses .won th,#bcEnd .bcLosses .won td:last-child{color:var(--gold)}
+#bcEnd .bcLosses .fleet{display:flex;align-items:center;gap:9px}
+#bcEnd .bcLosses .emblem{flex:none}
+#bcEnd .bcLosses small{display:block;font-weight:400;color:#bed0df;margin-top:2px}
+#bcEnd .bcMvp{display:flex;align-items:center;gap:16px;color:#c8d8e7;font-size:13px;margin:16px 0 4px;line-height:1.4}
+#bcEnd .bcMvp canvas{width:130px;max-width:31%;aspect-ratio:4/3;object-fit:cover;flex:none;border-radius:5px;border:1px solid #ffffff26}
+#bcEnd .bcMvp b{display:block;color:#fff;font-size:17px}
+#bcEnd .bcMvp .eyebrow{color:var(--gold)}
+#bcEnd .bcStory{color:#c7d6e6;font-size:14px}
+#bcEnd .bcStory summary{cursor:pointer;color:#d9eaff;font-weight:500;line-height:44px}
+#bcEnd .bcStory p{margin:0 0 12px}
+#bcEnd .bcRecord{color:#aabfd3;font-size:13px}
+#bcEnd .bcEndButtons{display:flex;gap:7px;flex-wrap:wrap;margin-top:16px}
+#bcEnd .bcEndButtons button{flex:1 1 auto;color:#e8edf2;background:#152639;border:1px solid #3d5268;border-radius:5px;padding:6px 9px;cursor:pointer;font:500 14px/1.2 system-ui;min-height:44px}
+#bcEnd .bcEndButtons [data-end="png"]{background:#233c54;border-color:#6596c1}
+#bcEnd button:hover{border-color:#d9eaff}
+#bcEnd .bcEndButtons button:disabled{opacity:.5;cursor:default}
+#bcEnd .bcContinue{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:12px var(--pad);margin:0;border-top:1px solid #94afc13d;background:#0c1928}
+#bcEnd .bcContinue .primary{background:var(--gold);color:#111c24;border-color:transparent;font-weight:650}
+#bcEnd .bcContinue .primary:hover{background:#ffda98}
+@media(max-width:660px){
+ #bcEnd{--pad:14px}
+ #bcEnd .bcEndButtons:not(.bcContinue){display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+ #bcEnd .bcEndButtons:not(.bcContinue) button{grid-column:span 2}
+ #bcEnd .bcEndButtons:not(.bcContinue) button:nth-child(-n+2),#bcEnd .bcEndButtons:not(.bcContinue):has(:last-child:nth-child(4)) button{grid-column:span 3}
+ #bcEnd .bcEndButtons button{font-size:13px;padding:6px 4px}
+ #bcEnd .bcMvp{gap:10px;flex-direction:row}
+ #bcEnd .bcMvp canvas{aspect-ratio:1}
+ #bcEnd .bcLosses .fleet{gap:6px}
+ #bcEnd .bcLosses .emblem{width:25px;height:25px}
+ #bcEnd .bcLosses tbody{font-size:13px}
+ #bcEnd .bcLosses td,#bcEnd .bcLosses th{padding-left:7px}
+ #bcEnd .bcLosses tbody td{width:auto}
+}
+@media(max-width:375px){
+ #bcEnd .bcLosses:has(th:nth-child(5)) .emblem{display:none}
+}
+@media(max-height:620px){
+ #bcEnd .dialogHeader,#bcEnd .bcContinue{padding-block:5px}
+ #bcEnd .bcFinale{min-height:112px;padding-block:10px}
+ #bcEnd .bcFinale h3{font-size:28px}
+ #bcEnd .bcFinale p{font-size:13px;margin-top:4px}
+ #bcEnd .bcLosses tbody :is(th,td){padding-block:5px}
+ #bcEnd .bcLosses .emblem{width:24px;height:24px}
+ #bcEnd .bcCall{font-size:13px;margin-bottom:5px}
+}
 #bcHelp{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:#05080bcc}
 #bcHelp .panel{background:#14202c;border:1px solid #516371;border-radius:10px;padding:18px 22px;color:#e5ecf0;font:13px/1.9 system-ui;min-width:min(420px,90vw)}
 #bcHelp h2{font:700 20px "Saira Condensed",system-ui;letter-spacing:.1em;margin:0 0 8px}
@@ -414,7 +462,7 @@ body:not(.menu-start) #brand{display:none}
  #bcCaption{bottom:calc(206px + env(safe-area-inset-bottom));font-size:13px;max-width:92vw}
  #bcReplayChip{bottom:calc(262px + env(safe-area-inset-bottom))}
  #card{bottom:calc(186px + env(safe-area-inset-bottom))}
- .bcMvp{flex-direction:column;align-items:flex-start}#bcHelp .cols{grid-template-columns:1fr}
+ #bcHelp .cols{grid-template-columns:1fr}
 }
 #ionFlash{position:fixed;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;z-index:3}
 @media(prefers-reduced-motion:reduce){.bcFeedLine,.bcTick,#bcReplayChip{animation:none}.bcBar i,.bcBar em{transition:none}}
@@ -555,7 +603,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
   #battleOptions>summary{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' stroke-width='2'%3E%3Cpath d='M2 5H22M2 12H22M2 19H22'/%3E%3Ccircle cx='7' cy='5' r='2'/%3E%3Ccircle cx='17' cy='12' r='2'/%3E%3Ccircle cx='10' cy='19' r='2'/%3E%3C/svg%3E")}
   #quickBar #battleOptions[open]>summary,#quickBar #quickPause[aria-pressed=true]{color:#b8deff;background:#254564}
   #quickBar #quickMute[aria-pressed=true]{color:#ffd19f}
-  #quickBar>button:active,#quickBar>details>summary:active,#flightTouch button:active,#pick button:active{filter:brightness(1.35);box-shadow:inset 0 0 0 2px #aad5ff}
+  #quickBar>button:active,#quickBar>details>summary:active,#pick button:active{filter:brightness(1.35);box-shadow:inset 0 0 0 2px #aad5ff}
   #battleOptions #bar{position:fixed;left:var(--edge-x);right:var(--edge-x);width:auto;max-width:460px;margin:auto;bottom:calc(72px + var(--edge-y));max-height:calc(100dvh - 86px - var(--edge-y) - env(safe-area-inset-top))}
   #bar #bcSpeed button,#bar #watchDock button,#bar .optionActions button,#bar .optionActions #bRand{min-width:44px;min-height:44px}
   #bar #watchDock button[aria-pressed=true],#bar #bcSpeed button.on{background:var(--accent);color:#0a1725}
@@ -577,31 +625,13 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
   #crewPortrait{float:left;width:32%;margin:8px 12px 6px 0}
   #crewName{margin-top:8px}
   #card details{clear:both}
-  body.piloting #bcTop,.flightHelp,#helmLeave{display:none}
-  #flightTouch{
-    display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;
-    left:var(--edge-x);right:var(--edge-x);bottom:var(--edge-y);max-width:480px;margin:auto;
-  }
-  #flightTouch button{min-height:44px;padding:2px;font-size:12px;touch-action:none;background:#0a1725e6;border-color:#adc9e566}
-  #flightTouch [data-flight=" "]{background:#ffd1a6;color:#261303;font-weight:bold}
-  #cockpitHud #flightStatus{bottom:calc(150px + var(--edge-y));max-width:95%;width:max-content;text-align:center}
-  #helmPortrait{bottom:calc(180px + var(--edge-y))}
-}
-@media(max-height:540px) and (min-width:550px){
-  #flightTouch{grid-template-columns:repeat(8,minmax(0,1fr));max-width:720px}
-  #flightTouch #flightExit{grid-column:span 2}
-  #cockpitHud #flightStatus{bottom:calc(96px + var(--edge-y))}
-}
-@media(max-height:620px){
-  #helmPortrait{display:none}
-  #flightReadouts,#flightTarget{top:calc(8px + env(safe-area-inset-top));font-size:10px;line-height:1.3}
-  #flightReadouts{left:var(--edge-x)}#flightTarget{right:var(--edge-x)}
 }
 @media(max-width:360px){
-  #quickBar>button,#quickBar>details>summary,#quickBar>#bCurate,#flightTouch button{font-size:11px}
+  #quickBar>button,#quickBar>details>summary,#quickBar>#bCurate{font-size:11px}
   .warMenuChoices .total-war-link{flex-wrap:wrap;gap:3px}
 }
 </style>
+<link rel="stylesheet" href="assets/tribute/helm.css">
 <link rel="stylesheet" href="assets/tribute/launch.css?v=missions-1">
 <link rel="icon" href="assets/tribute/orbit.svg">
 </head>
@@ -647,7 +677,50 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 </section>
 <div id="ionFlash" aria-hidden="true"></div>
 
-<div id="cockpitHud" hidden><div class="cockpitBeam"></div><button id="helmLeave">Autopilot · Esc</button><div class="crosshair">┼</div><canvas id="flightInstruments" aria-label="Flight attitude and target bearing"></canvas><div id="flightReadouts"></div><div id="flightTarget"></div><canvas id="helmPortrait" width="520" height="300" aria-label="Your captain reacting on the bridge"></canvas><div id="flightStatus">At the helm</div><div class="flightHelp">Drag sky to steer · W/S throttle · A/D yaw · ↑/↓ pitch · Q/E roll · Hold Z drift · Shift boost · C cruise · X brake · T target · Space fire · Esc autopilot</div><div id="flightTouch"><button data-flight="w" aria-label="Increase throttle">Faster</button><button data-flight="s" aria-label="Decrease throttle">Slower</button><button data-flight="a" aria-label="Turn left">←</button><button data-flight="d" aria-label="Turn right">→</button><button data-flight="arrowup" aria-label="Pitch up">↑</button><button data-flight="arrowdown" aria-label="Pitch down">↓</button><button data-flight="q" aria-label="Roll left">Roll left</button><button data-flight="e" aria-label="Roll right">Roll right</button><button data-flight="z" aria-label="Inertial drift">Drift</button><button data-flight="shift" aria-label="Boost">Boost</button><button data-flight="x" aria-label="Brake">Brake</button><button id="flightCruise">Cruise</button><button id="flightNext">Target</button><button data-flight=" " aria-label="Fire">Fire</button><button id="flightExit">Autopilot</button></div></div>
+<div id="cockpitHud" hidden>
+  <canvas id="flightInstruments" aria-label="Flight attitude and target bearing"></canvas>
+  <div id="flightReadouts">
+    <b id="flightShip"></b>
+    <div class="helmValue"><span id="flightSpeed"></span> <small>m/s</small></div>
+    <div class="helmMeter" id="flightHull">Hull <i></i><span></span></div>
+    <div class="helmMeter" id="flightThrottle">Thrust <i></i><span></span></div>
+    <div class="helmMeter" id="flightReserve">Boost <i></i><span></span></div>
+    <canvas id="helmPortrait" width="520" height="300" aria-label="Your captain reacting on the bridge"></canvas>
+  </div>
+  <div id="flightTarget">
+    <b id="flightMark"></b>
+    <div class="helmValue" id="flightRange"></div>
+    <div class="helmMeter" id="flightEnemyHull">Hull <i></i><span></span></div>
+    <div id="flightArc"></div>
+    <div id="flightWorld"></div>
+  </div>
+  <div id="flightBearing"><button id="flightExit">Autopilot <kbd>Esc</kbd></button><div id="flightHeading"></div></div>
+  <div id="flightStatus"><b id="flightDrive"></b><span id="flightWeapons"></span></div>
+  <div class="flightHelp">Drag sky to steer · W/S throttle · A/D yaw · ↑/↓ pitch · Q/E roll · Hold Z drift · Shift boost · C cruise · X brake · T target · Space fire · Esc autopilot</div>
+  <div id="flightTouch">
+    <div class="helmPad">
+      <div id="flightStick" aria-label="Drag to steer" role="group">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M45 13l5-5 5 5 M45 87l5 5 5-5 M13 45l-5 5 5 5 M87 45l5 5-5 5"></path></svg>
+        <div id="flightGrip">Steer</div>
+      </div>
+      <button data-flight="w" aria-label="Increase throttle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l7-7 7 7 M5 19l7-7 7 7"></path></svg>Faster</button>
+      <button data-flight="s" aria-label="Decrease throttle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l7 7 7-7 M5 12l7 7 7-7"></path></svg>Slower</button>
+      <button data-flight="q" aria-label="Roll left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v7h7 M4 12a8 8 0 1 1 3 6"></path></svg>Roll</button>
+      <button data-flight="e" aria-label="Roll right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v7h-7 M20 12a8 8 0 1 0-3 6"></path></svg>Roll</button>
+      <button data-flight="x" aria-label="Brake"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l7 7 7-7 M4 17h16"></path></svg>Brake</button>
+    </div>
+    <div class="helmPad">
+      <button data-flight="shift" aria-label="Boost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 14-8-4-8 4z M9 17v2 M12 16v6 M15 17v2"></path></svg>Boost</button>
+      <button id="flightFire" data-flight=" " aria-label="Fire">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" pathLength="100"></circle><path d="M38 36h8m8 0h8 M50 24v8m0 8v8"></path><circle cx="50" cy="36" r="8"></circle></svg>
+        Fire
+      </button>
+      <button data-flight="z" aria-label="Inertial drift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13L21 3l-7 17-2-8z M9 15l-6 6 M5 15l-3 3 M10 18l-3 3"></path></svg>Drift</button>
+      <button id="flightCruise" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a9 9 0 1 1 16 0 M12 14l5-6 M3 13h2m7-9v2m7 7h2"></path></svg>Cruise</button>
+      <button id="flightNext" aria-label="Cycle target"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"></path><circle cx="12" cy="12" r="3"></circle></svg>Target</button>
+    </div>
+  </div>
+</div>
 <div id="card" aria-label="Ship and crew"></div>
 <div id="bcTop" aria-live="off">
   <div id="bcScore"></div>
@@ -12771,10 +12844,12 @@ function seatShipAssemblies(ship,race){
 function enginePorts(ship,race){
   if(ship.exhaust)return ship.exhaust;
   if(![5,6,9,14].includes(race))return [];
-  const ports=[];
+  // On the two ball-cockpit fighters the sails extend well beyond the
+  // engine bells. Read the actual paired outlets after the fleet refit.
+  const ports=[],twin=race===5&&/^TIE\/(LN|IN) /.test(ship.meta?.klass);
   for(const p of ship.parts){
     if(p.enginePort)ports.push([...p.c,p.r]);
-    else if(p.driveGroup&&p.k==='tube'&&p.b[0]<p.a[0])ports.push([...p.b,p.r2]);
+    else if(p.k==='tube'&&p.b[0]<p.a[0]&&(p.driveGroup||twin&&p.hideA&&p.r2>p.r1))ports.push([...p.b,p.r2]);
     else if(p.driveGroup==='cr90'&&p.k==='lathe')ports.push([...p.c,p.prof[0][1]]);
   }
   const unique=[];for(const p of ports.sort((a,b)=>b[3]-a[3]))if(!unique.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])<Math.min(p[3],q[3])))unique.push(p);
@@ -13108,48 +13183,94 @@ function hullPlateMap(){
       }
     }
   }
-  stamp(0,0,size,size,0,44,0);
+  // A gallery is a row of cabins sunk into a common dark recess. Leave
+  // gaps for frames and unlit compartments, even on a continuous deck.
+  function gallery(x,y,w){
+    stamp(x,y,w,7,2,41,1);
+    stamp(x+3,y+1,w-6,1,0,106,2);
+    stamp(x+2,y+5,w-4,1,0,68,2);
+    for(let i=5;i<w-5;i+=5){
+      const lit=rng()>.27?183+int(73):0;
+      stamp(x+i,y+2,2,2,0,lit?151:61,3,lit);
+    }
+  }
+  stamp(0,0,size,size,0,39,0);
   for(let y=0,h;y<size;y+=h){
-    h=19+int(41);if(y+h>size-16)h=size-y;
+    h=19+int(45);if(y+h>size-17)h=size-y;
     for(let x=0,w;x<size;x+=w){
-      w=32+int(88);if(x+w>size-32)w=size-x;
-      const cut=1+int(5),v=169+int(68),z=6+int(5),kind=rng();
-      stamp(x+1,y+1,w-1,h-1,cut,v-32,z-3);
+      w=35+int(111);if(x+w>size-34)w=size-x;
+      const cut=2+int(6),v=181+int(54),z=6+int(5),kind=rng();
+      stamp(x+1,y+1,w-1,h-1,cut,v-61,z-3);
       stamp(x+2,y+2,w-3,h-3,cut,v,z);
       // Access doors share a surround. A narrow scored line or a fastener
       // breaks the edge on some of the larger uninterrupted sheets.
-      if(w>55&&h>29&&kind<.47){
+      if(w>55&&h>29&&kind<.39){
         const dx=6+int(8),dy=5+int(5),dw=w-2*dx,dh=h-2*dy;
-        stamp(x+dx,y+dy,dw,dh,4,75,3);
-        stamp(x+dx+1,y+dy+1,dw-2,dh-2,3,v-16,7);
-        if(kind<.19){
-          for(let i=5;i<dw-6;i+=4)stamp(x+dx+i,y+dy+4,2,dh-8,0,70,4);
+        stamp(x+dx,y+dy,dw,dh,4,57,2);
+        stamp(x+dx+2,y+dy+2,dw-4,dh-4,3,v-20,7);
+        if(kind<.14){
+          // Louver banks with a slightly raised lip on each blade.
+          for(let i=5;i<dw-7;i+=5){
+            stamp(x+dx+i,y+dy+4,3,dh-8,0,52,3);
+            stamp(x+dx+i+3,y+dy+5,1,dh-10,0,239,9);
+          }
         }else{
           stamp(x+dx+5,y+dy+4,6,2,0,88,4);
           stamp(x+dx+5,y+dy+7,6,1,0,242,8);
+          if(dw>39)for(let i=0;i<3;i++)stamp(x+dx+dw-14+3*i,y+dy+dh-7,2,3,0,133,6);
         }
-      }else if(kind<.74){
+      }else if(kind<.61){
         const i=x+8+int(w-16);
         stamp(i,y+1,1,h-2,0,v-72,z-2);
         stamp(i+1,y+1,1,h-2,0,v+12,z);
         if(w>48)stamp(x+6,y+6,3,2,0,90,6);
-      }else if(kind<.84){
-        stamp(x+5,y+6,w-9,7,2,48,1);
-        for(let i=8;i<w-9;i+=6){
-          const lit=rng()>.29?170+int(86):0;
-          stamp(x+i,y+8,3,2,0,lit?147:73,3,lit);
-        }
-      }else if(kind<.92){
+      }else if(kind<.75){
+        gallery(x+5,y+5,w-10);
+        if(h>29&&w>61&&rng()>.6)gallery(x+5,y+13,w-23);
+      }else if(kind<.85){
         const i=x+5+int(w-23);
-        stamp(i,y+1,13,h-1,0,49,2);
-        for(let j=4;j<h-5;j+=8)stamp(i+2,y+j,9,5,1,105+int(75),7);
+        stamp(i,y+1,13,h-1,0,37,2);
+        for(let j=4;j<h-5;j+=8){
+          stamp(i+2,y+j,9,5,1,105+int(75),7);
+          stamp(i+4,y+j+1,5,2,0,69,4);
+        }
       }
     }
   }
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const p=size*y+x;
-    pixels[p*4+1]=128+10*(height[y*size+((x-1)&mask)]-height[y*size+((x+1)&mask)]);
-    pixels[p*4+2]=128+10*(height[((y-1)&mask)*size+x]-height[((y+1)&mask)*size+x]);
+  // A continuous service deck on the tile's centreline. Other rows leave
+  // stretches of armour clear. Mips merge the windows as the ship recedes.
+  for(let y=0;y<size;y+=128){
+    for(let x=0,w;x<size;x+=w){
+      w=46+int(96);if(x+w>size-46)w=size-x;
+      if(y!==size/2&&rng()<.56)continue;
+      stamp(x,y,w,14,2,51,1);
+      stamp(x+2,y+1,w-4,1,0,191,6);
+      stamp(x+2,y+11,w-4,2,0,153,6);
+      if(rng()<.72){
+        gallery(x+2,y+3,w-16);
+        stamp(x+w-13,y+3,11,7,1,149,6);
+        stamp(x+w-11,y+4,7,3,1,76,4);
+      }else{
+        for(let i=3;i<w-10;i+=11){
+          stamp(x+i,y+3,9,7,1,115+int(66),6);
+          stamp(x+i+2,y+4,5,2,0,80,3);
+        }
+      }
+    }
+  }
+  // Rounded lips extend two texels onto the sheet. Bake them and a trace
+  // of brushed grain here so neither needs another texture read in flight.
+  for(let y=0;y<size;y++){
+    const row=size*y,prev=size*((y-1)&mask),next=size*((y+1)&mask);
+    const prev2=size*((y-2)&mask),next2=size*((y+2)&mask);
+    for(let x=0;x<size;x++){
+      const p=row+x,i=p*4;
+      pixels[i+1]=128+8*(height[row+((x-1)&mask)]-height[row+((x+1)&mask)])
+                     +4*(height[row+((x-2)&mask)]-height[row+((x+2)&mask)]);
+      pixels[i+2]=128+8*(height[prev+x]-height[next+x])+4*(height[prev2+x]-height[next2+x]);
+      const grain=(((p>>3)*1640531535)>>>29)-4;
+      pixels[i]+=grain;
+    }
   }
   return {size,pixels};
 }
@@ -13179,7 +13300,9 @@ vec3 hullRim(vec3 n,vec3 view,vec3 ink,float key,vec3 fill,vec3 sun){
   float dark=1.0-smoothstep(.18,.45,dot(ink,vec3(.2126,.7152,.0722)));
   float edge=1.0-clamp(dot(n,view),0.0,1.0);
   float f=edge*edge*edge;
-  return f*(fill*vec3(.49,.71,1.)*(.17+.23*dark)+sun*sqrt(key)*edge*.66);
+  // A narrow sky reflection separates overlapping silhouettes in shade.
+  float sky=edge*edge*(1.-smoothstep(.0,.28,key))*.22;
+  return f*(fill*vec3(.54,.76,1.)*(.17+.23*dark+sky)+sun*sqrt(key)*edge*.66);
 }
 vec3 hullFinishLight(vec3 dye,vec3 bg,float shade,float key,vec3 fill,vec3 sun){
   vec3 ambient=mix(bg*.34,bg,smoothstep(.14,.35,max(bg.r,max(bg.g,bg.b))));
@@ -13309,22 +13432,28 @@ vec3 plateToWorld(vec3 p){
 vec2 armour(vec3 p,vec3 localNormal,inout vec3 N){
   vec3 w=localNormal*localNormal;
   w=w*w*w;w/=max(dot(w,vec3(1)),.001);
-  float tiling=clamp(.19+.112*log2(max(1.,uMaterial.y)),.44,1.84);
+  float capital=smoothstep(60.,680.,uMaterial.y);
+  float tiling=clamp(.19+.112*log2(max(1.,uMaterial.y)),.44,1.84)+.49*capital;
   vec3 uv=p*tiling+vec3(.71,.46,.19)+uPaint.y*vec3(1.71,1.13,.78);
+  // Align the service deck with the centreline on both sides of the
+  // ship. It stays aligned through a roll and across a broken hull.
+  uv.y=mix(uv.y,p.y*tiling+.5+6./1024.,smoothstep(85.,320.,uMaterial.y));
   vec4 end=texture(uPlates,uv.zy),top=texture(uPlates,uv.xz),side=texture(uPlates,uv.xy);
   vec2 dx=end.gb-128./255.,dy=top.gb-128./255.,dz=side.gb-128./255.;
   vec3 g=plateToWorld(vec3(0.,dx.yx)*w.x+vec3(dy.x,0.,dy.y)*w.y+vec3(dz,0.)*w.z);
-  N=normalize(N+g*.48);
+  N=normalize(N+g*(.37+.26*capital));
   vec2 plate=end.ra*w.x+top.ra*w.y+side.ra*w.z;
   // Finer strips of machinery under the large fitted sheets. The base
   // layer stays quiet on fighters where individual hatches fill the view.
   if(uMaterial.y>60.){
     vec2 at=w.x>w.y&&w.x>w.z?uv.zy:(w.z>w.y?uv.xy:uv.xz);
-    vec4 detail=texture(uPlates,at*vec2(2.84,4.21)+.237);
-    float ribs=smoothstep(.0,.14,.81-plate.x)*smoothstep(60.,450.,uMaterial.y);
-    plate.x*=1.+ribs*(detail.x-.73)*.72;
-    plate.y+=ribs*detail.a*.88;
+    vec4 detail=texture(uPlates,at*vec2(1.86,2.43)+.237);
+    float ribs=smoothstep(.0,.23,.87-plate.x)*capital;
+    plate.x*=1.+ribs*(detail.x-.68)*.77;
+    plate.y+=ribs*detail.a*1.05;
   }
+  // Fine panel lines on a fighter shouldn't read as deep open trenches.
+  plate.x=mix(.74,plate.x,.60+.33*capital);
   return plate;
 }
 void main(){
@@ -13350,14 +13479,21 @@ void main(){
   /* a hit rings the whole hull for a breath */
   shade=mix(shade,1.0,uHurt);
   vec3 col=hullFinishLight(uInk,uBg,shade,d,uFillCol,uSunCol);
+  vec3 pigment=uInk;
   if(painted){
-    vec3 q=p*vec3(19.0,29.0,23.0),cell=floor(q);
-    float hash=fract(sin(dot(cell,vec3(17.13,31.7,73.9))+uPaint.y*19.0)*43758.5);
-    float panel=smoothstep(.70,.76,hash),mask=panel*.22;
+    // Keep paint and weathering registered to the sheets even as details
+    // merge at a distance. Unplated materials use their own cell pattern.
+    float hash=metal.x;
+    if(!mechanical){
+      vec3 cell=floor(p*vec3(19.0,29.0,23.0));
+      hash=fract(sin(dot(cell,vec3(17.13,31.7,73.9))+uPaint.y*19.0)*43758.5);
+    }
+    float panel=mechanical?1.-smoothstep(.38,.70,metal.x):smoothstep(.70,.76,hash);
+    float mask=panel*.22;
     float stripe=1.0-smoothstep(.013,.019,abs(abs(p.z)-max(.035,uPaint.z*.22)));
     if(style>0.5&&style<1.5)mask=max(mask,stripe*.85);
     else if(style<2.5&&style>1.5){float wave=sin(p.x*29.0+sin(p.z*21.0)*2.2+p.y*17.0);mask=smoothstep(-.1,.7,wave)*.60;}
-    else if(style<3.5&&style>2.5)mask=smoothstep(.45,.55,hash)*.60;
+    else if(style<3.5&&style>2.5)mask=panel*.60;
     else if(style<4.5&&style>3.5)mask=smoothstep(.58,.70,fract(length(p.yz)*43.0+p.x*9.0))*.65;
     else if(style<5.5&&style>4.5)mask=smoothstep(uPaint.z*.20,uPaint.z*.26,abs(p.z))*.98;
     else if(style<6.5&&style>5.5)mask=max(stripe*.90,smoothstep(.30,.32,p.x)*(1.0-smoothstep(.06,.11,abs(p.z)))*.50);
@@ -13377,7 +13513,7 @@ void main(){
     }
     // Broad livery lines survive the jump to fleet scale. Narrow companion
     // lines and the recessed keel break them up at inspection distance.
-    float paintStrength=style==5.0?.97:.82;
+    float paintStrength=mechanical?(style==5.0?.97:.94):.82;
     float station=p.x+.12+uPaint.y*.17;
     float aa=max(.001,fwidth(station)*.6);
     float band=1.-smoothstep(.044-aa,.044+aa,abs(station));
@@ -13385,7 +13521,7 @@ void main(){
     if(mechanical&&style<9.5&&style!=5.){
       float flank=abs(p.y)/max(.035,uPaint.w);
       float trench=1.-smoothstep(.032,.094,flank);
-      float mark=style==0.?.65:style==3.?.81:.93;
+      float mark=style==0.?.79:style==3.?.93:1.;
       mask=max(mask,max(max(band,pin)*mark,trench*.79));
       float spine=abs(p.z)/max(.04,uPaint.z);
       if(style==0.){
@@ -13399,38 +13535,38 @@ void main(){
         mask=max(mask,sweep*.92);
       }
     }
-    vec3 pigment=mix(uInk,uTrim,clamp(mask*paintStrength,0.0,1.));
+    pigment=mix(uInk,uTrim,clamp(mask*paintStrength,0.0,1.));
     if(style>14.5&&style<15.5){
       float badge=step(.25,p.x)*step(p.x,.38)*step(-.025,p.y)*max(step(abs(p.z),.009),step(abs(p.x-.31),.012)*step(abs(p.z),.037));
       pigment=mix(pigment,vec3(.73,.71,.63),badge*.35);
     }
     if(style>10.5&&style<11.5&&p.y>.075&&abs(p.z)<.135&&p.x<.04) pigment=vec3(.82,.85,.86);
-    float plate=.14+metal.x*1.11;
+    float plate=.15+metal.x*1.09;
     if(mechanical&&style<9.5){
       // Small paired registration bars, broken up by the underlying joints.
       float reg=abs(p.x-.234);
       float ticks=(1.-smoothstep(.004,.008,abs(reg-.011)))*(1.-smoothstep(.008,.018,abs(abs(p.y)-uPaint.w*.12)));
       pigment=mix(pigment,vec3(.96,.66,.20),ticks*.9);
-      pigment*=1.-.18*smoothstep(.74,.88,panel)*smoothstep(.1,.65,metal.x);
+      pigment*=1.-.12*panel;
     }
     col=hullFinishLight(pigment,uBg,shade,d,uFillCol,uSunCol)*plate;
     // In shadow a second, raking reflection comes up from the planet.
     // Keep the joints dark and let the raised plate faces catch the light.
-    float bounce=max(0.,.24+.60*f-.62*N.y)*(1.-smoothstep(0.,.32,d));
+    float bounce=max(0.,.20+.68*f-.88*N.y)*(1.-smoothstep(0.,.32,d));
     float relief=smoothstep(.42,.86,metal.x);
-    vec3 reflected=mix(uFillCol,uSunCol,.44*max(0.,-N.y));
-    col+=reflected*(pigment*.13+vec3(.033))*bounce*relief*uTone;
+    vec3 reflected=mix(uFillCol,uSunCol,.61*max(0.,-N.y));
+    col+=reflected*(pigment*.18+vec3(.038))*bounce*relief*uTone;
     // A broad reflection of the planet limb in satin paint and a much
     // smaller solar reflection in the polished edges of the panels.
     vec3 R=reflect(-Vd,N);
-    float gloss=clamp(uPaint.x+1.25*(metal.x-.72),.05,.95);
-    float limb=1.-smoothstep(.0,.43,abs(R.y+.20));
-    float spec=pow(max(dot(R,uSunDir),0.0),mix(14.,96.,gloss))*smoothstep(.0,.14,key)*sunSeen;
-    col+=uFillCol*vec3(.47,.69,1.)*limb*limb*gloss*.26*plate;
-    col+=uSunCol*spec*(.10+.55*gloss)*plate;
+    float gloss=clamp(uPaint.x+1.62*(metal.x-.72),.05,.95);
+    float limb=1.-smoothstep(.0,.40,abs(R.y+.25));
+    float spec=pow(max(dot(R,uSunDir),0.0),mix(12.,96.,gloss))*smoothstep(.0,.14,key)*sunSeen;
+    col+=uFillCol*vec3(.55,.78,1.)*limb*limb*gloss*.39*plate;
+    col+=uSunCol*spec*(.13+.71*gloss)*plate;
     // Light leaks from ports in small interrupted runs between armour belts.
-    float lights=metal.y*smoothstep(28.,200.,uMaterial.y);
-    col+=mix(uAccent,vec3(1.,.92,.79),.32)*lights*2.55*(1.-uMaterial.w);
+    float lights=metal.y*smoothstep(45.,240.,uMaterial.y);
+    col+=mix(uAccent,vec3(1.,.91,.72),.45)*lights*3.35*(1.-uMaterial.w);
     if(style>7.5&&style<8.5){float hazard=step(.5,fract((p.x+p.z)*42.0))*stripe*step(.15,p.x);col=mix(col,vec3(.67,.48,.12)*shade,hazard*.7);}
     // Keep faction pigment on wrecks, with desaturation and scorch instead of a reset to gray.
     float gray=dot(col,vec3(.21,.72,.07));col=mix(col,mix(col,vec3(gray),.48)*(.65+.18*hash),uMaterial.w);
@@ -13465,7 +13601,7 @@ void main(){
     col+=mix(uInk,vec3(.34,.38,.44),.45)*(.12+rim*.65)*(1.0-uMaterial.w*.7);
   }
   // Warm glint on the star-facing edge, cooler glint on the dark side.
-  col+=hullRim(N,Vd,uInk,d,uFillCol,uSunCol)*(1.0-uMaterial.w*.6);
+  col+=hullRim(N,Vd,pigment,d,uFillCol,uSunCol)*(1.0-uMaterial.w*.6);
   // The light picks out the same relief as the sun. A short, soft shoulder
   // keeps overlapping flares from washing out an entire bank of panels.
   vec3 spill=vec3(0.);
@@ -13533,10 +13669,13 @@ void main(){
     float t=vUv.y,tail=mix(uRibbon,1.,t),x=vUv.x*2.65/max(.32,tail);
     float pixel=min(2.,fwidth(x)*.35),variance=.051+pixel*pixel;
     float core=exp(-x*x/variance)*.226*inversesqrt(variance);
-    float corona=.84*exp(-x*x*1.6)+.22*exp(-x*x*.62);
-    float edge=smoothstep(0.,.09,t)*(1.-smoothstep(.91,1.,t));
-    float pulse=mix(edge*(.26+.9*t),1.,step(.98,uRibbon));
-    vec3 light=uCol.rgb*corona+mix(uCol.rgb,vec3(1.),.62)*core*1.82;
+    float corona=.73*exp(-x*x*1.85)+.21*exp(-x*x*.56);
+    // A thin luminous thread joins each hot tip to the cooler trail.
+    // Leave a full, continuous core on sustained beams.
+    float line=step(.98,uRibbon);
+    float edge=smoothstep(0.,.16,t)*(1.-smoothstep(.96,1.,t));
+    float pulse=mix(edge*(.38+.74*t),1.,line);
+    vec3 light=uCol.rgb*corona+mix(uCol.rgb,vec3(1.),.46+.21*max(t,line))*core*1.95;
     o=vec4(light*uGain,uCol.a*pulse);return;
   }
   float w=dot(uCol.rgb,vec3(.2126,.7152,.0722));
@@ -13564,13 +13703,23 @@ void main(){
   // individual fragments no longer resolve at this viewport height.
   if(kind<3.5)gl_PointSize=max(kind<1.5?5.:8.,gl_PointSize);
   if(kind==16.0){
-    vA=exp(-o2*3.0)*(1.-smoothstep(.7,1.,o2));
-    gl_PointSize=clamp(aS.x*(2.7+1.5*sqrt(o2))*uPx/max(gl_Position.w,1.0),15.,230.);
+    float size=aS.x*uPx/max(gl_Position.w,1.);
+    // A small hot spot holds on the panel after the first flash subsides.
+    // The outer glow is still visible at fleet range. Fade unresolved heat.
+    vA=exp(-o2*2.45)*(1.-smoothstep(.68,1.,o2))*(.52+.48*smoothstep(.25,3.,size));
+    gl_PointSize=clamp(size*(3.4+1.65*sqrt(o2)),22.,240.);
+    // Test the near surface of the burst so the struck panel cannot
+    // swallow the entire flare. Keep the centre at its exact contact.
+    gl_Position.z-=min(.12,.54*aS.x/max(1.,gl_Position.w));
   }
-  if(kind==17.0){vA=pow(1.0-o2,2.0);gl_PointSize=clamp(aS.x*(.75+.25*o2)*uPx/max(gl_Position.w,1.0),1.0,420.0);}
+  if(kind==17.0){
+    float size=aS.x*uPx/max(gl_Position.w,1.);
+    vA=(1.-o2)*(1.-o2)*(.3+.7*smoothstep(.35,4.,size));
+    gl_PointSize=clamp(size*(.94+.36*o2),11.,420.);
+  }
   if(kind==18.0){
     vA=exp(-4.5*o2)*(1.0-smoothstep(.7,1.0,o2));
-    gl_PointSize=clamp(aS.x*(.72+.75*o2)*uPx/max(gl_Position.w,1.0),1.0,360.0);
+    gl_PointSize=clamp(aS.x*(.72+.75*o2)*uPx/max(gl_Position.w,1.0),16.0,360.0);
   }
   if(kind>11.5&&kind<12.5)gl_PointSize=clamp(aS.x*(1.1-.7*o2)*uPx/max(gl_Position.w,1.0),1.0,240.0);
   if(kind>29.5&&kind<35.5){vA=1.0;gl_PointSize=clamp(aS.x*(kind<30.5?.35+1.65*o2:kind<34.5?.9+.2*o2:.6+.5*o2)*uPx/max(gl_Position.w,1.0),1.0,720.0);}
@@ -13578,7 +13727,16 @@ void main(){
   if(kind>36.5&&kind<37.5){vA=1.0;gl_PointSize=clamp(aS.x*uPx/max(gl_Position.w,1.0),22.0,720.0);}
   if(kind==38.0){
     float size=aS.x*uPx/max(gl_Position.w,1.);
-    vA=smoothstep(.05,1.,size);gl_PointSize=clamp(size,7.,84.);
+    // Let the ribbon carry distant shots. Only a soft cap remains.
+    vA=smoothstep(.045,.52,size)*mix(.17,1.,smoothstep(.7,5.,size));
+    gl_PointSize=clamp(size,10.,84.);
+  }
+  if(kind==39.0){
+    // Keep the navigation blink legible on approach. At fleet distance
+    // these stationary lights should recede behind moving salvos.
+    float size=aS.x*uPx/max(gl_Position.w,1.);
+    vA=.04+.88*smoothstep(.32,4.8,size);
+    gl_PointSize=clamp(5.+size*.85,6.,26.);
   }
 }`,`#version 300 es
 precision highp float;
@@ -13606,8 +13764,11 @@ void main(){
   if(vC>37.5){
     if(r>1.)discard;
     vec3 tint=vec3(floor(vSeed/256.),mod(floor(vSeed/16.),16.),mod(vSeed,16.))/15.;
-    float bulb=exp(-r*r*19.),glow=exp(-r*r*5.8);
-    o=vec4(mix(tint,vec3(1.),bulb*.64)*(1.+uHdr*bulb),vA*(bulb*.78+glow*.54));return;
+    float bulb=exp(-r*r*15.),glow=exp(-r*r*5.8);
+    if(vC>38.5){
+      o=vec4(mix(tint,vec3(1.),.22*bulb),vA*(.52*bulb+.44*glow));return;
+    }
+    o=vec4(mix(tint,vec3(1.),bulb*.54)*(1.+uHdr*bulb),vA*(bulb*.72+glow*.48));return;
   }
   if(vC>36.5&&vC<37.5){ // ion lance glow: faction colour packed in the seed, fade in vO
     if(r>1.0)discard;
@@ -13656,14 +13817,20 @@ void main(){
     o=vec4(mix(tint,vec3(1.0,.99,.94),core)*(1.0+uHdr*1.6*core),vA*(.95*core+.62*ray));return;
   }else if(vC>15.5&&vC<17.5){
     if(r>1.0)discard;
-    if(vC>16.5){float core=exp(-r*r*19.0);o=vec4(mix(vec3(1.0,.65,.28),vec3(1.0,.98,.92),core)*(1.0+uHdr*core),exp(-r*r*7.0)*vA);return;}
+    if(vC>16.5){
+      float core=exp(-r*r*19.);
+      vec3 light=mix(vec3(1.,.62,.24),vec3(1.,.98,.92),core);
+      o=vec4(light*(1.+uHdr*core),(.85*core+.7*exp(-r*r*6.))*vA);return;
+    }
     // The white contact pulse cools first. A broken orange seam stays
     // attached to the moving panel underneath the ejected fragments.
-    float pulse=exp(-vO*13.),core=exp(-r*r*35.),veil=exp(-r*r*6.);
-    float seam=smoothstep(.02,.32,.34-r+plume(d)*.6);
-    float ray=exp(-abs(d.y)*78.-r*r*3.)*pulse;
-    vec3 warm=vec3(1.,.18,.025)*(seam*(1.-vO)+veil*.46);
-    vec3 spark=vec3(1.,.85,.46)*(core*2.7+ray*.86+veil*.68)*pulse;
+    float pulse=exp(-vO*9.),core=exp(-r*r*39.),veil=exp(-r*r*5.5);
+    float crack=.31-r+plume(d)*.52-vO*.12;
+    float seam=smoothstep(-.04,.19,crack);
+    float ray=exp(-abs(d.y)*59.-r*r*3.)*pulse;
+    vec3 hot=mix(vec3(.98,.085,.008),vec3(1.,.48,.055),smoothstep(.06,.27,crack));
+    vec3 warm=hot*seam*(1.47-vO)+vec3(.83,.135,.022)*veil;
+    vec3 spark=vec3(1.,.90,.58)*(core*3.2+ray*.96+veil*.85)*pulse;
     o=vec4(warm+spark*(1.+uHdr),vA);return;
   }else if(vC>=10.0){
     if(r>1.0)discard;
@@ -13730,10 +13897,10 @@ void main(){
     // Dozens can overlap on a capital without forming concentric targets.
     if(r>1.)discard;
     vec3 tint=mix(uC0,uC1,vC);
-    float pulse=exp(-vO*5.),core=exp(-r*r*14.),glow=exp(-r*r*4.2);
+    float pulse=exp(-vO*8.),core=exp(-r*r*14.),glow=exp(-r*r*4.2);
     float glint=exp(-abs(d.y)*46.-r*r*3.)*pulse;
     vec3 light=mix(tint,vec3(1.,.93,.78),core*.86);
-    o=vec4(light*(.72+(.62+uHdr)*pulse),(.84*core+.38*glow+.34*glint)*vA);return;
+    o=vec4(light*(.72+(.62+uHdr)*pulse),(.84*core+.38*glow+.34*glint)*vA*exp(-vO*3.));return;
   }
   if(r>1.0)discard;
   float core=exp(-r*r*7.0);
@@ -18676,8 +18843,8 @@ function writeWeaponRibbon(out,at,a,b,width,tailScale=1){
 }
 /* The wake follows the *outlets* through a turn. Keep a second of world-space
    history at 10 Hz. The current interpolated pose always supplies the tip. */
-const TRAIL={points:10,every:3,maxLen:60,capacity:360};
-const driveCool=[.05,.40,1],driveRose=[1,.12,.057],driveAmber=[1,.44,.06];
+const TRAIL={points:10,every:3,maxLen:60,escortLen:170,capacity:360};
+const driveCool=[.025,.57,1],driveRose=[1,.14,.07],driveAmber=[1,.44,.06];
 function driveHistory(s){
   const ports=s.exhaust;
   // A pair of separated bells describes a roll. Other hulls have a
@@ -18689,7 +18856,7 @@ function driveHistory(s){
     if(d>gap&&p[3]>=first[3]*.55){second=p;gap=d;}
   }
   const bells=second?[first,second]:[first];
-  if(ports&&second)for(const p of ports){
+  if(ports&&second&&s.slen<=TRAIL.maxLen)for(const p of ports){
     if(bells.length===4)break;
     if(p[3]>=first[3]*.55&&bells.every(q=>Math.hypot(p[1]-q[1],p[2]-q[2])>first[3]*1.6))bells.push(p);
   }
@@ -18697,12 +18864,15 @@ function driveHistory(s){
   return {ports:bells,stride,data:new Float32Array(stride*TRAIL.points),head:0,count:0};
 }
 function driveIntensity(s){
-  return Math.min(1.35,.38+.72*(s.engineBurn??.5)+.32*(s.engineBoost||0));
+  // A coasting fighter still stirs a wake. The bell itself tracks throttle.
+  const speed=Math.min(1,Math.abs(s.v||0)/120);
+  return Math.min(1.42,.29+.56*speed+.6*(s.engineBurn??.5)+.25*(s.engineBoost||0));
 }
 function stepTrails(now){
   if(simFrame%TRAIL.every)return;
   for(const s of ships){
-    if(s.dead||!s.vao||!s.arr||s.hulls||(s.slen||20)>TRAIL.maxLen||s.cloaked||s.cloakAmt>.05){if(s.trail)s.trail=null;continue;}
+    const escort=s.hulls||(s.slen||20)>TRAIL.maxLen;
+    if(s.dead||!s.vao||!s.arr||(escort&&(!s.exhaust?.length||s.slen>TRAIL.escortLen))||s.cloaked||s.cloakAmt>.05){if(s.trail)s.trail=null;continue;}
     const t=s.trail??=driveHistory(s),i=t.head*t.stride,pose=drivePose(s,now);
     t.data[i]=now;t.data[i+1]=driveIntensity(s);
     for(let j=0;j<t.ports.length;j++)writeDrivePoint(t.data,i+2+j*3,pose,t.ports[j]);
@@ -18720,8 +18890,8 @@ in vec4 vLight;in float vSide;out vec4 o;
 void main(){
   float x=vSide*vSide;
   float core=exp(-x*24.),haze=exp(-x*4.5);
-  vec3 col=mix(vLight.rgb,vec3(.87,.92,1.),.54*core*min(1.,vLight.a));
-  o=vec4(col*(.48*haze+2.25*core)*vLight.a,1.);
+  vec3 col=mix(vLight.rgb,vec3(.88,.97,1.),.57*core*min(1.,vLight.a));
+  o=vec4(col*(.51*haze+2.35*core)*vLight.a,1.);
 }`);
 const trailVP=gl.getUniformLocation(trailProg,"uVP"),trailVao=gl.createVertexArray(),trailVbo=gl.createBuffer();
 gl.bindVertexArray(trailVao);gl.bindBuffer(gl.ARRAY_BUFFER,trailVbo);
@@ -18756,25 +18926,58 @@ function lightStreak(out,at,a,b,tail,head,w,ink,heat,light){
   return at;
 }
 const sparkHead=[1,.53,.095],sparkTail=[1,.095,.01];
+// Sample the same instant as the interpolated hulls and fast-moving rounds.
+// A new round has no visible history until that instant reaches its launch.
+function flightRenderTime(now){
+  return interp.on?now-Math.max(0,1/30-battleAccumulator):now;
+}
+function driveTint(s){
+  return s.race===6?driveRose:s.race===9?driveAmber:driveCool;
+}
+// A capital's engine bank has short, steady jets aligned with the outlets.
+// It does not lay a fighter's long curving trail across the formation.
+function capitalJets(out,at,now,planes,pixelScale){
+  const portPos=[0,0,0],tail=[0,0,0],limit=Math.min(trailLimit,at+48*(MAX_ENGINE_SPRITES/3));
+  for(const s of ships){
+    if(at+48>limit)break;
+    if(s.slen<=TRAIL.escortLen||!s.exhaust?.length||s.dead||!s.arr||!s.vao||s.grace||s.cloaked||s.cloakAmt>.05||s.id===pilotId)continue;
+    if(now-warT0<(s.delay||0)||!sphereVis(planes,s.x,s.y,s.z,hullBerth(s)))continue;
+    const pixel=pixelScale*Math.hypot(s.x-cam.ex,s.y-cam.ey,s.z-cam.ez);
+    const drive=driveIntensity(s),col=driveTint(s);
+    let pose;
+    for(const port of s.exhaust){
+      if(at+48>limit)break;
+      if(port[3]<pixel)continue;
+      pose??=drivePose(s,now);
+      writeDrivePoint(portPos,0,pose,port);
+      const length=port[3]*(3.1+5.5*drive);
+      for(let i=0;i<3;i++)tail[i]=portPos[i]-length*pose.axes[0][i];
+      const light=(.32+.58*drive)*Math.min(1,port[3]/pixel-1)*(reducedMotion?.6:1);
+      at=lightStreak(out,at,tail,portPos,0,1,port[3]*3.25,col,col,light);
+    }
+  }
+  return at;
+}
 function drawTrails(now,planes){
   let at=0;
   const out=trailVertices,p=[0,0,0],reach=4200,pixelScale=2*Math.tan(.44)/Math.max(1,rtH);
   // A fixed-step sample may still be in front of the interpolated hull.
-  const renderTime=interp.on?now-(1/30-battleAccumulator):now;
+  const renderTime=flightRenderTime(now);
   if(!replayState)for(const s of ships){
     if(at+16*(TRAIL.points+2)>trailLimit)break;
     const t=s.trail;if(!t?.count||s.dead||s.id===pilotId||s.cloakAmt>.05)continue;
     const d=Math.hypot(s.x-cam.ex,s.y-cam.ey,s.z-cam.ez);
     if(d>reach||!sphereVis(planes,s.x,s.y,s.z,Math.max(220,(s.v||0)+80)))continue;
-    const col=s.race===6?driveRose:s.race===9?driveAmber:driveCool;
-    const fade=(1-d/reach)*(s.exhaust?.length?1:.88)*(reducedMotion?.42:1);
+    const col=driveTint(s);
+    const escort=s.hulls||s.slen>TRAIL.maxLen;
+    const fade=(1-d/reach)*(escort?.53:s.exhaust?.length?1:.93)*(reducedMotion?.42:1);
     const data=t.data,pose=drivePose(s,now),intensity=driveIntensity(s);
     for(let j=0;j<t.ports.length;j++){
       const port=t.ports[j];
       if(j&&port[3]<d*pixelScale*(j===1?.25:1.1))break;
       if(at+16*(TRAIL.points+2)>trailLimit)break;
       writeDrivePoint(p,0,pose,port);
-      const start=at,width=Math.max(port[3]*(s.exhaust?.length?2.25:3.5),d*pixelScale*2.65);
+      const start=at,width=Math.max(port[3]*(s.exhaust?.length?2.55:4.1),d*pixelScale*2.9);
       let x=p[0],y=p[1],z=p[2],age=0,power=intensity,sx=0,sy=0,sz=0;
       for(let k=0;k<=t.count;k++){
         const slot=((t.head-1-k+2*TRAIL.points)%TRAIL.points)*t.stride,l=slot+2+j*3;
@@ -18782,26 +18985,29 @@ function drawTrails(now,planes){
         const dx=data[l]-x,dy=data[l+1]-y,dz=data[l+2]-z;
         const len2=dx*dx+dy*dy+dz*dz;
         if(k<t.count&&len2<.0001)continue;
-        const end=k===t.count||len2>120*120;
+        const end=k===t.count||len2>120*120||age>=1;
         if(!end){
           const vx=cam.ex-x,vy=cam.ey-y,vz=cam.ez-z;
           const a=dy*vz-dz*vy,b=dz*vx-dx*vz,c=dx*vy-dy*vx;
           const inv=(a*sx+b*sy+c*sz<0?-1:1)/Math.max(1e-6,Math.sqrt(a*a+b*b+c*c));
           sx=a*inv;sy=b*inv;sz=c*inv;
         }
-        const w=width*(1-.42*age),light=end?0:power*fade*(1-age)*(1-age);
+        // Retain the hot thread in a turn before diffusing into space.
+        // A heavier escort has a much shorter tongue of exhaust.
+        const w=width*(1-.29*age),light=end?0:power*fade*(1-age)*(1-age*age);
         if(at===start&&start)at+=16;
         for(let side=-1;side<=1;side+=2){
           out[at++]=x+sx*w*side;out[at++]=y+sy*w*side;out[at++]=z+sz*w*side;out[at++]=side;
           out[at++]=col[0];out[at++]=col[1];out[at++]=col[2];out[at++]=light;
         }
         if(end)break;
-        x=data[l];y=data[l+1];z=data[l+2];age=Math.max(0,Math.min(1,renderTime-data[slot]));power=data[slot+1];
+        x=data[l];y=data[l+1];z=data[l+2];age=Math.max(0,Math.min(1,(renderTime-data[slot])*(escort?1.8:1)));power=data[slot+1];
       }
       if(at-start<(start?48:32))at=start;
       else if(start)stitchTrail(out,start);
     }
   }
+  at=capitalJets(out,at,now,planes,pixelScale);
   for(const q of streaks){
     const u=(now-q.t0)/q.life;if(u<0||u>=1)continue;
     const px=Math.hypot(q.b[0]-cam.ex,q.b[1]-cam.ey,q.b[2]-cam.ez)*pixelScale;
@@ -18839,22 +19045,51 @@ function luminousTail(tr,now,pixelScale){
   const exposure=Math.min(1/30,pixel*(tr.battery?14:21)/speed);
   return Math.min(now-tr.t0,physical+exposure);
 }
+// At fleet scale a short flash can collapse to the same dot as a star.
+// Retain a little fading ionisation behind distant rounds. Measure angular
+// speed so a crossing salvo remains readable and a head-on shot stays a point.
+function boltWakeTime(tr,now,pixelScale){
+  const tail=luminousTail(tr,now,pixelScale);
+  if(reducedMotion||tail<=0||tail>=now-tr.t0)return tail;
+  const x=tr.x-cam.ex,y=tr.y-cam.ey,z=tr.z-cam.ez;
+  const d2=Math.max(1,x*x+y*y+z*z);
+  const ax=tr.vy*z-tr.vz*y,ay=tr.vz*x-tr.vx*z,az=tr.vx*y-tr.vy*x;
+  const pixelsPerSecond=Math.sqrt(ax*ax+ay*ay+az*az)/(pixelScale*d2);
+  const goal=(tr.battery?10:15)/Math.max(1,pixelsPerSecond);
+  return Math.min(now-tr.t0,tail+Math.min(tr.battery?.044:.082,Math.max(0,goal-tail)));
+}
+function packedGlow(c){
+  const q=v=>Math.max(0,Math.min(15,Math.round(v*15)));
+  return q(c[0])*256+q(c[1])*16+q(c[2]);
+}
 // A ribbon vanishes when its trajectory points into the lens. Cap each
 // visible head with a soft pool of light, using only spare flash slots.
 function appendBoltHeads(now,planes,offset){
+  now=flightRenderTime(now);
   const limit=Math.min(flPool.length/7,offset+320);
-  const quantize=v=>Math.max(0,Math.min(15,Math.round(v*15)));
   for(const tr of tracers){
     if(offset>=limit)break;
     if(!tr.energy||tr.pending||tr.dead||now<tr.t0||!sphereVis(planes,tr.x,tr.y,tr.z,tr.width||1))continue;
     const c=tr.col||RACE_DEFS[tr.race].beam,i=offset++*7;
     flPool[i]=tr.x;flPool[i+1]=tr.y;flPool[i+2]=tr.z;flPool[i+3]=now;
     flPool[i+4]=(tr.width||1)*6.8;flPool[i+5]=38;
-    flPool[i+6]=quantize(c[0])*256+quantize(c[1])*16+quantize(c[2]);
+    flPool[i+6]=packedGlow(c);
   }
   return offset;
 }
-const boltTaper=.26;
+function appendMineBeacons(now,planes,offset){
+  const limit=flPool.length/7;
+  for(const mi of mines){
+    if(offset>=limit)break;
+    if(mi.dead||!sphereVis(planes,mi.x,mi.y,mi.z,4))continue;
+    const i=offset++*7;
+    flPool[i]=mi.x;flPool[i+1]=mi.y;flPool[i+2]=mi.z;flPool[i+3]=now;
+    flPool[i+4]=6+(reducedMotion?0:1.65*Math.sin(now*4+mi.ph));flPool[i+5]=39;
+    flPool[i+6]=packedGlow(RACE_DEFS[mi.race].beam);
+  }
+  return offset;
+}
+const boltTaper=.55;
 function drawCoherentWeapons(now){
   const cull=gl.isEnabled(gl.CULL_FACE);gl.disable(gl.CULL_FACE);
   for(const g of coherentGroups.values())g.count=0;
@@ -18871,6 +19106,7 @@ function drawCoherentWeapons(now){
   for(const b of beams)if(b.coherent&&now>=b.t0&&now-b.t0<(b.life||.5))add(b.a,b.b,b.wid||2,b.col||RACE_DEFS[b.race].beam,!!b.spent);
   // The shader resolves the core and soft corona in a single pass.
   // The leading vertex stays exactly on the simulated head.
+  now=flightRenderTime(now);
   function wake(p,seconds,width,taper){
     const dt=Math.min(now-p.t0,seconds);
     if(p.pending||p.dead||dt<=0)return;
@@ -18887,8 +19123,8 @@ function drawCoherentWeapons(now){
       wake(tr,luminousTail(tr,now,pixelScale),tr.payload==='shell'?4.8:2.2,tr.payload==='shell'?.12:.63);
       continue;
     }
-    if(!tr.energy||tr.dead||now<tr.t0)continue;
-    const tail=luminousTail(tr,now,pixelScale);
+    if(!tr.energy||tr.pending||tr.dead||now<=tr.t0)continue;
+    const tail=boltWakeTime(tr,now,pixelScale);
     add([tr.x-tr.vx*tail,tr.y-tr.vy*tail,tr.z-tr.vz*tail],[tr.x,tr.y,tr.z],tr.width,tr.col,true,tr.style==='ion'?.78:boltTaper);
   }
   for(const g of coherentGroups.values())if(g.count){
@@ -20632,7 +20868,7 @@ function updateWatchDock(){
 }
 function leaveHelm(){
   if(pilotId!=null&&ships[pilotId]){const s=ships[pilotId];s.pilotCruise=false;s.pilotDrift=false;s.bodyTrimQ=s.bodyQ;s.bodyManeuver=null;s.helmYaw=null;s.fullBurn=Math.max(s.spdMax||s.spd||20,s.speed3d||s.v||0);}
-  pilotId=null;watchMode="follow";keys.clear();helmPointer.id=null;helmPointer.x=helmPointer.y=0;document.body.classList.remove('piloting');document.getElementById('cockpitHud').hidden=true;
+  cancelFlightInput();pilotId=null;watchMode="follow";document.body.classList.remove('piloting');document.getElementById('cockpitHud').hidden=true;
   if(sel!=null&&ships[sel])orb=chaseCamInit(ships[sel]);
   updateWatchDock();
 }
@@ -20648,7 +20884,6 @@ function setWatchView(mode){
       const s=ships[sel];if(!s.arr||s.grace){toast('Wait for this ship to arrive');return;}
       pilotId=sel;flightFrameAt=crewFrameAt=0;s.pilotThrottle=Math.max(0,Math.min(1,(s.v||0)/(s.spdMax||s.spd||20)));s.pilotBoost??=1;s.pilotYawRate=0;s.pilotPitchRate=0;card(null);watchMode='fly';document.body.classList.add('piloting');document.getElementById('cockpitHud').hidden=false;
       cvs.setAttribute('tabindex','-1');cvs.focus?.({preventScroll:true});
-      document.getElementById('cockpitHud').style.color=window.ArmadaCrew?.profile(s.seed??s.id,s.race,s.meta?.klass||"").color||'#d5e5ed';
     }else{leaveHelm();orb=chaseCamInit(ships[sel]);watchMode='follow';}updateWatchDock();return;
   }
   leaveHelm();if(intro&&!intro.done)endIntro();sel=null;orb=null;card(null);watchMode=mode;directorAt=0;actionCamera=null;if(bc.director)bc.director.reset();updateHeroBtn();updateWatchCamera(battleTime,1,true);updateWatchDock();
@@ -20671,23 +20906,30 @@ function cinemaHull(s,now){
   return {...s,bodyQ:null,debris:{bax:s.dax||[0,1,0],bang:(s.dang||0)+(now-(s.deadT||now))*(s.corpseSpin||.4),ax:[0,1,0],ang:0}};
 }
 function cinemaCorners(s,now){
-  const p=cinemaPosition(s,now),offset=V.sub(p,[s.x,s.y,s.z]),hull=cinemaHull(s,now),points=[];
-  const l=s.exL||s.slen*.5,h=s.exY||s.slen*.16,w=s.exZ||s.slen*.25;
-  for(const x of [-l,l])for(const y of [-h,h])for(const z of [-w,w])points.push(V.add(gunWorld(hull,[x,y,z],now,true),offset));
+  const p=cinemaPosition(s,now),hull=cinemaHull(s,now),points=[];
+  const [f,u,r]=hullAxes(hull,xPose(hull,now));
+  // The collision envelope has a minimum size for traffic. On small craft
+  // that can exceed twice the rendered wingspan. Frame the forged dimensions.
+  const l=s.meta?.length*.5||s.exL||s.slen*.5,h=s.meta?.height*.5||s.exY||s.slen*.16,w=s.meta?.beam*.5||s.exZ||s.slen*.25;
+  for(const x of [-l,l])for(const y of [-h,h])for(const z of [-w,w])points.push([
+    p[0]+f[0]*x+u[0]*y+r[0]*z,p[1]+f[1]*x+u[1]*y+r[1]*z,p[2]+f[2]*x+u[2]*y+r[2]*z]);
   return points;
 }
-// The focus can be offset from the subject, in fractions of camera distance.
-// Solve all four frustum inequalities per corner, including perspective depth.
-// This leaves deliberate room ahead of a ship without clipping a turning wing.
-function cinemaFit(points,center,out,x=0,y=0){
-  const right=V.norm([out[2],0,-out[0]]),up=V.cross(out,right);
-  const tanY=Math.tan(.44)*.76,tanX=Math.tan(.44)*.84*cvs.width/Math.max(1,cvs.height);
-  let distance=6;
+// At distance D the permissible lateral offset is [left - D*tx, right + D*tx].
+// Intersect the four perspective planes of all corners. This gives both the
+// closest usable distance and the leeway to put a ship on the near third.
+function cinemaFit(points,center,out,right,up,x,y){
+  const ty=Math.tan(.44)*.76,tx=Math.tan(.44)*.88*cvs.width/Math.max(1,cvs.height);
+  let left=-Infinity,below=-Infinity,high=Infinity,edge=Infinity,near=6;
   for(const p of points){
     const d=V.sub(p,center),z=V.dot(d,out),w=V.dot(d,right),h=V.dot(d,up);
-    distance=Math.max(distance,z+3,(z*tanX+w)/(tanX+x),(z*tanX-w)/(tanX-x),(z*tanY+h)/(tanY+y),(z*tanY-h)/(tanY-y));
+    near=Math.max(near,z+3);
+    left=Math.max(left,w+tx*z);edge=Math.min(edge,w-tx*z);
+    below=Math.max(below,h+ty*z);high=Math.min(high,h-ty*z);
   }
-  return distance;
+  const fit=Math.max(near,(left-edge)/(2*tx),(below-high)/(2*ty));
+  const placed=Math.max(fit,left/(tx+x),-edge/(tx-x),below/(ty+y),-high/(ty-y));
+  return {fit,placed,tx,ty,left,edge,below,high};
 }
 // Test the sightline against planets and oriented hull boxes, not giant hull
 // spheres that incorrectly block the empty space beside long capital ships.
@@ -20811,8 +21053,10 @@ function cinemaChoose(a,live,now){
     const engaged=t&&(contact||d<Math.max(1800,Math.min(7500,(s.slen+t.slen)*2.5)));
     if(engaged){
       // Prefer a second ship large enough to read beyond the foreground hull.
-      const presence=Math.min(1,t.slen*9/(d+s.slen));
-      const exchange=heat+cinemaHeat(t,now)*.55+(contact?.weight||0)+presence*3;
+      const size=t.slen/(d+s.slen),presence=Math.min(1,size*8);
+      // A dot beside a battleship makes a poor reverse angle. A close escort
+      // looking toward that same ship has a legible opponent in the distance.
+      const exchange=heat+cinemaHeat(t,now)*.55+(contact?.weight||0)+presence*4.5-Math.min(3,Math.max(0,size-.5)*5);
       const alignment=V.dot(hullAxes(s,xPose(s,now))[0],[t.x-s.x,t.y-s.y,t.z-s.z])/Math.max(1,d);
       offer('duel',s,t,exchange+2);
       if(s.slen<180&&(s.v||0)>20&&alignment>-.1&&d<2400)offer('chase',s,t,exchange+4+Math.min(2,(s.v||0)/150));
@@ -20856,10 +21100,16 @@ function cinemaCompany(a,layout,live,now){
   const eye=layout.eye,f=V.norm(V.sub(layout.focus,eye)),r=V.norm([-f[2],0,f[0]]),u=V.cross(r,f);
   const tanY=Math.tan(.44),tanX=tanY*cvs.width/Math.max(1,cvs.height),bins=[0,0,0,0,0,0];
   const lead=ships[a.subject],age=now-warT0;
-  const axes=hullAxes(lead,xPose(lead,now));
-  // Avoid looking straight along a keel or edge-on across a thin deck.
+  const axes=hullAxes(lead,xPose(lead,now)),offset=V.sub(cinemaPosition(lead,now),eye);
+  const depth=V.dot(offset,f),cx=V.dot(offset,r)/(depth*tanX),cy=V.dot(offset,u)/(depth*tanY);
+  const length=lead.slen,beam=lead.meta?.beam||lead.exZ*2||length*.5,height=lead.meta?.height||lead.exY*2||length*.32;
+  const span=axis=>length*Math.abs(V.dot(axis,axes[0]))+height*Math.abs(V.dot(axis,axes[1]))+beam*Math.abs(V.dot(axis,axes[2]));
+  const w=span(r)/(2*tanX*depth),h=span(u)/(2*tanY*depth);
+  // Reward the projected silhouette. On a tall screen a raised view along
+  // a long hull reveals the deck instead of reducing it to a thin line.
   const deck=Math.abs(V.dot(axes[1],f)),bow=Math.abs(V.dot(axes[0],f));
-  let score=Math.min(.4,deck)*1.5-bow*bow*.65-Math.abs(a.angleOffset)*.45-V.dot(f,warLight.sunDir)*.4;
+  let score=Math.min(.6,deck)*1.5-bow*bow*.8-Math.abs(a.angleOffset)*.38-V.dot(f,warLight.sunDir)*.52;
+  score+=Math.min(.62,Math.sqrt(w*h))*5.2;
   for(const s of live){
     if(s===lead||(s.delay||0)>age+1.8)continue;
     const d=V.sub(cinemaPosition(s,now),eye),z=V.dot(d,f);
@@ -20867,10 +21117,10 @@ function cinemaCompany(a,layout,live,now){
     const x=V.dot(d,r)/(z*tanX),y=V.dot(d,u)/(z*tanY);
     if(Math.abs(x)>.94||Math.abs(y)>.79)continue;
     const i=(y>0?3:0)+(x<-.33?0:x<.33?1:2);
-    const size=Math.min(1,s.slen*7/z),near=Math.abs(x+a.travel*.17)<.34&&Math.abs(y+.1)<.25;
-    const weight=size*(near?.22:1)*(s.side===lead.side?1:1.2);
+    const size=Math.min(1,s.slen*7/z),near=Math.abs(x-cx)<w*.8&&Math.abs(y-cy)<h*.8;
+    const weight=size*(near?.18:1)*(s.side===lead.side?1:1.2);
     bins[i]=Math.max(bins[i],weight);
-    if(s.id===a.partner)score+=near?.4:2.5;
+    if(s.id===a.partner)score+=near?-1:1.5+Math.min(1,Math.hypot(x-cx,y-cy));
   }
   for(const n of bins)score+=n;
   return score;
@@ -20881,6 +21131,7 @@ function cinemaLayout(a,now,dt,reset=false){
   const u=reducedMotion?.5:Math.min(1,(a.clock-a.started)/Math.max(1,a.duration)),ease=u*u*(3-2*u),sweep=ease-.5;
   const aspect=cvs.width/Math.max(1,cvs.height),tanX=Math.tan(.44)*aspect;
   const wide=a.members.length>0,duel=a.exchange&&partner,chase=a.kind==='chase'&&!!partner,pass=a.kind==='capital';
+  const tall=Math.max(0,Math.min(1,(1.12-aspect)*1.55));
   let center=p,points=cinemaCorners(s,now),angle=a.bearing+a.angleOffset,pitch=a.height;
   let x=0,y=0,scale=1,chaseTarget;
   if(wide){
@@ -20890,22 +21141,29 @@ function cinemaLayout(a,now,dt,reset=false){
     // stays on the near third while the other end of the exchange fills the
     // space over its shoulder. A close crossing opens into a side-on two-shot.
     const q=cinemaPosition(partner,now);
-    if(chase&&!partner.dead&&!partner.cloaked)chaseTarget=q;
+    // A fighter passing a much larger vessel needs the same close perspective
+    // as a pursuit. Keep the other ship's centre in frame as its hull passes.
+    const approach=chase||partner.slen>4*s.slen;
+    if(approach&&!partner.cloaked)chaseTarget=q;
     const dir=V.sub(p,q);
     const span=V.len(dir),width=Math.min(tanX,.88);
-    const cross=duel?Math.max(0,Math.min(1,2-span/(s.slen+partner.slen))):0;
-    if(duel){
+    const cross=approach?0:Math.max(0,Math.min(1,2-span/(s.slen+partner.slen)));
+    if(!approach){
       center=V.lerp(p,q,cross*.5);
       points=points.concat(cinemaCorners(partner,now));
     }
-    const flank=(chase?.40:.53)*width+cross*.75+sweep*(pass?.36:.085);
+    // On a close pass the far silhouette can span both edges of a narrow
+    // viewport. Ease back and favour one end of its keel over a central crop.
+    const crowd=approach?Math.max(0,Math.min(1,(partner.slen/(2*tanX*Math.max(1,span))-.85)/.72)):0;
+    const flank=(approach?.40+.40*crowd:.53)*width+cross*(.70-.47*tall)+sweep*(pass?.32:.085);
     angle=Math.atan2(dir[2],dir[0])+a.angleOffset-a.travel*flank;
     // Stack the pair diagonally on tall screens. Choose the lift direction
     // once so a dive through the horizon cannot flip the local camera axis.
-    const lift=a.height+Math.max(0,1-aspect)*.19+sweep*(pass?.2:.065);
+    const lift=(a.height+tall*(.11+.43*cross)+sweep*(pass?.2:.065))*(1-.35*crowd);
     pitch=Math.atan2(dir[1],Math.hypot(dir[0],dir[2]))+a.liftSign*lift;
-    x=width*a.travel*(chase?.24:.30)*(1-cross);y=a.liftSign*(chase?.11:.075)*(1-cross);
-    scale=chase?1.15-.10*ease:1.04;
+    x=width*a.travel*(approach?.27:.33)*(1-cross);
+    y=a.liftSign*((approach?.11:.075)+tall*.035)*(1-cross);
+    scale=approach?1.14-.10*ease+.40*crowd:1.06;
   }else{
     // A moving three-quarter view of the vanguard. Other ships can enter
     // and leave the background without dragging the lens out to their bounds.
@@ -20914,7 +21172,7 @@ function cinemaLayout(a,now,dt,reset=false){
     angle+=a.travel*sweep*(pass?.84:inbound?.38:.63);
     pitch+=sweep*(pass?.36:-.20);
     if(!a.alone){x=Math.min(.9,tanX)*a.travel*(inbound?.09+.24*entry:.18);y=.048+.025*sweep;}
-    scale=inbound?1.22-.20*ease:pass?1.05+.11*ease:1.18-.15*ease;
+    scale=inbound?1.12-.10*ease:pass?1.04+.10*ease:1.11-.09*ease;
   }
   // Dampen angular motion, not world-space translation. A fast ship cannot
   // outrun its framing and a bearing crossing ±pi never spins the camera.
@@ -20935,18 +21193,25 @@ function cinemaLayout(a,now,dt,reset=false){
     if(!wide||reset){a[k]=center[i];a[k+'V']=0;}else cinemaSpring(a,k,center[i],dt,3);
   }
   center=[a.cx,a.cy,a.cz];
-  let fit=cinemaFit(points,center,out,x,y);
-  // Leave room for the point of pursuit. On a hard reversal let the quarry
-  // go rather than pulling an entire battlefield into a close chase.
-  if(chaseTarget)fit=Math.max(fit,Math.min(fit*1.85,cinemaFit([chaseTarget],center,out,x,y)));
+  const frame=cinemaFit(points,center,out,right,up,x,y);
+  if(chaseTarget)points.push(chaseTarget);
+  const pair=chaseTarget?cinemaFit(points,center,out,right,up,x,y):frame;
   if(!reducedMotion&&a.revealAt!=null){
     const t=Math.min(1,(a.clock-a.revealAt)/1.6);scale*=1+.44*t*t*(3-2*t);
   }
-  const desired=Math.max(fit,s.slen*(chase?1.22:.92))*scale;
+  // On a reversal limit the retreat, then slide the subject to the safe
+  // edge. It stays in shot even when its opponent races behind the lens.
+  const {tx,ty,left,edge,below,high}=frame,fit=Math.min(pair.fit,frame.fit*2.45);
+  const composed=fit+Math.min(fit*.29,(pair.placed-fit)*(wide?1:.48));
+  const desired=Math.max(composed,s.slen*(chase?1.08:.80))*scale;
   if(reset){a.range=desired;a.rangeV=0;}else cinemaSpring(a,'range',desired,dt,4);
   // A new aspect ratio or a sudden breakaway needs clearance immediately.
-  const distance=Math.max(a.range,fit),shift=V.add(V.mul(right,x),V.mul(up,y));
-  const focus=V.add(center,V.mul(shift,distance)),eye=V.add(focus,V.mul(out,distance));
+  const distance=Math.max(a.range,fit);
+  const aimX=Math.max(pair.left-distance*tx,Math.min(pair.edge+distance*tx,x*distance));
+  const aimY=Math.max(pair.below-distance*ty,Math.min(pair.high+distance*ty,y*distance));
+  const dx=Math.max(left-distance*tx,Math.min(edge+distance*tx,aimX));
+  const dy=Math.max(below-distance*ty,Math.min(high+distance*ty,aimY));
+  const focus=V.add(center,V.add(V.mul(right,dx),V.mul(up,dy))),eye=V.add(focus,V.mul(out,distance));
   return {focus,eye,far:distance+Math.max(s.slen,partner?.slen||0)*3};
 }
 function cinemaStart(a,shot,live,now){
@@ -20973,9 +21238,10 @@ function cinemaStart(a,shot,live,now){
   a.height=a.kind==='top'?1.32:a.members.length?.44:a.exchange?.13:a.kind==='chase'?.16:a.kind==='capital'?.29:.34;
   a.angleOffset=0;
   const baseHeight=a.height;
-  const scout=!a.alone&&!a.members.length&&!a.exchange&&(a.kind!=='chase'||!other)&&!cinemaInteriorKind(a.kind);
-  const options=scout?[[0,0],[.38,-.17],[-.38,-.12],[.62,.10],[-.62,.16],[.1,-.35]]:
-    [[0,0],[0,-.22],[.22,.19],[-.22,.19],[.55,.32],[-.55,.6],[1.1,1]];
+  const scout=!a.alone&&!a.members.length&&!cinemaInteriorKind(a.kind);
+  const paired=a.exchange||a.kind==='chase'&&other;
+  const options=paired?[[0,0],[0,.08],[0,-.08],[-.04,.04],[.04,.02]]:
+    [[0,0],[.38,-.17],[-.38,-.12],[.62,.10],[-.62,.16],[.1,-.35],[.69,.42],[-.64,.40]];
   let layout,best=null;
   for(const [offset,lift] of options){
     a.angleOffset=offset*a.travel;a.height=baseHeight+lift;layout=cinemaLayout(a,now,0,true);
@@ -20984,6 +21250,11 @@ function cinemaStart(a,shot,live,now){
     if(!scout)break;
     const score=cinemaCompany(a,layout,live,now);
     if(!best||score>best.score)best={angleOffset:a.angleOffset,height:a.height,score};
+  }
+  // A nearby world or a crossing hull can obscure an entire close orbit.
+  if(!best&&scout&&paired)for(const [offset,lift] of [[0,-.22],[.22,.19],[-.22,.19],[.55,.32],[-.55,.6],[1.1,1]]){
+    a.angleOffset=offset*a.travel;a.height=baseHeight+lift;layout=cinemaLayout(a,now,0,true);
+    if(!cinemaObstructed(a,layout.eye,layout.focus,live,now))break;
   }
   if(best){a.angleOffset=best.angleOffset;a.height=best.height;layout=cinemaLayout(a,now,0,true);}
   a.scanAt=a.clock+.65;
@@ -21164,6 +21435,7 @@ function pilotStep(s,now,dt){
   batteryFire(s,now,dt);
   if(keys.has(' ')){pilotFire(s,now);layeredFire(s,now,pilotTarget(s)?.t||null);}
   else s.pilotWeapon=now<(s.pilotShot||0)?'RECHARGING':'READY';
+  for(const k of flightTaps){flightTaps.delete(k);releaseFlightKey(k);}
 
   leakHullDust(s,now);
 }
@@ -21176,31 +21448,204 @@ function updateCrewPortrait(now,force=false){
   const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   window.ArmadaCrew.draw(canvas,profile,state,reduced?0:now);
 }
-function drawFlightHUD(now){
-  if(pilotId==null||now<flightFrameAt)return;flightFrameAt=now+.08;const s=ships[pilotId];if(!s||s.dead)return;
-  const target=pilotTarget(s),canvas=document.getElementById('flightInstruments'),c=canvas.getContext('2d');
-  document.getElementById('flightReadouts').textContent='SPEED  '+Math.round(Math.hypot(...trafficVelocity(s)))+' m/s\nTHROTTLE  '+Math.round(s.pilotThrottle*100)+'%\nBOOST  '+Math.round((s.pilotBoost??1)*100)+'%'+(s.pilotBoosting?'  BURN':'')+'\nHULL  '+Math.max(0,Math.round(s.hp/s.hpMax*100))+'%';
-  const nearWorld=worldClearance([s.x,s.y,s.z]);if(nearWorld)document.getElementById('flightReadouts').textContent+='\n'+(s.pilotCruise?'CRUISE':'C · CRUISE')+'\n'+nearWorld.body.name+'\n'+Math.max(0,nearWorld.distance/1000).toFixed(1)+' km to surface';
-  document.getElementById('flightReadouts').textContent+='\nWEAPONS  '+(now-(s.lastFire??-100)<.12?'FIRING':s.pilotWeapon||'READY');
-  const aim=target&&target.dot>.92;document.getElementById('flightTarget').textContent=target?target.t.meta.desig+'\n'+Math.round(target.distance)+' m · '+Math.max(0,Math.round(target.t.hp/target.t.hpMax*100))+'% hull\n'+(aim?'IN FIRING ARC · Space':'TURN TO TARGET'):'MANUAL FIRE · Hold Space\nT · cycle targets';
-  if(!c||!c.clearRect)return;const w=Math.min(1280,cvs.width),h=Math.round(w*cvs.height/cvs.width);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}c.clearRect(0,0,w,h);c.strokeStyle='#a7ced4';c.fillStyle='#c2dde1';c.lineWidth=1;c.font='12px monospace';
-  c.save();c.translate(w/2,h/2);c.rotate((s.roll||0)*.6);
-  for(let deg=-60;deg<=60;deg+=15){const y=(s.pitch-deg*Math.PI/180)*h*.7;if(Math.abs(y)>h*.25)continue;c.globalAlpha=deg===0?.8:.35;c.beginPath();c.moveTo(-95,y);c.lineTo(-35,y);c.moveTo(35,y);c.lineTo(95,y);c.stroke();c.fillText(String(deg),102,y+4);}c.restore();c.globalAlpha=.8;
-  c.fillText('HDG '+String(Math.round((s.yaw*180/Math.PI%360+360)%360)).padStart(3,'0'),w/2-32,h*.16);
-  if(target){const m=mat(),t=target.t,cw=m[3]*t.x+m[7]*t.y+m[11]*t.z+m[15],px=(m[0]*t.x+m[4]*t.y+m[8]*t.z+m[12])/Math.max(1,Math.abs(cw)),py=(m[1]*t.x+m[5]*t.y+m[9]*t.z+m[13])/Math.max(1,Math.abs(cw));
-   const x=Math.max(w*.12,Math.min(w*.88,w/2+px*w/2)),y=Math.max(h*.2,Math.min(h*.75,h/2-py*h/2));c.strokeStyle=aim?'#f3cb87':'#9fb4c6';c.strokeRect(x-13,y-13,26,26);if(cw<0)c.fillText('BEHIND',x-22,y+29);
-  }c.globalAlpha=1;
+function helmText(id,value){
+  const out=document.getElementById(id);
+  if(out.textContent!==value)out.textContent=value;
 }
-cvs.addEventListener('pointerdown',e=>{if(pilotId==null||battleMenuOpen())return;helmPointer.id=e.pointerId;helmPointer.ox=e.clientX;helmPointer.oy=e.clientY;cvs.setPointerCapture(e.pointerId);});
-cvs.addEventListener('pointermove',e=>{if(pilotId==null||battleMenuOpen()||helmPointer.id!==e.pointerId)return;helmPointer.x=Math.max(-1,Math.min(1,(e.clientX-helmPointer.ox)/100));helmPointer.y=Math.max(-1,Math.min(1,(helmPointer.oy-e.clientY)/100));});
-function releaseHelmPointer(){helmPointer.id=null;helmPointer.x=helmPointer.y=0;}
-cvs.addEventListener('pointerup',releaseHelmPointer);cvs.addEventListener('pointercancel',releaseHelmPointer);cvs.addEventListener('lostpointercapture',releaseHelmPointer);
-document.getElementById('flightCruise').onclick=()=>{if(pilotId!=null){const s=ships[pilotId];s.pilotCruise=!s.pilotCruise;s.pilotThrottle=1;}};
-document.getElementById('flightNext').onclick=()=>{if(pilotId!=null)pilotTarget(ships[pilotId],true);};document.getElementById('flightExit').onclick=leaveHelm;document.getElementById('helmLeave').onclick=leaveHelm;
-addEventListener('blur',()=>{keys.clear();releaseHelmPointer();});
+function helmMeter(id,ratio,warning=false){
+  const el=document.getElementById(id),value=Math.max(0,Math.min(100,Math.round(100*ratio)))+'%';
+  const label=el.querySelector('span');
+  if(label&&label.textContent!==value){label.textContent=value;el.style.setProperty('--level',value);}
+  el.classList.toggle('critical',warning);
+}
+// Measure safe-area insets and controls only when their layout changes.
+let flightLayout=null;
+function helmLayout(w,h,tracking){
+  if(flightLayout?.w===w&&flightLayout.h===h&&flightLayout.tracking===tracking)return flightLayout;
+  const masks=[];
+  let bottom=h*.23;
+  for(const el of document.querySelectorAll('#flightReadouts,#flightTarget,#flightBearing,#flightStatus,.helmPad')){
+    const r=el.getBoundingClientRect();
+    if(!r.width||!Number.isFinite(r.right))continue;
+    masks.push(r);
+    if(el.id==='flightStatus')bottom=Math.min(bottom,Math.max(32,r.top-h/2-18));
+  }
+  return flightLayout={w,h,tracking,masks,bottom};
+}
+// Draw instruments in CSS pixels, independent of adaptive 3D resolution.
+// A bracket always marks the actual projection. Off-screen bearings use a
+// chevron instead, so a clipped position never looks like a ship to aim at.
+function drawFlightInstruments(s,target,aim){
+  const canvas=document.getElementById('flightInstruments'),c=canvas.getContext('2d');
+  if(!c?.clearRect)return;
+  const w=innerWidth,h=innerHeight,k=Math.min(devicePixelRatio||1,2,Math.sqrt(2200000/(w*h)));
+  const cw=Math.round(w*k),ch=Math.round(h*k);
+  if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}
+  c.setTransform(cw/w,0,0,ch/h,cw/2,ch/2);
+  c.clearRect(-w/2,-h/2,w,h);
+  c.strokeStyle=c.fillStyle='#b5e3f9';c.lineWidth=1;c.font='12px monospace';
+  const {masks,bottom}=helmLayout(w,h,!!target);
+  const span=w<h?Math.min(90,w*.19):Math.min(90,Math.max(52,w/2-254));
+  c.save();c.rotate(s.roll||0);
+  for(let deg=-90;deg<=90;deg+=15){
+    const y=(s.pitch-deg*Math.PI/180)*h*.7;
+    if(y< -h*.23||y>bottom)continue;
+    c.globalAlpha=deg===0?.78:.46;
+    c.beginPath();c.moveTo(-span,y);c.lineTo(-31,y);c.moveTo(31,y);c.lineTo(span,y);c.stroke();
+    c.fillText(String(deg),span+6,y+4);
+  }
+  c.restore();
+  c.save();
+  c.shadowColor='#021222';c.shadowBlur=4;
+  c.strokeStyle=c.fillStyle='#e6faff';c.lineWidth=1.6;
+  c.beginPath();c.moveTo(-19,0);c.lineTo(-7,0);c.moveTo(7,0);c.lineTo(19,0);
+  c.moveTo(0,7);c.lineTo(0,13);c.stroke();
+  c.beginPath();c.arc(0,0,1.7,0,Math.PI*2);c.fill();
+  if(target){
+    const m=mat(),t=target.t,depth=m[3]*t.x+m[7]*t.y+m[11]*t.z+m[15];
+    const x=(m[0]*t.x+m[4]*t.y+m[8]*t.z+m[12])*w/2/Math.max(.01,Math.abs(depth));
+    const y=-(m[1]*t.x+m[5]*t.y+m[9]*t.z+m[13])*h/2/Math.max(.01,Math.abs(depth));
+    c.strokeStyle=c.fillStyle=aim?'#ffcf76':'#ffe5b2';c.lineWidth=2;
+    const obscured=masks.some(r=>x+w/2>r.left-15&&x+w/2<r.right+15&&y+h/2>r.top-15&&y+h/2<r.bottom+15);
+    if(depth>0&&!obscured&&Math.abs(x)<w/2-18&&Math.abs(y)<h/2-18){
+      c.translate(x,y);
+      c.beginPath();
+      for(let i=0;i<4;i++){
+        c.moveTo(-14,-7);c.lineTo(-14,-14);c.lineTo(-7,-14);c.rotate(Math.PI/2);
+      }
+      c.stroke();
+    }else{
+      const angle=Math.atan2(y,x);
+      const radius=Math.min(w*.34,h*.22);
+      c.rotate(angle);c.translate(Math.min(radius,bottom/Math.max(.01,Math.sin(angle))),0);
+      c.beginPath();c.moveTo(9,0);c.lineTo(-5,-7);c.lineTo(-2,0);c.lineTo(-5,7);c.closePath();c.fill();
+    }
+  }
+  c.restore();
+}
+function drawFlightHUD(now){
+  if(pilotId==null||now<flightFrameAt)return;
+  flightFrameAt=now+.08;
+  const s=ships[pilotId];if(!s||s.dead)return;
+  const target=pilotTarget(s),aim=target&&target.dot>.92;
+  const world=worldClearance([s.x,s.y,s.z]),f=battleAI.bodyDirection(s,[1,0,0]);
+  const heading=(Math.round(Math.atan2(f[2],f[0])*180/Math.PI)+360)%360;
+  helmText('flightHeading',String(heading).padStart(3,'0')+'°');
+  helmText('flightShip',s.meta.desig);
+  helmText('flightSpeed',String(Math.round(Math.hypot(...trafficVelocity(s)))));
+  helmMeter('flightHull',s.hp/s.hpMax,s.hp/s.hpMax<.3);
+  helmMeter('flightThrottle',s.pilotThrottle);
+  helmMeter('flightReserve',s.pilotBoost??1,!!s.pilotBoostLock);
+  helmText('flightWorld',world?world.body.name+'\n'+Math.max(0,world.distance/1000).toFixed(1)+' km to surface':'');
+  document.getElementById('flightTarget').classList.toggle('manual',!target);
+  document.getElementById('flightEnemyHull').hidden=!target;
+  if(target)helmMeter('flightEnemyHull',target.t.hp/target.t.hpMax);
+  helmText('flightMark',target?target.t.meta.desig:'MANUAL FIRE');
+  helmText('flightRange',target?Math.round(target.distance)+' m':'No target');
+  helmText('flightArc',!target?'':aim?'In firing arc':target.dot<0?'Target behind':'Turn to target');
+  document.getElementById('flightCruise').setAttribute('aria-pressed',String(!!s.pilotCruise));
+  const drive=keys.has('x')?'Braking':s.pilotDrift?'Drifting':s.pilotBoosting?'Boosting':
+    keys.has('shift')&&s.pilotBoostLock?'Release boost':keys.has('shift')&&s.pilotThrottle<=.05?'Raise throttle':s.pilotCruise?'Cruise':'';
+  helmText('flightDrive',drive);
+  const firing=now-(s.lastFire??-100)<.12&&s.pilotShot>now;
+  helmText('flightWeapons',firing?'Firing':s.pilotWeapon==='READY'||!s.pilotWeapon?'Weapons ready':s.pilotWeapon);
+  document.getElementById('flightWeapons').classList.toggle('firing',firing);
+  const ready=now<s.pilotShot?Math.max(0,1-(s.pilotShot-now)/Math.max(.01,s.cool)):1;
+  document.getElementById('flightFire').style.setProperty('--ready',String(Math.round(100*ready)));
+  drawFlightInstruments(s,target,aim);
+}
+// One pointer owns the stick until release. Other fingers can hold actions
+// without changing the steering origin, even if a touch slips onto the sky.
+const flightStick=document.getElementById('flightStick'),flightGrip=document.getElementById('flightGrip');
+const flightContacts=new Map(),flightTaps=new Set(),flightKeyboard=new Set();
+function moveHelmPointer(e){
+  if(helmPointer.id!==e.pointerId||pilotId==null||battleMenuOpen())return;
+  const dx=e.clientX-helmPointer.ox,dy=helmPointer.oy-e.clientY;
+  const dist=Math.hypot(dx,dy),travel=helmPointer.travel;
+  // The pad reaches full throw under one thumb. Keep the original sky drag.
+  const scale=travel?Math.min(1,Math.max(0,(dist-4)/(travel-4)))/Math.max(1,dist):.01;
+  const x=helmPointer.x=Math.max(-1,Math.min(1,dx*scale)),y=helmPointer.y=Math.max(-1,Math.min(1,dy*scale));
+  const offset=42/Math.max(1,Math.hypot(x,y));
+  flightGrip.style.transform='translate('+x*offset+'%,'+(-y*offset)+'%)';
+}
+function startHelmPointer(e){
+  if(pilotId==null||battleMenuOpen()||helmPointer.id!=null)return;
+  const pad=e.currentTarget===flightStick?flightStick.getBoundingClientRect():null;
+  helmPointer.id=e.pointerId;helmPointer.owner=e.currentTarget;
+  helmPointer.ox=pad?pad.left+pad.width/2:e.clientX;helmPointer.oy=pad?pad.top+pad.height/2:e.clientY;
+  helmPointer.travel=pad?Math.max(12,pad.width*.37):0;
+  e.currentTarget.setPointerCapture(e.pointerId);
+  flightStick.classList.add('held');moveHelmPointer(e);
+}
+function releaseHelmPointer(e){
+  if(e&&helmPointer.id!==e.pointerId)return;
+  const {id,owner}=helmPointer;
+  helmPointer.id=helmPointer.owner=null;helmPointer.x=helmPointer.y=0;
+  flightStick.classList.remove('held');flightGrip.style.transform='';
+  if(owner&&id!=null)try{owner.releasePointerCapture(id);}catch{}
+}
+for(const el of [cvs,flightStick]){
+  el.addEventListener('pointerdown',startHelmPointer);
+  el.addEventListener('pointermove',moveHelmPointer);
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,releaseHelmPointer);
+}
+function releaseFlightKey(k){
+  for(const {button} of flightContacts.values())if(button.dataset.flight===k)return;
+  if(!flightKeyboard.has(k)&&!flightTaps.has(k))keys.delete(k);
+}
+function releaseFlightButton(e){
+  const held=flightContacts.get(e.pointerId);
+  if(!held||held.button!==e.currentTarget)return;
+  flightContacts.delete(e.pointerId);
+  const {button,frame}=held,k=button.dataset.flight;
+  // A quick tap between two simulation steps still gets one input sample.
+  if(e.type==='pointerup'&&frame===simFrame)flightTaps.add(k);
+  for(const contact of flightContacts.values())if(contact.button===button)return;
+  button.classList.remove('held');releaseFlightKey(k);
+}
+function cancelFlightInput(){
+  releaseHelmPointer();
+  for(const [id,{button}] of flightContacts){
+    button.classList.remove('held');
+    try{button.releasePointerCapture(id);}catch{}
+  }
+  flightContacts.clear();flightKeyboard.clear();flightTaps.clear();keys.clear();
+}
+for(const button of document.querySelectorAll('[data-flight]')){
+  button.onpointerdown=e=>{
+    if(pilotId==null||battleMenuOpen())return;
+    e.preventDefault();button.setPointerCapture(e.pointerId);
+    flightContacts.set(e.pointerId,{button,frame:simFrame});
+    button.classList.add('held');keys.add(button.dataset.flight);
+  };
+  button.onpointerup=button.onpointercancel=button.onlostpointercapture=releaseFlightButton;
+  button.onclick=e=>{
+    if(e.detail===0&&pilotId!=null&&!battleMenuOpen()){
+      keys.add(button.dataset.flight);flightTaps.add(button.dataset.flight);
+    }
+  };
+}
+function toggleFlightCruise(){
+  if(pilotId==null||battleMenuOpen())return;
+  const s=ships[pilotId];s.pilotCruise=!s.pilotCruise;s.pilotThrottle=1;
+  document.getElementById('flightCruise').setAttribute('aria-pressed',String(s.pilotCruise));
+  flightFrameAt=0;
+}
+function bindFlightTap(id,action){
+  const button=document.getElementById(id);
+  button.onclick=action;
+  // Browsers omit click for a second finger while the first is dragging.
+  button.onpointerup=e=>{if(e.pointerType==='touch'&&e.isPrimary===false)action();};
+}
+bindFlightTap('flightCruise',toggleFlightCruise);
+bindFlightTap('flightNext',()=>{
+  if(pilotId!=null&&!battleMenuOpen()){pilotTarget(ships[pilotId],true);flightFrameAt=0;}
+});
+document.getElementById('flightExit').onclick=leaveHelm;
+addEventListener('blur',cancelFlightInput);
+addEventListener('orientationchange',()=>{if(pilotId!=null)cancelFlightInput();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&pilotId!=null)cancelFlightInput();});
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{closeOptions();dismissWorldPanel();setWatchView(b.dataset.view);};
-for(const b of document.querySelectorAll('[data-flight]')){b.onpointerdown=e=>{e.preventDefault();keys.add(b.dataset.flight);b.setPointerCapture(e.pointerId);};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.flight);}
-addEventListener('blur',()=>keys.clear());
 /* pointer + pinch */
 let pdown=null,pmoved=false,tapAt=0;
 const ptrs=new Map();
@@ -21288,7 +21733,8 @@ addEventListener("keydown",e=>{
   if(pilotId!=null&&[' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
   if(COSMOS&&!e.repeat&&COSMOS.key(k,e))return;
   keys.add(k);
-  if(pilotId!=null&&k==='c'&&!e.repeat){const s=ships[pilotId];s.pilotCruise=!s.pilotCruise;s.pilotThrottle=1;}
+  if(pilotId!=null)flightKeyboard.add(k);
+  if(pilotId!=null&&k==='c'&&!e.repeat)toggleFlightCruise();
   if(pilotId!=null&&k==='t'&&!e.repeat)pilotTarget(ships[pilotId],true);
   if(pilotId==null&&sel==null&&["w","a","s","d","q","e"].includes(k))watchMode="free";
   if(k==="n")openPicker();
@@ -21320,7 +21766,11 @@ addEventListener("keydown",e=>{
     else setWatchView("broadcast");
   }
 });
-addEventListener("keyup",e=>keys.delete(e.code==='Space'?' ':e.key.toLowerCase()));
+addEventListener("keyup",e=>{
+  const k=e.code==='Space'?' ':e.key.toLowerCase();
+  if(pilotId==null)keys.delete(k);
+  else{flightKeyboard.delete(k);releaseFlightKey(k);}
+});
 /* five seconds parked after the war begins; the first flight key ends it.
    Tribute opens on the muster sheet, so the clock does not start on load. */
 const wasdHint=(()=>{
@@ -21509,9 +21959,7 @@ function battleMenuOpen(){
 }
 function dismissWorldPanel(){return typeof COSMOS!=="undefined"&&COSMOS?.dismissPanel?.()||false;}
 function cancelBattleInput(){
-  keys.clear();
-  const helmId=helmPointer.id;releaseHelmPointer();
-  if(helmId!=null)try{cvs.releasePointerCapture(helmId);}catch(e){}
+  cancelFlightInput();
   for(const id of ptrs.keys())try{cvs.releasePointerCapture(id);}catch(e){}
   ptrs.clear();pdown=null;pinch0=null;pmoved=false;
 }
@@ -22646,62 +23094,218 @@ function escapeHtml(t){return String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"
 
 /* ---------- end of battle ---------- */
 function battleSummary(){
-  const alive=[0,0];for(const s of ships)if(!s.dead&&s.vao)alive[s.side]++;
-  const m=BC.mvp(ships,bc.log),ms=m?ships[m.id]:null;
-  const place=starSystem?.name||null;
+  // The result dialog may be delayed by a menu, slow motion or a replay. Use the
+  // logged finish, including the kill that follows a flagship event in the same tick.
+  const finish=bc.log.events.find(e=>e.type==="victory")?.t??battleTime;
+  const events=bc.log.events.filter(e=>e.t<=finish).map(e=>({...e,t:Math.max(0,e.t-warT0)}));
+  const alive=[0,0],lost=[0,0],jumped=[0,0];
+  for(const s of ships){
+    if(!s.dead||s.deadT>finish)alive[s.side]++;
+    else if(s.jumped)jumped[s.side]++;
+    else lost[s.side]++;
+  }
+  const m=BC.mvp(ships,{events}),ms=m?ships[m.id]:null;
   const st=battleAI.story,o=st.ready?st.objective:null;
-  return {names:[SIDE_NAME[0],SIDE_NAME[1]].map(fleetTitle),place,duration:Math.max(0,battleTime-warT0),winner,alive,spawned:spawned.slice(),
-    lost:[spawned[0]-alive[0]-escaped[0],spawned[1]-alive[1]-escaped[1]],escaped:escaped.slice(),mvp:ms,mvpName:ms?(ms.callsign||shortName(ms)):null,mvpKills:m?m.kills:0,
-    mvpAce:ms&&ms.ace?ms.ace:null,sides:[0,1].map(i=>sideWord(i,true)),plans:st.ready?st.sides.map(x=>x.plan&&x.plan.kind):null,
-    firstPlans:bc.plan?bc.plan.first:null,objective:o?o.kind:null,reason:winReason};
+  const S={names:SIDE_NAME.map(fleetTitle),allies:allyRace.map(r=>r>=0?fleetTitle(RACE_DEFS[r].name):null),
+    races:sideRace.slice(),place:starSystem?.name||null,duration:Math.max(0,finish-warT0),winner,alive,spawned:spawned.slice(),
+    lost,escaped:jumped,mvp:ms,mvpName:ms?(ms.callsign||shortName(ms)):null,mvpKills:m?m.kills:0,
+    mvpAce:ms?.ace||null,sides:[0,1].map(i=>sideWord(i,true)),plans:st.ready?st.sides.map(x=>x.plan?.kind):null,
+    firstPlans:bc.plan?.first||null,objective:o?.kind||null,reason:winReason,seed:warSeed>>>0,prediction:bc.prediction,
+    headline:VICTORY_LINE[winReason]||VICTORY_LINE.annihilation,detail:""};
+  const foe=1-winner;
+  if(winReason==="station"&&o?.progress)S.detail="Station control · "+Math.round(o.progress[winner])+" to "+Math.round(o.progress[foe]);
+  else if(winReason==="convoy"&&o?.need)S.detail=o.saved+" of "+o.need+" required convoy ships made the jump.";
+  else if(winReason==="withdrawal")S.detail=jumped[foe]+" enemy ship"+(jumped[foe]===1?"":"s")+" withdrew.";
+  else{
+    // A fatal hit can land after the story queue was drained for this step.
+    const enemyFlag=e=>e.type==="flagshipDown"&&e.side===foe;
+    const flag=bc.log.events.find(enemyFlag)||st.events.find(enemyFlag);
+    const last=events.filter(e=>/kill|Kill/.test(e.type)&&e.side===foe&&(winReason!=="flagship"||e.ship===flag?.ship)).pop();
+    if(last){
+      S.detail=last.name+(last.byName?" fell to "+last.byName:" was lost")+".";
+      S.finalLoss=last;
+    }
+  }
+  S.location=[S.place,BC.fmt(S.duration)].filter(Boolean).join(" · ");
+  S.mvpLabel=(S.mvpName||"")+(S.mvpAce?" “"+S.mvpAce+"”":"");
+  S.killCount=S.mvpKills+" kill"+(S.mvpKills===1?"":"s");
+  S.story=BC.story({events},S,bc.momentum).slice(1,-1);
+  return S;
 }
-function hideEndCard(){const el=document.getElementById("bcEnd");if(el)el.hidden=true;document.body.classList.remove("ending");}
+// Copy once immediately after WebGL presents the winning frame. Keep the same
+// still for the dialog, a later download, and the return from a highlight.
+let endPhoto=null;
+function captureBattleResult(){
+  bc.summary=battleSummary();
+  const scale=Math.min(1,1600/Math.max(cvs.width,cvs.height));
+  const c=document.createElement("canvas");
+  c.width=Math.max(1,Math.round(cvs.width*scale));c.height=Math.max(1,Math.round(cvs.height*scale));
+  c.setAttribute("aria-hidden","true");
+  const g=c.getContext("2d");if(!g)return;
+  g.drawImage(cvs,0,0,c.width,c.height);endPhoto=c;
+  const loss=bc.summary.finalLoss;
+  if(loss&&onScreen(loss)){
+    const {x,y,z}=loss,m=mat(),w=m[3]*x+m[7]*y+m[11]*z+m[15];
+    const px=.5+.5*(m[0]*x+m[4]*y+m[8]*z+m[12])/w,py=.5-.5*(m[1]*x+m[5]*y+m[9]*z+m[13])/w;
+    bc.summary.focus=[px,py];
+    c.style.objectPosition=px*100+"% "+py*100+"%";
+  }
+}
+function hideEndCard(){
+  const el=document.getElementById("bcEnd");
+  if(el)el.hidden=true;
+  if(!bc.summary){endPhoto=null;bc.returnPaused=false;if(el)el.innerHTML="";}
+  else bc.audio?.freeze?.(warClock.paused);
+  document.body.classList.remove("ending");
+}
 function showEndCard(){
-  const el=document.getElementById("bcEnd");if(!el||winner==null||!bc.log)return;
-  if(!el.hidden)return;
+  const el=document.getElementById("bcEnd");if(!el||winner==null||!bc.log||!el.hidden)return;
   if(battleMenuOpen()){bc.afterReplayCard=true;return;}
-  closeOptions();closeHelp();dismissWorldPanel();cancelBattleInput();
-  const S=battleSummary();bc.summary=S;
-  const lines=BC.story(bc.log,S,bc.momentum);
-  const called=bc.prediction==null?"":bc.prediction===winner?"<p class=\"bcCall ok\">You called it.</p>":"<p class=\"bcCall\">You called "+escapeHtml(S.names[bc.prediction])+". Not this time.</p>";
+  setNoUi(false);closeOptions();closeHelp();dismissWorldPanel();cancelBattleInput();
+  if(bc.returnPaused){warClock.setRate(0);syncPauseButton();bc.returnPaused=false;}
+  bc.audio?.freeze?.(true);
+  const S=bc.summary??(bc.summary=battleSummary()),jumped=S.escaped.some(Boolean);
+  const called=S.prediction==null?"":S.prediction===S.winner?'<p class="bcCall ok">You called it.</p>':
+    '<p class="bcCall">Your pick · '+escapeHtml(S.names[S.prediction])+'</p>';
   const mvp=S.mvp,crew=mvp&&window.ArmadaCrew?.profile(mvp.seed??mvp.id,mvp.race,mvp.meta?.klass||"");
-  el.innerHTML="<div class=\"bcEndPanel\"><div class=\"dialogHeader\"><h2>Battle result</h2><button type=\"button\" data-end=\"close\">Close</button></div><div class=\"dialogBody\"><div class=\"eyebrow\">"+BC.fmt(S.duration)+(S.place?" · "+escapeHtml(S.place):"")+"</div><h2>"+escapeHtml(S.names[winner])+" "+escapeHtml((VICTORY_LINE[S.reason]||VICTORY_LINE.annihilation).toLowerCase())+"</h2>"+called+
-    "<div class=\"bcLosses\"><span>"+SIDE_SHAPE[0]+" "+escapeHtml(S.names[0])+" lost "+S.lost[0]+" of "+S.spawned[0]+(S.escaped[0]?", "+S.escaped[0]+" withdrew":"")+"</span><span>"+SIDE_SHAPE[1]+" "+escapeHtml(S.names[1])+" lost "+S.lost[1]+" of "+S.spawned[1]+(S.escaped[1]?", "+S.escaped[1]+" withdrew":"")+"</span></div>"+
-    (mvp?"<div class=\"bcMvp\"><canvas id=\"bcMvpPortrait\" width=\"260\" height=\"150\" aria-label=\"MVP captain\"></canvas><div><div class=\"eyebrow\">MVP"+(S.mvpAce?" · ace":"")+"</div><b>"+escapeHtml(S.mvpName+(S.mvpAce?" “"+S.mvpAce+"”":""))+"</b><div>"+escapeHtml(shipClass(mvp))+" · "+S.mvpKills+" kill"+(S.mvpKills===1?"":"s")+"</div>"+(crew?"<div>"+escapeHtml(crew.role+" "+crew.name)+"</div>":"")+"<div class=\"bcRecord\">"+escapeHtml(BC.serviceRecord(mvp.seed??mvp.id,mvp.meta?.klass))+"</div></div></div>":"")+
-    "<ol class=\"bcStory\">"+lines.map(l=>"<li>"+escapeHtml(l)+"</li>").join("")+"</ol>"+
-    "<div class=\"bcEndButtons\"><button type=\"button\" data-end=\"highlights\">▶ Highlights</button><button type=\"button\" data-end=\"replay\">↺ Last moment</button><button type=\"button\" data-end=\"png\">Save card</button>"+(typeof MediaRecorder!=="undefined"?"<button type=\"button\" data-end=\"webm\">Record clip</button>":"")+
-    "<button type=\"button\" data-end=\"copy\">Copy battle link</button><button type=\"button\" data-end=\"restart\">Rematch</button><button type=\"button\" data-end=\"next\" class=\"primary\">Next war</button><button type=\"button\" data-end=\"choose\">Choose fleets</button></div></div></div>";
+  const rows=S.names.map((name,i)=>`<tr class="${i===S.winner?"won":""}">
+    <th scope="row"><span class="fleet">${fleetEmblem(S.races[i],32)}<span>${escapeHtml(name)}${S.allies[i]?"<small>+ "+escapeHtml(S.allies[i])+"</small>":""}</span></span></th>
+    <td>${S.spawned[i]}</td><td>${S.lost[i]}</td>${jumped?"<td>"+S.escaped[i]+"</td>":""}<td>${S.alive[i]}</td></tr>`).join("");
+  const range=bc.ring?.range(),noReplay=!range||range[1]-range[0]<2,noClips=!bc.reel?.clips.length;
+  el.innerHTML=`<div class="bcEndPanel">
+    <div class="dialogHeader"><h2><img src="assets/tribute/orbit.svg" width="30" height="25" alt="">Battle result</h2><button type="button" data-end="close">Close</button></div>
+    <div class="dialogBody">
+      <div class="bcFinale"><div class="eyebrow">${escapeHtml(S.location)}</div>
+        <h3>${escapeHtml(S.names[S.winner])} <span>${escapeHtml(S.headline)}</span></h3>
+        ${S.detail?"<p>"+escapeHtml(S.detail)+"</p>":""}</div>
+      ${called}
+      <table class="bcLosses" aria-label="Fleet results"><thead><tr><th>Fleet</th><th>Sent</th><th>Lost</th>${jumped?"<th>Jumped</th>":""}<th>Left</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="bcEndButtons">
+        <button type="button" data-end="png" aria-live="polite">Save card</button><button type="button" data-end="copy">Copy battle link</button>
+        <button type="button" data-end="highlights" ${noClips?"disabled":""}>Highlights</button>
+        <button type="button" data-end="replay" ${noReplay?"disabled":""}>Last moment</button>
+        ${typeof MediaRecorder!=="undefined"?'<button type="button" data-end="webm" '+(noClips?"disabled":"")+'>Record clip</button>':""}
+      </div>
+      ${mvp?`<div class="bcMvp">
+        ${crew?'<canvas id="bcMvpPortrait" width="260" height="150" aria-label="MVP captain"></canvas>':""}
+        <div><div class="eyebrow">MVP · ${escapeHtml(S.killCount)}</div><b>${escapeHtml(S.mvpLabel)}</b>
+        <div>${escapeHtml(shipClass(mvp))}</div>${crew?"<div>"+escapeHtml(crew.role+" "+crew.name)+"</div>":""}</div></div>`:""}
+      <details class="bcStory"><summary>Battle log</summary>
+        ${S.story.map(l=>"<p>"+escapeHtml(l)+"</p>").join("")}
+        ${mvp?'<p class="bcRecord">'+escapeHtml(S.mvpName+" · "+BC.serviceRecord(mvp.seed??mvp.id,mvp.meta?.klass))+"</p>":""}
+        <div class="eyebrow">Battle #${S.seed}</div>
+      </details>
+    </div>
+    <div class="bcEndButtons bcContinue"><button type="button" data-end="choose">Choose fleets</button>
+      <button type="button" data-end="restart">Rematch</button><button type="button" data-end="next" class="primary">Next war</button></div>
+  </div>`;
+  if(endPhoto)el.querySelector(".bcFinale")?.appendChild(endPhoto);
   bc.endDone=true;bc.afterReplayCard=false;el.hidden=false;document.body.classList.add("ending");
   el.querySelector('[data-end="close"]')?.focus?.();
   if(crew)try{window.ArmadaCrew.draw(document.getElementById("bcMvpPortrait"),crew,{fear:0,hull:mvp.hp/Math.max(1,mvp.hpMax),hit:0,firing:false},0);}catch(e){}
 }
 document.addEventListener?.("click",e=>{
-  const b=e.target.closest&&e.target.closest("[data-end]");if(!b)return;
+  const b=e.target.closest&&e.target.closest("[data-end]");if(!b||b.disabled)return;
   const k=b.dataset.end;ui("click");
   if(k==="close"){hideEndCard();document.getElementById("bCurate").focus?.();}
   else if(k==="highlights")playHighlights(false);
-  else if(k==="replay"){hideEndCard();instantReplay();bc.afterReplayCard=true;}
-  else if(k==="png")saveCard();
+  else if(k==="replay"){
+    hideEndCard();
+    const S=bc.summary,end=warT0+S.duration,loss=S.finalLoss,range=bc.ring?.range();
+    if(range&&end>=range[0]+1)startReplay({t0:end-6,t1:end+2,slowAt:end,label:"Last moment",
+      focus:loss?[loss.x,loss.y,loss.z]:null,subject:loss?.ship??actionCamera?.subject});
+    else instantReplay();
+    bc.afterReplayCard=true;
+  }
+  else if(k==="png")saveCard(b);
   else if(k==="webm")recordHighlights();
   else if(k==="copy")copyDeal(b);
   else if(k==="restart")playDeal(currentDeal);
   else if(k==="next"){hideEndCard();spectacleWar(true);}
   else if(k==="choose"){hideEndCard();openPicker();}
+  if(replayState&&warClock.paused){bc.returnPaused=true;warClock.setRate(1);syncPauseButton();}
 });
-let captureNext=null;
-function saveCard(){
-  captureNext=gl=>{
-    const S=bc.summary||battleSummary(),c=document.createElement("canvas");c.width=1200;c.height=630;const g=c.getContext("2d");
-    const ar=cvs.width/cvs.height,w=630*ar;g.drawImage(cvs,(1200-w)/2,0,w,630);
-    const grad=g.createLinearGradient(0,0,0,630);grad.addColorStop(0,"rgba(5,7,10,.1)");grad.addColorStop(.55,"rgba(5,7,10,.35)");grad.addColorStop(1,"rgba(5,7,10,.92)");g.fillStyle=grad;g.fillRect(0,0,1200,630);
-    g.fillStyle="#e8eef2";g.font="600 20px 'IBM Plex Mono',monospace";g.fillText("THE TRIBUTE WAR · "+BC.fmt(S.duration),48,60);
-    g.font="700 58px 'Saira Condensed',sans-serif";g.fillText((winner!=null?S.names[winner]+" holds the sky":S.names[0]+" vs "+S.names[1]).toUpperCase(),48,470);
-    g.font="500 22px 'IBM Plex Mono',monospace";g.fillStyle="#c5d0d6";
-    g.fillText(SIDE_SHAPE[0]+" "+S.names[0]+" lost "+S.lost[0]+"   "+SIDE_SHAPE[1]+" "+S.names[1]+" lost "+S.lost[1],48,515);
-    if(S.mvpName)g.fillText("MVP · "+S.mvpName+" · "+S.mvpKills+" kills",48,550);
-    g.fillStyle="#8fa0a8";g.font="500 18px 'IBM Plex Mono',monospace";g.fillText("johnbr0phy.github.io/orbital-yard · fan tribute, procedural ships",48,595);
-    c.toBlob(b=>{if(!b)return;const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="tribute-war.png";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);},"image/png");
+document.getElementById("bcEnd").addEventListener("keydown",e=>{
+  if(e.key!=="Tab")return;
+  const first=e.currentTarget.querySelector('[data-end="close"]'),last=e.currentTarget.querySelector('[data-end="next"]');
+  if(e.target===(e.shiftKey?first:last)){e.preventDefault();(e.shiftKey?last:first).focus();}
+});
+// Portrait prints use a taller composition so a phone-sized picture keeps its
+// subject and legible type. Both layouts fill the sheet with an undistorted crop.
+function drawBattleCard(S,photo,portrait){
+  const c=document.createElement("canvas"),W=c.width=portrait?1080:1200,H=c.height=portrait?1350:630;
+  const g=c.getContext("2d"),pad=48,gold="#ffc16d",white="#f4f8ff",blue="#bdd0e4",bg="#071321";
+  const rule=(x,y,w)=>{g.fillStyle="#99bbdd55";g.fillRect(x,y,w,2);};
+  const print=(t,x,y,size,color,max,style="600",align="left")=>{
+    const font=style==="display"?"700 "+size+"px 'Saira Condensed',system-ui":style==="mono"?"600 "+size+"px 'IBM Plex Mono',monospace":style+" "+size+"px system-ui";
+    g.font=font;g.fillStyle=color;g.textAlign=align;g.fillText(t,x,y,max);
   };
+  g.fillStyle=bg;g.fillRect(0,0,W,H);
+  if(photo){
+    const scale=Math.max(W/photo.width,H/photo.height),w=photo.width*scale,h=photo.height*scale;
+    const [x,y]=S.focus||[.5,.37];
+    g.drawImage(photo,(W-w)*x,(H-h)*y,w,h);
+  }
+  const shade=g.createLinearGradient(0,0,0,H);
+  shade.addColorStop(0,"#030914df");shade.addColorStop(.22,"#03091414");shade.addColorStop(.45,"#030914bd");
+  shade.addColorStop(.62,bg);g.fillStyle=shade;g.fillRect(0,0,W,H);
+  const mark=document.querySelector(".yardMark img"),top=portrait?85:61;
+  const logo=mark?.complete&&mark.naturalWidth;
+  if(logo)g.drawImage(mark,pad,top-35,48,40);
+  print("THE TRIBUTE WAR",pad+(logo?62:0),top,portrait?34:26,white,410,"mono");
+  print(S.location.toUpperCase(),W-pad,top,portrait?32:24,blue,W/2-pad,"mono","right");
+  const y=portrait?537:256;
+  g.shadowColor="#03080f";g.shadowBlur=12;
+  print(S.names[S.winner].toUpperCase(),pad,y,portrait?99:80,white,W-pad*2,"display");
+  print(S.headline,pad,y+(portrait?75:58),portrait?66:49,gold,W-pad*2,"display");
+  if(S.detail)print(S.detail,pad,y+(portrait?132:101),portrait?36:26,white,W-pad*2,"500");
+  g.shadowBlur=0;
+  const tableY=portrait?730:390,tableW=portrait||!S.mvp?W-2*pad:654;
+  rule(pad,tableY,W-2*pad);
+  const stats=[["Sent",S.spawned],["Lost",S.lost],...(S.escaped.some(Boolean)?[["Jumped",S.escaped]]:[]),["Left",S.alive]];
+  const step=portrait?124:80,first=pad+tableW-(stats.length-1)*step,label=tableY+(portrait?47:32);
+  print("FLEET",pad,label,portrait?28:19,blue,230,"mono");
+  stats.forEach(([name],j)=>print(name.toUpperCase(),first+step*j,label,portrait?27:19,blue,step-8,"mono","right"));
+  for(let i=0;i<2;i++){
+    const tone=i===S.winner?gold:white,row=label+(portrait?77:S.allies.some(Boolean)?38:51)+i*(portrait?98:66);
+    const w=first-step-pad;
+    print(SIDE_SHAPE[i],pad,row-2,portrait?29:19,raceColour(S.races[i]),32);
+    print(S.names[i],pad+(portrait?44:30),row,portrait?42:29,tone,w-(portrait?44:30));
+    if(S.allies[i])print("+ "+S.allies[i],pad+(portrait?44:30),row+(portrait?34:24),portrait?28:19,blue,w-(portrait?44:30),"500");
+    stats.forEach(([,v],j)=>print(v[i],first+step*j,row,portrait?44:30,tone,step-10,"600","right"));
+  }
+  if(S.mvp){
+    const face=document.getElementById("bcMvpPortrait"),x=portrait?pad:pad+tableW+36,base=portrait?1040:421;
+    const fw=portrait?236:126,fh=portrait?152:98;
+    if(portrait)rule(pad,base-22,W-2*pad);
+    if(face)g.drawImage(face,(face.width-face.height*fw/fh)/2,0,face.height*fw/fh,face.height,x,base+4,fw,fh);
+    const tx=x+(face?fw+(portrait?32:18):0),room=W-pad-tx;
+    print("MVP · "+S.killCount.toUpperCase(),tx,base+(portrait?44:28),portrait?32:21,gold,room,"mono");
+    print(S.mvpLabel,tx,base+(portrait?104:72),portrait?56:38,white,room,"display");
+    print(shipClass(S.mvp),tx,base+(portrait?146:102),portrait?31:20,blue,room,"500");
+  }
+  const foot=H-(portrait?53:27);
+  rule(pad,foot-(portrait?58:40),W-2*pad);
+  print("ORBITAL YARD  /  #"+S.seed,pad,foot,portrait?27:18,blue,510,"mono");
+  print(S.prediction==null?"FAN TRIBUTE":"YOUR PICK  ·  "+S.names[S.prediction].toUpperCase(),W-pad,foot,portrait?27:18,gold,W/2-pad,"mono","right");
+  return c;
+}
+function saveCard(button){
+  const S=bc.summary;if(!S)return;
+  if(button){button.disabled=true;button.textContent="Saving…";}
+  const feedback=text=>{
+    if(!button)return;button.textContent=text;
+    setTimeout(()=>{button.textContent="Save card";button.disabled=false;},2000);
+  };
+  try{
+    const c=drawBattleCard(S,endPhoto,innerHeight>innerWidth);
+    c.toBlob(blob=>{
+      if(!blob){feedback("Save failed");return;}
+      const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+      a.download="tribute-war-"+S.seed+".png";a.click();feedback("Card saved");
+      setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+    },"image/png");
+  }catch(e){feedback("Save failed");console.warn(e);}
 }
 // Highlights recorded from a 2D canvas that composites the battle and its captions.
 let recorder=null;
@@ -23030,7 +23634,7 @@ function syncAudioSliders(){
 }
 /* ---------- per frame, after the image ---------- */
 function afterFrame(wall,dt){
-  if(captureNext){const f=captureNext;captureNext=null;try{f(gl);}catch(e){console.warn(e);}}
+  if(winner!=null&&bc.log&&!bc.summary&&!replayState)captureBattleResult();
   if(recorder&&recorder.frame)recorder.frame();
   if(!Number.isFinite(warT0))return;
   updateHud(wall,replayState?replayState.t:battleTime);
@@ -23230,15 +23834,20 @@ function frame(nowMs){
   requestAnimationFrame(frame);
   // The opaque title covers the renderer. Do not run the GPU behind a still image.
   if(!genId||warT0===Infinity&&document.getElementById("muster").hidden===false)return;
+  // Retain the last moments in the replay ring while the result is open.
+  // The next live frame must not advance by the time spent reading the log.
+  if(document.body.classList.contains("ending")){lastT=nowMs/1000;return;}
   // A full-screen menu over an idle war only needs half the frames.
-  if((frameCount++&1)&&(document.getElementById("pick").classList.contains("on")||document.body.classList.contains("ending")))return;
+  if((frameCount++&1)&&document.getElementById("pick").classList.contains("on"))return;
   const wall=nowMs/1000;
   const frameElapsed=lastT?Math.max(0,wall-lastT):1/60;
   const elapsed=Math.min(.15,frameElapsed);lastT=wall;
   if(frameElapsed>0)fpsA+=(1/frameElapsed-fpsA)*(1-Math.exp(-frameElapsed*1.5));
   if(qualityProbe&&Number.isFinite(warT0)){qualityProbe.frames.push(elapsed*1000);finishQualityProbe(wall);}
   // Geometry loading must not choose the starting phase of a seeded battle.
-  const simElapsed=replayFrame(elapsed)?0:warClock.advance(elapsed);
+  const replaying=replayFrame(elapsed);
+  if(document.body.classList.contains("ending"))return; // The last highlight just ended.
+  const simElapsed=replaying?0:warClock.advance(elapsed);
   if(warT0===Infinity)battleAccumulator=0;else battleAccumulator+=simElapsed;
   let stepped=0;const simulationStarted=performance.now();
   const maxSteps=warClock.rate>1?Math.ceil(warClock.rate*2):2;
@@ -23703,13 +24312,11 @@ function frame(nowMs){
         gl.drawArrays(gl.LINES,0,tarr.length/3);
       }
     }
-    /* mines and seeker heads: little lit points, pulsing on their own clocks */
+    /* Seeker heads and escape pod beacons. */
     gl.useProgram(starProg);
     gl.uniformMatrix4fv(USvp,false,m);
     for(const rc of warRaces){
       const pa=scratchArray("pa");
-      for(const mi of mines)if(mi.race===rc)
-        pa.push(mi.x,mi.y,mi.z,3.0+Math.sin(now*4+mi.ph)*1.4);
       for(const ms of missiles)if(ms.race===rc&&now>=ms.t0)pa.push(ms.x,ms.y,ms.z,ms.artillery?7.5:ms.payload==='torpedo'?5.6:3.6);
       for(const pl of plasmas)if(pl.race===rc&&now>=pl.t0)
         pa.push(pl.x,pl.y,pl.z,(pl.battery?3:pl.artillery?18:pl.kind==="spore"?pl.big?13:9.5:6.5)+Math.sin(now*9+pl.ph)*1.8);
@@ -23770,7 +24377,7 @@ function frame(nowMs){
       }
       const driveCount=appendEngineBurns(now,FRP,nfl);
       const ionCount=appendIonLances(now,appendIonCharges(now,driveCount));
-      const totalEffects=appendBoltHeads(now,FRP,ionCount);
+      const totalEffects=appendMineBeacons(now,FRP,appendBoltHeads(now,FRP,ionCount));
       const arr=flPool.subarray(0,totalEffects*7);
       gl.useProgram(flashProg);
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,flashTurbulence);gl.uniform1i(FU.turbulence,0);
@@ -23799,9 +24406,8 @@ function frame(nowMs){
   if(now-statT>0.25){
     statT=now;
     if(rosterDirty)rosterDraw();
-    if(pilotId!=null&&ships[pilotId])document.getElementById('flightStatus').textContent=ships[pilotId].meta.desig+' · '+Math.round(ships[pilotId].v||0)+' m/s · '+Math.round(ships[pilotId].hp/ships[pilotId].hpMax*100)+'% hull';
     const st=document.getElementById("stat");
-    if(winner!=null)st.textContent=SIDE_NAME[winner]+" HOLDS THE SKY · N FOR THE NEXT WAR · "+Math.round(fpsA)+" FPS";
+    if(winner!=null)st.textContent=SIDE_NAME[winner]+" "+(VICTORY_LINE[winReason]||VICTORY_LINE.annihilation)+" · N FOR THE NEXT WAR · "+Math.round(fpsA)+" FPS";
     else st.textContent="WAR · "+alive+" SHIPS ENGAGED · "+Math.round(fpsA)+" FPS";
     if(sel!=null&&ships[sel]&&ships[sel].meta){
       const el=document.getElementById("chp");

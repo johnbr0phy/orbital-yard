@@ -19136,23 +19136,30 @@ function cinemaHull(s,now){
   return {...s,bodyQ:null,debris:{bax:s.dax||[0,1,0],bang:(s.dang||0)+(now-(s.deadT||now))*(s.corpseSpin||.4),ax:[0,1,0],ang:0}};
 }
 function cinemaCorners(s,now){
-  const p=cinemaPosition(s,now),offset=V.sub(p,[s.x,s.y,s.z]),hull=cinemaHull(s,now),points=[];
-  const l=s.exL||s.slen*.5,h=s.exY||s.slen*.16,w=s.exZ||s.slen*.25;
-  for(const x of [-l,l])for(const y of [-h,h])for(const z of [-w,w])points.push(V.add(gunWorld(hull,[x,y,z],now,true),offset));
+  const p=cinemaPosition(s,now),hull=cinemaHull(s,now),points=[];
+  const [f,u,r]=hullAxes(hull,xPose(hull,now));
+  // The collision envelope has a minimum size for traffic. On small craft
+  // that can exceed twice the rendered wingspan. Frame the forged dimensions.
+  const l=s.meta?.length*.5||s.exL||s.slen*.5,h=s.meta?.height*.5||s.exY||s.slen*.16,w=s.meta?.beam*.5||s.exZ||s.slen*.25;
+  for(const x of [-l,l])for(const y of [-h,h])for(const z of [-w,w])points.push([
+    p[0]+f[0]*x+u[0]*y+r[0]*z,p[1]+f[1]*x+u[1]*y+r[1]*z,p[2]+f[2]*x+u[2]*y+r[2]*z]);
   return points;
 }
-// The focus can be offset from the subject, in fractions of camera distance.
-// Solve all four frustum inequalities per corner, including perspective depth.
-// This leaves deliberate room ahead of a ship without clipping a turning wing.
-function cinemaFit(points,center,out,x=0,y=0){
-  const right=V.norm([out[2],0,-out[0]]),up=V.cross(out,right);
-  const tanY=Math.tan(.44)*.76,tanX=Math.tan(.44)*.84*cvs.width/Math.max(1,cvs.height);
-  let distance=6;
+// At distance D the permissible lateral offset is [left - D*tx, right + D*tx].
+// Intersect the four perspective planes of all corners. This gives both the
+// closest usable distance and the leeway to put a ship on the near third.
+function cinemaFit(points,center,out,right,up,x,y){
+  const ty=Math.tan(.44)*.76,tx=Math.tan(.44)*.88*cvs.width/Math.max(1,cvs.height);
+  let left=-Infinity,below=-Infinity,high=Infinity,edge=Infinity,near=6;
   for(const p of points){
     const d=V.sub(p,center),z=V.dot(d,out),w=V.dot(d,right),h=V.dot(d,up);
-    distance=Math.max(distance,z+3,(z*tanX+w)/(tanX+x),(z*tanX-w)/(tanX-x),(z*tanY+h)/(tanY+y),(z*tanY-h)/(tanY-y));
+    near=Math.max(near,z+3);
+    left=Math.max(left,w+tx*z);edge=Math.min(edge,w-tx*z);
+    below=Math.max(below,h+ty*z);high=Math.min(high,h-ty*z);
   }
-  return distance;
+  const fit=Math.max(near,(left-edge)/(2*tx),(below-high)/(2*ty));
+  const placed=Math.max(fit,left/(tx+x),-edge/(tx-x),below/(ty+y),-high/(ty-y));
+  return {fit,placed,tx,ty,left,edge,below,high};
 }
 // Test the sightline against planets and oriented hull boxes, not giant hull
 // spheres that incorrectly block the empty space beside long capital ships.
@@ -19276,8 +19283,10 @@ function cinemaChoose(a,live,now){
     const engaged=t&&(contact||d<Math.max(1800,Math.min(7500,(s.slen+t.slen)*2.5)));
     if(engaged){
       // Prefer a second ship large enough to read beyond the foreground hull.
-      const presence=Math.min(1,t.slen*9/(d+s.slen));
-      const exchange=heat+cinemaHeat(t,now)*.55+(contact?.weight||0)+presence*3;
+      const size=t.slen/(d+s.slen),presence=Math.min(1,size*8);
+      // A dot beside a battleship makes a poor reverse angle. A close escort
+      // looking toward that same ship has a legible opponent in the distance.
+      const exchange=heat+cinemaHeat(t,now)*.55+(contact?.weight||0)+presence*4.5-Math.min(3,Math.max(0,size-.5)*5);
       const alignment=V.dot(hullAxes(s,xPose(s,now))[0],[t.x-s.x,t.y-s.y,t.z-s.z])/Math.max(1,d);
       offer('duel',s,t,exchange+2);
       if(s.slen<180&&(s.v||0)>20&&alignment>-.1&&d<2400)offer('chase',s,t,exchange+4+Math.min(2,(s.v||0)/150));
@@ -19321,10 +19330,16 @@ function cinemaCompany(a,layout,live,now){
   const eye=layout.eye,f=V.norm(V.sub(layout.focus,eye)),r=V.norm([-f[2],0,f[0]]),u=V.cross(r,f);
   const tanY=Math.tan(.44),tanX=tanY*cvs.width/Math.max(1,cvs.height),bins=[0,0,0,0,0,0];
   const lead=ships[a.subject],age=now-warT0;
-  const axes=hullAxes(lead,xPose(lead,now));
-  // Avoid looking straight along a keel or edge-on across a thin deck.
+  const axes=hullAxes(lead,xPose(lead,now)),offset=V.sub(cinemaPosition(lead,now),eye);
+  const depth=V.dot(offset,f),cx=V.dot(offset,r)/(depth*tanX),cy=V.dot(offset,u)/(depth*tanY);
+  const length=lead.slen,beam=lead.meta?.beam||lead.exZ*2||length*.5,height=lead.meta?.height||lead.exY*2||length*.32;
+  const span=axis=>length*Math.abs(V.dot(axis,axes[0]))+height*Math.abs(V.dot(axis,axes[1]))+beam*Math.abs(V.dot(axis,axes[2]));
+  const w=span(r)/(2*tanX*depth),h=span(u)/(2*tanY*depth);
+  // Reward the projected silhouette. On a tall screen a raised view along
+  // a long hull reveals the deck instead of reducing it to a thin line.
   const deck=Math.abs(V.dot(axes[1],f)),bow=Math.abs(V.dot(axes[0],f));
-  let score=Math.min(.4,deck)*1.5-bow*bow*.65-Math.abs(a.angleOffset)*.45-V.dot(f,warLight.sunDir)*.4;
+  let score=Math.min(.6,deck)*1.5-bow*bow*.8-Math.abs(a.angleOffset)*.38-V.dot(f,warLight.sunDir)*.52;
+  score+=Math.min(.62,Math.sqrt(w*h))*5.2;
   for(const s of live){
     if(s===lead||(s.delay||0)>age+1.8)continue;
     const d=V.sub(cinemaPosition(s,now),eye),z=V.dot(d,f);
@@ -19332,10 +19347,10 @@ function cinemaCompany(a,layout,live,now){
     const x=V.dot(d,r)/(z*tanX),y=V.dot(d,u)/(z*tanY);
     if(Math.abs(x)>.94||Math.abs(y)>.79)continue;
     const i=(y>0?3:0)+(x<-.33?0:x<.33?1:2);
-    const size=Math.min(1,s.slen*7/z),near=Math.abs(x+a.travel*.17)<.34&&Math.abs(y+.1)<.25;
-    const weight=size*(near?.22:1)*(s.side===lead.side?1:1.2);
+    const size=Math.min(1,s.slen*7/z),near=Math.abs(x-cx)<w*.8&&Math.abs(y-cy)<h*.8;
+    const weight=size*(near?.18:1)*(s.side===lead.side?1:1.2);
     bins[i]=Math.max(bins[i],weight);
-    if(s.id===a.partner)score+=near?.4:2.5;
+    if(s.id===a.partner)score+=near?-1:1.5+Math.min(1,Math.hypot(x-cx,y-cy));
   }
   for(const n of bins)score+=n;
   return score;
@@ -19346,6 +19361,7 @@ function cinemaLayout(a,now,dt,reset=false){
   const u=reducedMotion?.5:Math.min(1,(a.clock-a.started)/Math.max(1,a.duration)),ease=u*u*(3-2*u),sweep=ease-.5;
   const aspect=cvs.width/Math.max(1,cvs.height),tanX=Math.tan(.44)*aspect;
   const wide=a.members.length>0,duel=a.exchange&&partner,chase=a.kind==='chase'&&!!partner,pass=a.kind==='capital';
+  const tall=Math.max(0,Math.min(1,(1.12-aspect)*1.55));
   let center=p,points=cinemaCorners(s,now),angle=a.bearing+a.angleOffset,pitch=a.height;
   let x=0,y=0,scale=1,chaseTarget;
   if(wide){
@@ -19355,22 +19371,29 @@ function cinemaLayout(a,now,dt,reset=false){
     // stays on the near third while the other end of the exchange fills the
     // space over its shoulder. A close crossing opens into a side-on two-shot.
     const q=cinemaPosition(partner,now);
-    if(chase&&!partner.dead&&!partner.cloaked)chaseTarget=q;
+    // A fighter passing a much larger vessel needs the same close perspective
+    // as a pursuit. Keep the other ship's centre in frame as its hull passes.
+    const approach=chase||partner.slen>4*s.slen;
+    if(approach&&!partner.cloaked)chaseTarget=q;
     const dir=V.sub(p,q);
     const span=V.len(dir),width=Math.min(tanX,.88);
-    const cross=duel?Math.max(0,Math.min(1,2-span/(s.slen+partner.slen))):0;
-    if(duel){
+    const cross=approach?0:Math.max(0,Math.min(1,2-span/(s.slen+partner.slen)));
+    if(!approach){
       center=V.lerp(p,q,cross*.5);
       points=points.concat(cinemaCorners(partner,now));
     }
-    const flank=(chase?.40:.53)*width+cross*.75+sweep*(pass?.36:.085);
+    // On a close pass the far silhouette can span both edges of a narrow
+    // viewport. Ease back and favour one end of its keel over a central crop.
+    const crowd=approach?Math.max(0,Math.min(1,(partner.slen/(2*tanX*Math.max(1,span))-.85)/.72)):0;
+    const flank=(approach?.40+.40*crowd:.53)*width+cross*(.70-.47*tall)+sweep*(pass?.32:.085);
     angle=Math.atan2(dir[2],dir[0])+a.angleOffset-a.travel*flank;
     // Stack the pair diagonally on tall screens. Choose the lift direction
     // once so a dive through the horizon cannot flip the local camera axis.
-    const lift=a.height+Math.max(0,1-aspect)*.19+sweep*(pass?.2:.065);
+    const lift=(a.height+tall*(.11+.43*cross)+sweep*(pass?.2:.065))*(1-.35*crowd);
     pitch=Math.atan2(dir[1],Math.hypot(dir[0],dir[2]))+a.liftSign*lift;
-    x=width*a.travel*(chase?.24:.30)*(1-cross);y=a.liftSign*(chase?.11:.075)*(1-cross);
-    scale=chase?1.15-.10*ease:1.04;
+    x=width*a.travel*(approach?.27:.33)*(1-cross);
+    y=a.liftSign*((approach?.11:.075)+tall*.035)*(1-cross);
+    scale=approach?1.14-.10*ease+.40*crowd:1.06;
   }else{
     // A moving three-quarter view of the vanguard. Other ships can enter
     // and leave the background without dragging the lens out to their bounds.
@@ -19379,7 +19402,7 @@ function cinemaLayout(a,now,dt,reset=false){
     angle+=a.travel*sweep*(pass?.84:inbound?.38:.63);
     pitch+=sweep*(pass?.36:-.20);
     if(!a.alone){x=Math.min(.9,tanX)*a.travel*(inbound?.09+.24*entry:.18);y=.048+.025*sweep;}
-    scale=inbound?1.22-.20*ease:pass?1.05+.11*ease:1.18-.15*ease;
+    scale=inbound?1.12-.10*ease:pass?1.04+.10*ease:1.11-.09*ease;
   }
   // Dampen angular motion, not world-space translation. A fast ship cannot
   // outrun its framing and a bearing crossing ±pi never spins the camera.
@@ -19400,18 +19423,25 @@ function cinemaLayout(a,now,dt,reset=false){
     if(!wide||reset){a[k]=center[i];a[k+'V']=0;}else cinemaSpring(a,k,center[i],dt,3);
   }
   center=[a.cx,a.cy,a.cz];
-  let fit=cinemaFit(points,center,out,x,y);
-  // Leave room for the point of pursuit. On a hard reversal let the quarry
-  // go rather than pulling an entire battlefield into a close chase.
-  if(chaseTarget)fit=Math.max(fit,Math.min(fit*1.85,cinemaFit([chaseTarget],center,out,x,y)));
+  const frame=cinemaFit(points,center,out,right,up,x,y);
+  if(chaseTarget)points.push(chaseTarget);
+  const pair=chaseTarget?cinemaFit(points,center,out,right,up,x,y):frame;
   if(!reducedMotion&&a.revealAt!=null){
     const t=Math.min(1,(a.clock-a.revealAt)/1.6);scale*=1+.44*t*t*(3-2*t);
   }
-  const desired=Math.max(fit,s.slen*(chase?1.22:.92))*scale;
+  // On a reversal limit the retreat, then slide the subject to the safe
+  // edge. It stays in shot even when its opponent races behind the lens.
+  const {tx,ty,left,edge,below,high}=frame,fit=Math.min(pair.fit,frame.fit*2.45);
+  const composed=fit+Math.min(fit*.29,(pair.placed-fit)*(wide?1:.48));
+  const desired=Math.max(composed,s.slen*(chase?1.08:.80))*scale;
   if(reset){a.range=desired;a.rangeV=0;}else cinemaSpring(a,'range',desired,dt,4);
   // A new aspect ratio or a sudden breakaway needs clearance immediately.
-  const distance=Math.max(a.range,fit),shift=V.add(V.mul(right,x),V.mul(up,y));
-  const focus=V.add(center,V.mul(shift,distance)),eye=V.add(focus,V.mul(out,distance));
+  const distance=Math.max(a.range,fit);
+  const aimX=Math.max(pair.left-distance*tx,Math.min(pair.edge+distance*tx,x*distance));
+  const aimY=Math.max(pair.below-distance*ty,Math.min(pair.high+distance*ty,y*distance));
+  const dx=Math.max(left-distance*tx,Math.min(edge+distance*tx,aimX));
+  const dy=Math.max(below-distance*ty,Math.min(high+distance*ty,aimY));
+  const focus=V.add(center,V.add(V.mul(right,dx),V.mul(up,dy))),eye=V.add(focus,V.mul(out,distance));
   return {focus,eye,far:distance+Math.max(s.slen,partner?.slen||0)*3};
 }
 function cinemaStart(a,shot,live,now){
@@ -19438,9 +19468,10 @@ function cinemaStart(a,shot,live,now){
   a.height=a.kind==='top'?1.32:a.members.length?.44:a.exchange?.13:a.kind==='chase'?.16:a.kind==='capital'?.29:.34;
   a.angleOffset=0;
   const baseHeight=a.height;
-  const scout=!a.alone&&!a.members.length&&!a.exchange&&(a.kind!=='chase'||!other)&&!cinemaInteriorKind(a.kind);
-  const options=scout?[[0,0],[.38,-.17],[-.38,-.12],[.62,.10],[-.62,.16],[.1,-.35]]:
-    [[0,0],[0,-.22],[.22,.19],[-.22,.19],[.55,.32],[-.55,.6],[1.1,1]];
+  const scout=!a.alone&&!a.members.length&&!cinemaInteriorKind(a.kind);
+  const paired=a.exchange||a.kind==='chase'&&other;
+  const options=paired?[[0,0],[0,.08],[0,-.08],[-.04,.04],[.04,.02]]:
+    [[0,0],[.38,-.17],[-.38,-.12],[.62,.10],[-.62,.16],[.1,-.35],[.69,.42],[-.64,.40]];
   let layout,best=null;
   for(const [offset,lift] of options){
     a.angleOffset=offset*a.travel;a.height=baseHeight+lift;layout=cinemaLayout(a,now,0,true);
@@ -19449,6 +19480,11 @@ function cinemaStart(a,shot,live,now){
     if(!scout)break;
     const score=cinemaCompany(a,layout,live,now);
     if(!best||score>best.score)best={angleOffset:a.angleOffset,height:a.height,score};
+  }
+  // A nearby world or a crossing hull can obscure an entire close orbit.
+  if(!best&&scout&&paired)for(const [offset,lift] of [[0,-.22],[.22,.19],[-.22,.19],[.55,.32],[-.55,.6],[1.1,1]]){
+    a.angleOffset=offset*a.travel;a.height=baseHeight+lift;layout=cinemaLayout(a,now,0,true);
+    if(!cinemaObstructed(a,layout.eye,layout.focus,live,now))break;
   }
   if(best){a.angleOffset=best.angleOffset;a.height=best.height;layout=cinemaLayout(a,now,0,true);}
   a.scanAt=a.clock+.65;

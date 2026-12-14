@@ -45,6 +45,12 @@ function loadBattle(options = {}) {
       return true;
     });
   }
+  // Index static elements once. Scanning the whole page (including all the
+  // shaders) for every anonymous option or SVG path made UI tests expensive.
+  const tagsById=new Map();
+  if(options.interactive)for(const tag of html.slice(0,html.indexOf('<script',html.indexOf('<body'))).matchAll(/<([a-z]+)\b[^>]*?\sid="([^"]+)"/gi)){
+    tagsById.set(tag[2],tag[1].toUpperCase());
+  }
   function element(id) {
     if (elements.has(id)) return elements.get(id);
     const e = {id, style: {setProperty: noop}, classList: {add:noop,remove:noop,toggle:noop,contains:()=>false},
@@ -54,7 +60,7 @@ function loadBattle(options = {}) {
       closest:()=>null,setPointerCapture:noop,releasePointerCapture:noop};
     if(options.interactive){
       const classes=new Set(),listeners=new Map(),attrs=new Map([['id',id]]),captures=new Set();e.children=[];e.hidden=false;e.open=false;
-      const tag=html.match(new RegExp('<([a-z]+)[^>]*\\bid="'+id+'"[^>]*>','i'));e.tagName=(tag?.[1]||'div').toUpperCase();
+      e.tagName=tagsById.get(id)||'DIV';
       e.classList={add:(...xs)=>xs.forEach(x=>classes.add(x)),remove:(...xs)=>xs.forEach(x=>classes.delete(x)),contains:x=>classes.has(x),toggle:(x,force)=>{const on=force??!classes.has(x);if(on)classes.add(x);else classes.delete(x);return on;}};
       e.addEventListener=(type,fn)=>{if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(fn);};
       e._emit=(type,event)=>{for(const fn of listeners.get(type)||[])fn(event);if(typeof e['on'+type]==='function')e['on'+type](event);};
