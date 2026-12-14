@@ -110,6 +110,16 @@ and copied battle links preserve the original draw.
 At 1×, watch the surface around 11 seconds. Regions light up in sequence
 before the beams reach the fleet. More regions join in on later volleys.
 
+[Watch Eclipse arrive](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=48,16,7,9,-1,-1,1).
+At 1×, look for a burning wreck around 33 seconds and the jump around 47.
+In a random war, one in ten draws gives Eclipse a chance to join. The fleets
+must still be closely matched after heavy losses, with room for its arrival.
+
+[Watch the flight deck](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=1101,48,5,6,-1,-1).
+Look for the second wing around 14–19 seconds. Fighters held aboard a
+carrier count toward the fleet from the start. A damaged fighter can
+return for repairs and fly another sortie if the landing lane stays clear.
+
 [Follow the Millennium Falcon into battle](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=42,24,6,5,-1,-1,6&follow=6)
 or [turn the freighter in Ship Study](https://johnbr0phy.github.io/orbital-yard/tribute-new-models.html?fleet=6).
 The blue drive follows the curve of the engine bank. Incoming fire lights a

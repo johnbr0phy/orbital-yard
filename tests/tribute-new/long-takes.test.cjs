@@ -87,18 +87,81 @@ test('a titan gets its arrival, a dead ship can frame reentry and manual cameras
   assert.deepEqual(Array.from(result),[true,true,'reentry',7,8,9]);
 });
 
-test('a carrier opening frames the moving hangar instead of the hull centre',()=>{
+test('a carrier shot opens out along the launch lane and keeps departing fighters on screen',()=>{
+  for(const [width,height] of [[390,844],[1280,720]]){
+    const b=pursuit(width,height);
+    const result=b.run(`(()=>{
+      const s=ships[1];
+      s.hangar={width:100,mouth:[35,10,80]};
+      for(let i=0;i<74;i++)tick(.1);
+      cinemaEvent(s,battleTime,'carrier',6.2);
+      let start,end,edge=0;
+      for(let i=0;i<55;i++){
+        s.yaw+=.003;tick(.1);
+        const [f,r,u]=camBasis(),eye=[cam.ex,cam.ey,cam.ez];
+        for(const lane of [0,120,170]){
+          const point=gunWorld(s,V.add(s.hangar.mouth,[0,0,lane]),battleTime,true);
+          const d=V.sub(point,eye),z=V.dot(d,f)*Math.tan(.44);
+          if(lane===0){start??=V.len(d);end=V.len(d);}
+          if(i>=14)edge=Math.max(edge,Math.abs(V.dot(d,r)/z*cvs.height/cvs.width),Math.abs(V.dot(d,u)/z));
+        }
+      }
+      return {kind:track.feature?.kind,pullback:end/start,edge};
+    })()`);
+    assert.equal(result.kind,'carrier');
+    assert.ok(result.pullback>1.25&&result.pullback<1.32&&result.edge<.93,JSON.stringify({width,...result}));
+  }
+});
+
+test('a pilot using cover keeps the camera through the gap and into renewed combat',()=>{
+  const b=pursuit();
+  const result=b.run(`(()=>{
+    const s=ships[0],t=ships[2];
+    s.yaw=Math.PI*.75;s.wreckRun={at:22,until:23,partner:4,velocity:[135,0,0]};
+    t.z=0;
+    const shot=cinemaPass(track,{kind:'formation',subject:2,partner:null},ships,20);
+    cinemaStart(track,shot,ships,20);
+    const id=track.index;
+    tick(.033);
+    const forward=camBasis()[0][0];
+    for(let i=0;i<90;i++)tick(1/30);
+    s.wreckRun=null;
+    beams.push({from:s.id,target:t.id,t0:battleTime,life:10,coherent:true});
+    for(let i=0;i<180;i++)tick(1/30);
+    return {forward,gap:shot.subject===s.id&&shot.partner==null,same:id===track.index,next:track.partner};
+  })()`);
+  assert.ok(result.forward>.93&&result.gap&&result.same&&result.next===2,JSON.stringify(result));
+});
+
+test('a turning carrier keeps the launch lane centred as the doors open',()=>{
   const b=pursuit();
   const result=b.run(`(()=>{
     const s=ships[1];
     s.hangar={width:60,mouth:[35,10,80]};
     for(let i=0;i<74;i++)tick(.1);
     cinemaEvent(s,battleTime,'carrier',6.2);
-    for(let i=0;i<30;i++){s.yaw+=.003;tick(.1);}
-    const d=V.sub(gunWorld(s,s.hangar.mouth,battleTime,true),[cam.ex,cam.ey,cam.ez]);
+    for(let i=0;i<30;i++){s.yaw+=.035;tick(.1);}
+    const lane=V.add(s.hangar.mouth,[0,0,.75*s.hangar.width]);
+    const d=V.sub(gunWorld(s,lane,battleTime,true),[cam.ex,cam.ey,cam.ez]);
     const [f]=camBasis();
     return [track.feature?.kind,V.dot(V.norm(d),f),V.len(d)];
   })()`);
   assert.equal(result[0],'carrier');
   assert.ok(result[1]>.999&&result[2]>200,JSON.stringify(result));
+});
+
+test('the same planetary volley cannot interrupt or recut the end of a reentry or mothership shot',()=>{
+  const b=pursuit();
+  const n=b.run(`(()=>{
+    let calls=0;
+    window.OrbitalStrike={view(){calls++;return {look:[0,1,0],eye:[2,3,4],far:1000}}};
+    for(const priority of [2,3]){
+      const q={origin:[0,1,0]};
+      track.feature={priority};frameSurfaceStrike(20,q);
+      track.feature=null;frameSurfaceStrike(21,{...q});
+    }
+    frameSurfaceStrike(40,{origin:[0,1,0]});
+    return calls;
+  })()`);
+  assert.equal(n,1);
 });

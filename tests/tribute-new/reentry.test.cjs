@@ -8,7 +8,7 @@ function scene(){
     var cap=ships.find(s=>s.slen>400&&((s.seed^warSeed)>>>0)%5===0),gun=ships.find(s=>s.side!==cap.side);
     Object.assign(cap,{x:0,y:0,z:0,vx:21,vy:8,vz:-31,hp:1,yaw:.23,bodyQ:null});
     var calls=[],cinemaEvent=(s,t,k,d)=>calls.push([s.id,t,k,d]);
-    worldBodies=[{kind:5,role:'sun',center:[0,-10000,0],radius:7600},
+    surfaceBattery=null;worldBodies=[{kind:5,role:'sun',center:[0,-10000,0],radius:7600},
       {role:'home',sys:starSystem.site,center:[180000,30000,-50000],radius:75000}];
     var snap=0,advance=t=>{while(battleTime<t-1e-7){
       const w=wrecks.find(w=>w.reentry),p=w&&[w.x,w.y,w.z],dt=Math.min(1/30,t-battleTime);
@@ -41,8 +41,10 @@ test('a crippled capital falls only after a tow is lost, then heats and fans out
   b.run('advance(q.start+5.6);var drawCount=meteorTrails(w,battleTime,trailVertices,0,Array(6).fill([0,0,0,1]),.001);');
   assert.ok(b.run('q.broken&&drawCount>1000&&drawCount<=96*96&&trailVertices.subarray(0,drawCount).every(Number.isFinite)'));
   assert.ok(b.run('meteorTrails(w,q.start+9,trailVertices,0,Array(6).fill([0,0,0,1]),.001)===0'));
-  b.run('advance(q.start+26)');
-  assert.ok(b.run('w.gone&&!wrecks.includes(w)'));
+  b.run('bc.reel.offer({ids:[cap.id],meta:{score:99}});advance(q.start+26);retireMeshes(battleTime,false);');
+  assert.ok(b.run('w.gone&&!wrecks.includes(w)&&cap.replayMesh?.vao===w.vao&&cap.replayMesh.pins===1'));
+  b.run('cap.replayMesh.pins=0;retireMeshes(battleTime,false)');
+  assert.ok(b.run('!cap.replayMesh'));
 });
 
 test('severe overkill keeps the initial rupture and replay reconstructs a falling section without changing live motion',()=>{

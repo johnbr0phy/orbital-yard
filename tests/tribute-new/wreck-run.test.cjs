@@ -58,10 +58,19 @@ test('closing debris, changes of orders, reentry and manual control take priorit
   assert.equal(b.run('pilotId=null;fighter.deckRun={};pass()'),null);
   assert.equal(b.run('fighter.deckRun=null;fighter.breakaway={};pass()'),null);
   assert.ok(b.run('fighter.breakaway=null;pass()'));
+  assert.ok(b.run('wreckPass(fighter,{mode:"SEARCH",slot:{}},[1,0,0],20)'));
   assert.equal(b.run('wreckPass(fighter,{mode:"RETREAT"},[1,0,0],20)'),null);
-  assert.equal(b.run(`
+  assert.equal(b.run('fighter.wreckScan=0;wreckPass(fighter,{mode:"SEARCH",slot:{}},[1,0,0],20)'),null);
+  // A descending wall closes the centre. The far side is still reachable.
+  const alternate=b.run(`
     fighter.wreckScan=0;
     wrecks.push({...section(77,70),x:50,y:280,vy:-100,extents:[80,130,210],rad:265});
+    prepareTraffic(20);pass()`);
+  assert.ok(alternate.partner==null&&alternate.velocity[2]<-75);
+  // A wider wall closes that escape route too.
+  assert.equal(b.run(`
+    fighter.wreckRun=null;fighter.wreckScan=0;
+    Object.assign(wrecks[2],{extents:[80,320,420],rad:535});
     prepareTraffic(20);pass()`),null);
 });
 
