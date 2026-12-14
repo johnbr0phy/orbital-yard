@@ -8,5 +8,7 @@ test('loaded ship destruction does not split triangles on the main thread',()=>{
 });
 test('slow simulation frame is bounded to one tick with limited catch-up debt',()=>{
  const b=loadBattle();b.run(`warT0=0;ships=[];var ticks=0,clock=0;simStep=()=>ticks++;performance.now=()=>clock+=11;lastT=1;battleAccumulator=.1;frame(1100);`);
+ assert.equal(b.run('ticks'),0,'the title screen skips simulation');
+ b.run('genId=1;frame(1100)');
  assert.equal(b.run('ticks'),1);assert.ok(b.run('battleAccumulator<=1/30'));
 });

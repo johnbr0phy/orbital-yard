@@ -14035,6 +14035,60 @@ var buildFirstonesMega=function(seed,nH){
   return foBuild(foWhich(seed,nH));
 };
 /*__RACE_FIRSTONES_END__*/
+// Fracture edges: a vertex whose position also belongs to another piece of the
+// same breakup lies on a break. Those vertices glow while the wreck is hot.
+function markFractureEdges(parts){
+  if(!parts||parts.length<2)return;
+  const seen=new Map(),key=(f,j)=>Math.round((f.v[j]+(f.ox||0))*8)+","+Math.round((f.v[j+1]+(f.oy||0))*8)+","+Math.round((f.v[j+2]+(f.oz||0))*8);
+  parts.forEach((f,k)=>{if(!f.v)return;for(let j=0;j<f.v.length;j+=3){const q=key(f,j),o=seen.get(q);if(o===undefined)seen.set(q,k);else if(o!==k)seen.set(q,-1);}});
+  for(const f of parts){if(!f.v)continue;const e=new Float32Array(f.v.length/3);for(let j=0;j<f.v.length;j+=3)if(seen.get(key(f,j))===-1)e[j/3]=1;f.e=e;}
+}
+// The forge folds the torn lips of each large section inward. Only edges
+// shared by two different pieces get a lining. Its depth travels in aEdge
+// (2 at the torn rim, 3 inside), so it needs no extra draw or texture.
+function lineBreaks(parts){
+  markFractureEdges(parts);
+  const edges=new Map();
+  let room=8192;
+  for(const f of parts){
+    room-=f.i.length/3;
+    f.cuts=[];
+    const v=f.v;
+    const key=i=>Math.round((v[3*i]+f.ox)*8)+','+Math.round((v[3*i+1]+f.oy)*8)+','+Math.round((v[3*i+2]+f.oz)*8);
+    for(let a=0;a<f.i.length;a++){
+      const b=a%3===2?a-2:a+1;
+      if(!f.e[a]||!f.e[b])continue;
+      const x=key(a),y=key(b),k=x<y?x+'|'+y:y+'|'+x;
+      const other=edges.get(k);
+      if(!other)edges.set(k,{f,a,b});
+      else if(other.f!==f){
+        if(f.section)f.cuts.push([a,b]);
+        if(other.f.section)other.f.cuts.push([other.a,other.b]);
+        edges.delete(k);
+      }
+    }
+  }
+  const max=Math.max(0,Math.min(64,Math.floor(room/8)));
+  for(const f of parts){
+    const cuts=f.cuts;delete f.cuts;
+    if(!f.section)continue;
+    const point=i=>[f.v[3*i],f.v[3*i+1],f.v[3*i+2]];
+    for(const c of cuts)c.span=V.len(V.sub(point(c[0]),point(c[1])));
+    cuts.sort((a,b)=>b.span-a.span);
+    f.breach=cuts.length?V.lerp(point(cuts[0][0]),point(cuts[0][1]),.5):point(0);
+    const n=Math.min(max,cuts.length);if(!n)continue;
+    const v=new Float32Array(f.v.length+n*18),e=new Float32Array(v.length/3),i=new Uint32Array(e.length);
+    v.set(f.v);e.set(f.e);i.set(f.i);
+    let j=f.i.length;
+    function vertex(p,depth){v.set(p,j*3);e[j]=depth;i[j]=j;j++;}
+    for(let k=0;k<n;k++){
+      const [a,b]=cuts[k],x=point(a),y=point(b),u=V.mul(x,.76),w=V.mul(y,.76);
+      vertex(x,2);vertex(y,2);vertex(w,3);
+      vertex(w,3);vertex(u,3);vertex(x,2);
+    }
+    f.v=v;f.e=e;f.i=i;
+  }
+}
 //__ARMADA_WORKER_CUT__
 
 /* =====================================================================
@@ -14747,7 +14801,17 @@ void main(){
   if(uMaterial.w>0.5){float wr=pow(1.0-max(dot(N,Vd),0.0),1.8);col+=vec3(.20,.22,.27)*(.05+wr*.30)*(uHeat>0.0?1.0:.8);}
   // Fresh wreckage: the fracture edges glow and cool from orange-white to
   // dark red over several seconds. Breach cells glow on disabled hulls.
-  if(uHeat>0.002){
+  if(vEdge>1.5){
+    // Recessed decks stay dark between hot ribs as their edges cool.
+    float depth=clamp(vEdge-2.,0.,1.);
+    float deck=(p.y+.18*p.z)*101.;
+    float cell=fract(sin(dot(floor(vec3(p.x*62.,deck,p.z*56.)),vec3(12.99,78.23,37.72)))*43758.55);
+    float rib=1.-smoothstep(.10,.32,abs(fract(deck)-.5));
+    float rim=1.-smoothstep(.02,.23,depth);
+    float molten=(.19+.63*rim+cell*cell*(1.18+1.7*rib))*(1.-.8*depth);
+    vec3 glow=mix(vec3(.95,.075,.006),vec3(2.75,1.18,.24),uHeat*uHeat);
+    col=col*.18+glow*molten*uHeat*(.89+.11*sin(uT*6.+p.x*51.));
+  }else if(uHeat>0.002){
     float cell=fract(sin(dot(floor(p*74.),vec3(12.99,78.23,37.72)))*43758.55);
     float split=smoothstep(.66,1.,vEdge);
     float seams=1.-smoothstep(.26,.72,metal.x);
@@ -15949,7 +16013,8 @@ onmessage=e=>{
     // Expensive spatial fragmentation belongs to the single forge worker,
     // before combat. Do not sort/split thousands of triangles on a kill frame.
     const readyFrags=fractureMesh(frags,ship.meta.length>=180?32:6);
-    for(const f of readyFrags)tr.push(f.v.buffer,f.i.buffer);
+    if(ship.meta.length>=180)lineBreaks(readyFrags);
+    for(const f of readyFrags){tr.push(f.v.buffer,f.i.buffer);if(f.e)tr.push(f.e.buffer);}
     const low=packMesh({parts:coreParts,bb:ship.bb,triK:ship.triK,triCull:ship.triCull,cutList:m.bio?[]:null},c,lowQ);
     tr.push(low.v.buffer,low.i.buffer);if(low.bio)tr.push(low.bio.buffer);
     const fireHull=ship.meta.length>=55?forgeFireHull(m):null;
@@ -16135,10 +16200,14 @@ function fractureMesh(fr,target=DEBRIS_BREAKUP){
     const t=tris[head++],a=t[0],b=t[1],c=t[2],m=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];tris.push([a,m,c],[m,b,c]);
   }
   if(head)tris=tris.slice(head);
-  const groups=[tris];
-  while(groups.length<target){
+  // Keep four substantial contiguous pieces of a capital. Subdivide the
+  // smaller side of each split for the spray of peripheral fragments.
+  const groups=[tris],sections=[];
+  while(groups.length+sections.length<target){
     let index=-1,score=0;
     for(let i=0;i<groups.length;i++)if(groups[i].length>score&&groups[i].length>=6){index=i;score=groups[i].length;}
+    const keep=target>=16&&groups.length===4&&sections.length<4;
+    if(keep)index=0;
     if(index<0)break;
     // Same split as before: longest centroid axis, stable sort by the summed
     // coordinate. Keys are computed once instead of inside the comparator.
@@ -16147,15 +16216,20 @@ function fractureMesh(fr,target=DEBRIS_BREAKUP){
     const range=[hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]],axis=range.indexOf(Math.max(...range));
     const keyed=g.map((t,i)=>({t,k:0+t[0][axis]+t[1][axis]+t[2][axis],i}));
     keyed.sort((a,b)=>a.k-b.k||a.i-b.i);
-    const sorted=keyed.map(e=>e.t),mid=sorted.length>>1;groups.push(sorted.slice(0,mid),sorted.slice(mid));
+    const sorted=keyed.map(e=>e.t),mid=sorted.length>>1;
+    if(keep){
+      const count=Math.floor(sorted.length*.62);
+      sections.push(sorted.splice(sections.length%2?0:sorted.length-count,count));
+      groups.push(sorted);
+    }else groups.push(sorted.slice(0,mid),sorted.slice(mid));
   }
-  return groups.map(g=>{
+  return sections.concat(groups).map((g,id)=>{
     const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
     for(const t of g)for(const p of t)for(let i=0;i<3;i++){if(p[i]<lo[i])lo[i]=p[i];if(p[i]>hi[i])hi[i]=p[i];}
     const c=lo.map((v,i)=>(v+hi[i])/2),e=lo.map((v,i)=>Math.max(.5,(hi[i]-v)/2));
     const n=g.length*3,v=new Float32Array(n*3),idx=new Uint32Array(n);
     let o=0;for(const t of g)for(const p of t){v[o*3]=p[0]-c[0];v[o*3+1]=p[1]-c[1];v[o*3+2]=p[2]-c[2];idx[o]=o;o++;}
-    return {v,i:idx,ox:c[0],oy:c[1],oz:c[2],r:Math.hypot(...e),extents:e};
+    return {v,i:idx,ox:c[0],oy:c[1],oz:c[2],r:Math.hypot(...e),extents:e,section:id<sections.length};
   });
 }
 function wreckRecord(s,f,now,catastrophic){
@@ -16182,7 +16256,7 @@ function disableHull(s,now){
   const mesh=s.hullMesh;if(!mesh||wrecks.filter(w=>w.disabled&&!w.gone).length>=24||wrecks.length+debrisQueue.length>=DEBRIS_LIMIT)return false;
   const e=[s.exL,s.exY,s.exZ],w={paint:hullFinish(s),paintLength:s.slen,paintAspect:[(s.meta?.beam||s.exZ*2||s.slen*.35)/s.slen,(s.meta?.height||s.exY*2||s.slen*.2)/s.slen],paintOffset:[0,0,0],vao:s.vao,vbo:s.vbo,ibo:s.ibo,icount:s.icount,v:mesh.v,i:mesh.i,
     x:s.x,y:s.y,z:s.z,yaw:s.yaw,bax:s.dax,bang:s.dang,ax:[0,1,0],ang:0,rad:Math.hypot(...e),extents:e,
-    vx:s.dvx,vy:s.dvy,vz:s.dvz,spin:s.yawV||0,uid:wreckUid++,src:s.id,t0:now,life:180,disabled:true,
+    vx:s.dvx,vy:s.dvy,vz:s.dvz,spin:s.yawV||0,uid:wreckUid++,src:s.id,t0:now,life:180,disabled:true,race:s.race,seed:s.seed,
     integ:Math.min(100,15+Math.sqrt(s.slen)),integratedAt:now,sourceFrags:s.fragData,fragReady:s.fragReady};
   w.spin=Math.max(-debrisSpinLimit(w),Math.min(debrisSpinLimit(w),w.spin));wrecks.push(w);
   s.vao=s.vbo=s.ibo=null;s.fragData=null;s.hullMesh=null;s.disabled=true;s.destruction='disabled';
@@ -16202,8 +16276,10 @@ function damageDebris(w,damage,now,point){
   if(w.integ>0)return;
   if(w.disabled&&w.sourceFrags){
     const pose=xQAA(w.bax,w.bang,w.ax,w.ang||0);
-    const source={paint:w.paint,paintLength:w.paintLength,paintAspect:w.paintAspect,id:w.src,x:w.x,y:w.y,z:w.z,yaw:w.yaw,dax:pose.ax,dang:pose.ang,dvx:w.vx,dvy:w.vy,dvz:w.vz,slen:w.extents[0]*2,fragData:w.sourceFrags,fragReady:w.fragReady,destruction:'catastrophic'};
+    const source={paint:w.paint,paintLength:w.paintLength,paintAspect:w.paintAspect,id:w.src,x:w.x,y:w.y,z:w.z,yaw:w.yaw,dax:pose.ax,dang:pose.ang,dvx:w.vx,dvy:w.vy,dvz:w.vz,race:w.race,seed:w.seed,slen:w.paintLength||w.extents[0]*2,fragData:w.sourceFrags,fragReady:w.fragReady,destruction:'catastrophic'};
     spawnBreakup(source,now);w.sourceFrags=null;
+    // Crossfade the spent hull during the eight bounded upload batches.
+    w.dustT=now;w.dustDur=.26;w.dustNext=now+.3;
   }else if(!w.disabled)splitShotDebris(w,now);
   w.shatter=true;
 }
@@ -20111,7 +20187,7 @@ function drawShields(now,planes,m,eye){
    thrown outward, and for anything bigger than a fighter a chain of secondary
    blasts that walks the keel while the pieces come apart. Lobed fire and
    streaks only: no clean ring to hide the wreck behind. */
-function deathFlourish(t,now){
+function deathFlourish(t,now,walk=false){
   const L=t.slen||20,big=L>=180,mid=L>=60,signature=ruptureProfile(t),pattern=signature.pattern;
   t.ruptureStyle=signature.style;t.rupturePattern=pattern;
   const R=Math.max(30,Math.min(1400,big?L*.72:L*2.2)),way=[t.dvx||0,t.dvy||0,t.dvz||0];
@@ -20140,7 +20216,7 @@ function deathFlourish(t,now){
       beams.push({a:p,b:V.add(p,V.add(V.mul(dir,k),V.mul(way,life))),t0:now+delay,life,spark:true,ejecta:true});
     }
   }
-  const vents=big?(compact?4:6):mid?3:2;
+  const vents=walk?(compact?2:3):big?(compact?4:6):mid?3:2;
   for(let i=0;i<vents;i++){
     const angle=(i/vents+pattern*.17)*Math.PI*2,cy=Math.cos(angle),sz=Math.sin(angle);
     const local=[(i/(vents-1)-.5)*L*.65,cy*(t.exY||L*.1)*.8,sz*(t.exZ||L*.14)*.8];
@@ -20151,7 +20227,7 @@ function deathFlourish(t,now){
     jet(origin,axis,delay,compact?2:big?6:4,R*(big?1.25:1.8));
   }
   dustBurst(...center,...way,compact?(big?8:3):big?18:mid?9:5,now);
-  if(mid){
+  if(mid&&!walk){
     const m=big?(compact?8:Math.min(18,8+Math.round(L/220))):4;
     for(let i=0;i<m;i++){
       const q=i/(m-1),bank=i%2?1:-1;
@@ -21700,21 +21776,17 @@ function foSpeak(s,now,dt){
  const t=foPick(s,FO_REACH);if(!t)return;
  s.mark=t.id;s.foCharge={at:now,target:t.id,drawAt:now};
 }
-// Fracture edges: a vertex whose position also belongs to another piece of the
-// same breakup lies on a break. Those vertices glow while the wreck is hot.
-function markFractureEdges(parts){
-  if(!parts||parts.length<2)return;
-  const seen=new Map(),key=(f,j)=>Math.round((f.v[j]+(f.ox||0))*8)+","+Math.round((f.v[j+1]+(f.oy||0))*8)+","+Math.round((f.v[j+2]+(f.oz||0))*8);
-  parts.forEach((f,k)=>{if(!f.v)return;for(let j=0;j<f.v.length;j+=3){const q=key(f,j),o=seen.get(q);if(o===undefined)seen.set(q,k);else if(o!==k)seen.set(q,-1);}});
-  for(const f of parts){if(!f.v)continue;const e=new Float32Array(f.v.length/3);for(let j=0;j<f.v.length;j+=3)if(seen.get(key(f,j))===-1)e[j/3]=1;f.e=e;}
-}
 function spawnBreakup(s,now){
   const fr=s.fragData;if(!fr||!fr.length)return;
   s.fragData=null;
   // Give every new death visible hull pieces, even when the debris budget is
   // full. Recycle the oldest debris instead of substituting a dust-only pop.
-  while(debrisQueue.length>62||wrecks.length+debrisQueue.length>DEBRIS_LIMIT-2){
-    const w=debrisQueue.length>62||!wrecks.length?debrisQueue.shift():wrecks.shift();
+  // Reserve room for the forged sections, even deep into a long battle.
+  // Recycle ordinary debris first so a capital loss never removes a hulk.
+  const reserve=s.fragReady&&fr[0].section?Math.min(DEBRIS_BREAKUP,fr.length):2;
+  while(debrisQueue.length>64-reserve||wrecks.length+debrisQueue.length>DEBRIS_LIMIT-reserve){
+    const k=debrisQueue.length>64-reserve?-1:wrecks.findIndex(w=>!w.disabled);
+    const w=k<0?debrisQueue.shift()||wrecks.shift():wrecks.splice(k,1)[0];
     if(w.vao){gl.deleteVertexArray(w.vao);gl.deleteBuffer(w.vbo);gl.deleteBuffer(w.ibo);if(w.ebo)gl.deleteBuffer(w.ebo);}
     w.gone=true;dustBurst(w.x,w.y,w.z,w.vx||0,w.vy||0,w.vz||0,3,now);
   }
@@ -21722,8 +21794,76 @@ function spawnBreakup(s,now){
   const cat=s.destruction==='catastrophic',target=Math.min(room,cat&&s.slen>=180?DEBRIS_BREAKUP:6);
   // Repartition the complete hull when fewer pieces fit; never discard panels.
   const parts=s.fragReady&&fr.length<=target?fr:fractureMesh(fr,target);
-  markFractureEdges(parts);
-  for(const f of parts){const w=wreckRecord(s,f,now,cat);w.e=f.e||null;debrisQueue.push(w);}
+  if(!parts.length)return false;
+  if(!parts[0].e)markFractureEdges(parts);
+  const sections=[];
+  for(const f of parts){
+    const w=wreckRecord(s,f,now,cat);w.e=f.e||null;
+    if(cat&&f.section&&sections.length<4){w.breach=f.breach||[0,0,0];sections.push(w);}
+    else debrisQueue.push(w);
+  }
+  if(!sections.length)return false;
+  // Each main section joins the first upload batch. A long hull must open
+  // visibly even when its radius would make the normal shard kick tiny.
+  const profile=ruptureProfile(s),way=[s.dvx||0,s.dvy||0,s.dvz||0];
+  const impact=s.lastImpact,origin=impact&&now-impact.at<.6?impact.local:[s.slen*(profile.pattern%2?.5:-.5),0,0];
+  const gap=w=>V.len(V.sub(V.add(w.paintOffset,w.breach),origin));
+  sections.sort((a,b)=>gap(a)-gap(b)||a.uid-b.uid);
+  const speed=Math.min(210,Math.max(32,s.slen*.115))*profile.fragmentK;
+  const [,up,side]=hullAxes(s,{ax:s.dax||[0,1,0],ang:s.dang||0});
+  for(let j=0;j<sections.length;j++){
+    const w=sections[j],sign=j%2?1:-1;
+    const radial=V.norm([w.x-s.x,w.y-s.y,w.z-s.z]);
+    const lift=V.add(V.mul(up,sign*.42),V.mul(side,j<2?-.32:.32));
+    const dir=V.norm(V.add(radial,lift));
+    const kick=V.mul(dir,speed*(1.13-.084*j));
+    [w.vx,w.vy,w.vz]=V.add(way,kick);
+    w.spin=sign*debrisSpinLimit(w)*.93;
+    w.rupture={at:now+[.19,.66,1.26,2.02][j],kind:profile.kind,index:j,seed:((s.seed||0)^w.uid)>>>0};
+  }
+  debrisQueue.unshift(...sections);
+  return true;
+}
+// Fire from the moving torn lip, after physics. A shot that powdered the
+// section before it ignited cancels its blast. No timer survives a reset.
+function breachBlast(w,now){
+  const q=w.rupture;
+  if(now<q.at)return;
+  const late=q.index===4,compact=modestBlasts(),R=Math.min(950,Math.max(46,w.paintLength*.34,w.rad*.86))*(late?.52:1);
+  const p=gunWorld({...w,debris:w},w.breach,now,true),way=[w.vx,w.vy,w.vz];
+  const axis=V.norm(V.sub(p,[w.x,w.y,w.z])),[u,v]=basis(axis),rand=mulberry32(q.seed);
+  const core=flash(...p,now,R,2,way);
+  core.seed=rand()+(reducedMotion?0:2);core.spill=2.6;
+  if(!reducedMotion){
+    const vent=V.add(way,V.mul(axis,Math.min(R*.74,180)));
+    flash(...V.add(p,V.mul(way,.07)),now+.07,R*.88,q.kind,vent).seed=rand();
+    const n=compact?4:late?8:15,limit=compact?520:1550;
+    for(let i=0;i<n&&beams.length<limit;i++){
+      const dir=V.norm(V.add(axis,V.add(V.mul(u,(rand()-.5)*1.5),V.mul(v,(rand()-.5)*1.5))));
+      const life=.36+rand()*.48,reach=R*(.45+rand()*1.1);
+      beams.push({a:p,b:V.add(p,V.add(V.mul(dir,reach),V.mul(way,life))),t0:now,life,spark:true,ejecta:true});
+    }
+  }
+  if(!late)audioOn()?.impact("heavy",...p,w.paintLength,.72);
+  w.rupture=q.index===3?{...q,index:4,at:w.t0+3.24,seed:q.seed+1}:null;
+}
+// Use the nearest point of the keel rather than its centre. A fighter
+// abreast of the bow of a long capital is close to the blast, too.
+function scatterFromBreakup(t,now){
+  const forward=hullAxes(t,xPose(t,now))[0],half=t.exL||t.slen*.5;
+  const reach=Math.min(1050,Math.max(380,t.slen*.42+180));
+  for(const s of ships){
+    if(!s.arr||!s.vao||s.dead||s.grace||s.id===pilotId||s.slen>=180||fightsAsCrown(s)||
+       s.abandoned||s.jumped||s.ramming!=null||s.convoy||s.reliefPending)continue;
+    const p=[s.x,s.y,s.z],d=V.sub(p,[t.x,t.y,t.z]);
+    const normal=V.sub(d,V.mul(forward,Math.max(-half,Math.min(half,V.dot(d,forward)))));
+    if(V.len(normal)>reach)continue;
+    const hand=s.id%2?1:-1,heading=[Math.cos(s.yaw),0,Math.sin(s.yaw)];
+    const lane=V.add(V.mul(heading,.42),[-heading[2]*.28*hand,.38*hand,heading[0]*.28*hand]);
+    const dir=V.norm(V.add(V.norm(normal),lane));
+    const goal=V.add(p,V.mul(dir,Math.max(430,(s.spdMax||90)*5)));
+    s.breakaway={goal,until:now+3.1+(s.id%5)*.18,boost:1.45,mode:"EVADE",target:-1};
+  }
 }
 function kill(t,now,src=null){
   if(t.dead)return;      /* a tracer already in flight cannot kill her twice */
@@ -21736,7 +21876,10 @@ function kill(t,now,src=null){
   t.deadT=now;
   const catastrophic=t.destroyMode!=='disabled';
   if(catastrophic||!disableHull(t,now)){
-    t.destruction='catastrophic';deathFlourish(t,now);spawnBreakup(t,now);
+    t.destruction='catastrophic';
+    const walk=spawnBreakup(t,now);
+    deathFlourish(t,now,walk);
+    if(t.slen>=180&&t.arr&&!t.grace)scatterFromBreakup(t,now);
   }
   if(winner==null&&src&&t.destruction==='catastrophic'){
     window.ArmadaCascade?.collapse(ships,t,src,now,battleAI.story,pilotId,RACE_DEFS);
@@ -22519,7 +22662,9 @@ function simStep(now,dt){
     batteryFire(s,now,dt);layeredFire(s,now);
     if(fightsAsCrown(s)){megaStep(s,now,dt);continue;}
     const sq=s.squad>=0?squads[s.squad]:null;
-    const plan=battleAI.destination(s,now,false);
+    if(s.breakaway&&now>=s.breakaway.until)s.breakaway=null;
+    const plan=s.breakaway||battleAI.destination(s,now,false);
+    if(s.breakaway&&s.ai)s.ai.reason="Breaking clear of the blast";
     let goal=plan.goal;const boost=plan.boost;
     let liningUp=false,passing=weaponProfile(s).fixed&&['ATTACK','FLANK'].includes(plan.mode)&&!plan.slot;
     if(passing){
@@ -22554,7 +22699,7 @@ function simStep(now,dt){
       s.goalY=s.goalY==null||urgent?goal[1]:s.goalY+(goal[1]-s.goalY)*Math.min(1,dt/1.5);
       let dx=goal[0]-s.x,dy=s.goalY-s.y,dz=goal[2]-s.z;
       /* nosed into a rock: slide along its surface and away from it, never through it */
-      let escape=false;
+      let escape=!!s.breakaway;
       if(now<(s.rockUntil||0)&&s.rockN){
         const n=s.rockN,fx=Math.cos(s.yaw),fz=Math.sin(s.yaw),fn=fx*n[0]+fz*n[2];
         if(fn<.3){const tx=fx-n[0]*fn,tz=fz-n[2]*fn,tn=Math.hypot(tx,tz)||1;
@@ -22583,7 +22728,7 @@ function simStep(now,dt){
       battleAI.helmBank(s,dt,now,{});
       // Body manoeuvres are integrated independently of this navigation turn.
       const hd=battleAI.hand(s);
-      const climb=aw>.05||wakeY!=null?.65:liningUp?.75:boat||formed?.10:.22;
+      const climb=(aw>.05||wakeY!=null||s.breakaway)?.65:liningUp?.75:boat||formed?.10:.22;
       const bob=boat?0:Math.sin(now*hd.weaveHz*4.1+hd.ph[1])*s.spd*.02*hd.weave*(formed?.4:1);
       const wv=Math.max(-s.spd*climb,Math.min(s.spd*climb,
         wakeY!=null?dy*.9:liningUp?dy/rail*Math.max(18,Math.abs(s.v)):dy*(boat?.08:formed?.10:.18)+bob));
@@ -22610,6 +22755,7 @@ function simStep(now,dt){
         want=plan.slot.want;
       }
       if(hurt)want=Math.min(s.spdMax||s.spd*1.3,want*1.22+5);
+      if(s.breakaway)want=dash;
       if(debris)want*=s.debrisBrake;
       want*=s.avBrake??1;
       if(now<(s.trafficBrakeUntil||0))want*=.65;
@@ -22893,6 +23039,7 @@ function stepBattleWrecks(now,dt){
         }
       }
       integrateDebris(w,Math.max(0,now-(w.integratedAt??(now-dt))));w.integratedAt=now;
+      if(w.rupture&&!w.dustT)breachBlast(w,now);
     }
   }
   if(anyGone)wrecks=wrecks.filter(w=>!w.gone);

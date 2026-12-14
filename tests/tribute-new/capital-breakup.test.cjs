@@ -1,0 +1,40 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {loadBattle}=require('./headless-battle.cjs');
+
+test('large forged sections preserve their original triangles beneath bounded hot linings',()=>{
+  const b=loadBattle();
+  const q=b.run(`(()=>{
+    const mesh=shipMeshQ(buildImperialMega(42,10),.32);
+    const parts=fractureMesh([{v:mesh.t,i:Uint32Array.from({length:mesh.t.length/3},(_,i)=>i),ox:0,oy:0,oz:0}],32);
+    const before=parts.map(f=>f.v),count=parts.reduce((n,f)=>n+f.i.length,0);
+    lineBreaks(parts);
+    const roots=parts.filter(f=>f.section);
+    return {sections:roots.length,surface:before.slice(0,4).reduce((n,a)=>n+a.length/3,0)/count,
+      lining:roots.some(f=>f.e.includes(3)),triangles:parts.reduce((n,f)=>n+f.i.length/3,0),
+      intact:parts.every((f,k)=>f.v.every(Number.isFinite)&&before[k].every((x,i)=>f.v[i]===x)&&f.i.length===f.e.length)};
+  })()`);
+  assert.equal(q.sections,4);assert.ok(q.surface>.58&&q.lining&&q.intact&&q.triangles<=8192);
+});
+
+test('a lethal hit walks moving fractures on the simulation clock and sends nearby AI flying clear',()=>{
+  const b=loadBattle({width:390,height:844});b.start(24,1,77,14);
+  b.run(`endIntro();battleTime=10;warT0=0;
+    for(const s of ships)Object.assign(s,{arr:true,grace:false,delay:0,x:20000+3000*s.id,y:0,z:0});
+    var cap=ships.find(s=>s.slen>400),escorts=ships.filter(s=>s.slen<60&&!s.hulls&&!s.convoy);
+    var near=escorts[0],player=escorts[1],far=escorts[2],attacker=ships.find(s=>s.side!==cap.side);
+    Object.assign(cap,{x:0,y:0,z:0,yaw:0,bodyQ:null,roll:0,pitch:0,vx:52,vy:7,vz:-19});
+    Object.assign(near,{x:0,y:0,z:330,yaw:Math.PI/2});
+    Object.assign(player,{x:0,y:0,z:200});pilotId=player.id;
+    cap.lastImpact={at:10,local:[cap.exL,0,0]};
+    wound(cap,cap.hpMax*100,attacker,10);`);
+  assert.ok(b.run('cap.dead&&near.breakaway.goal[2]>near.z&&!player.breakaway&&!far.breakaway&&near.z===330'));
+  assert.ok(b.run('debrisQueue.slice(0,4).every((w,i)=>w.rupture.index===i&&w.rupture.at>10)'));
+  b.run(`flashes=[];beams=[];stepBattleWrecks(10.1,.1);var first=wrecks[0];
+    first.vy+=19;var paused=first.y;stepBattleWrecks(10.1,0);`);
+  assert.ok(b.run('!flashes.length&&first.y===paused'));
+  b.run('stepBattleWrecks(10.2,.1);var origin=gunWorld({...first,debris:first},first.breach,10.2,true)');
+  assert.ok(b.run('V.len(V.sub(origin,[flashes[0].x,flashes[0].y,flashes[0].z]))<1e-6&&beams.length<=4'));
+  b.run('for(let i=7;i<=110;i++)stepBattleWrecks(10+i/30,1/30)');
+  assert.equal(b.run('flashes.filter(f=>f.c===2).length'),5);
+  assert.ok(b.run('beams.length<=20&&wrecks.every(w=>!w.rupture)&&wrecks.length<=32'));
+});
