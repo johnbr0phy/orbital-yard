@@ -14468,6 +14468,8 @@ void main(){
   vGrain=fract(sin(dot(aP,vec3(12.9898,78.233,37.719)))*43758.5453);
   gl_Position=uVP*vec4(w,1.0);
 }`;
+// One stable slot per breach, shared by the hull shader and its fire.
+const MAX_HULL_SCARS=16;
 const shipProg=compile(hullVertex,`#version 300 es
 precision highp float;
 in vec3 vW;in vec3 vLocal;in float vGrain;in float vEdge;
@@ -14480,7 +14482,8 @@ uniform sampler2D uPlates;
 uniform vec2 uYaw;uniform vec4 uRot;
 uniform float uFog,uIn,uHurt,uTone,uCloak,uT,uHeat;
 uniform vec4 uPlasma;
-uniform vec4 uScars[4],uEmbers;
+uniform vec4 uScars[${MAX_HULL_SCARS}];
+uniform float uEmbers[${MAX_HULL_SCARS}];
 uniform vec4 uField[2],uFieldInk;
 // One sun for every fleet: key from the system's star, cool fill from the
 // nebula / planet bounce, eclipses by worlds, and nearby transient lights.
@@ -14879,7 +14882,7 @@ void main(){
   // the plating through the ship's roll, wing flex or gravity-ring spin.
   if(uScars[0].w>0.){
     float soot=0.,fire=0.;
-    for(int i=0;i<4;i++){
+    for(int i=0;i<${MAX_HULL_SCARS};i++){
       vec4 mark=uScars[i];if(mark.w<=0.)break;
       vec3 q=(p-mark.xyz)*vec3(.77,1.18,1.04)/mark.w;
       float rr=dot(q,q);if(rr>1.64)continue;
@@ -14895,7 +14898,10 @@ void main(){
       float pocket=(1.-smoothstep(.05,.45,r))*smoothstep(.12,.63,grain);
       float seam=1.-smoothstep(.37,.71,metal.x);
       float rim=crack*(.38+.68*grain)+seam*(1.-smoothstep(.22,.83,r));
-      fire=max(fire,uEmbers[i]*(pocket*.54+rim*smoothstep(.06,.25,r)));
+      // Keep the hot metal visible even if all the extra plume sprites
+      // are in use. Overlapping burns cannot dim a previous fissure.
+      float bed=(1.-smoothstep(.09,.66,r))*(.18+.13*grain);
+      fire=max(fire,uEmbers[i]*(bed+pocket*.46+rim*smoothstep(.06,.25,r)));
     }
     col=mix(col,vec3(.022,.013,.017)*(.4+metal.x),soot*.96);
     col+=vec3(1.58,.26,.012)*fire+vec3(.6,.87,.29)*fire*fire;
@@ -14993,7 +14999,7 @@ const SU={plasma:0,shadow:0,shadowTile:0,sunAxes:0,plates:0,trim:0,accent:0,pain
   sunDir:0,sunCol:0,fillDir:0,fillCol:0,fogCol:0,occ:0,occN:0,pt:0,ptCol:0,heat:0,scars:0,embers:0,field:0,fieldInk:0};
 for(const k of Object.keys(SU))SU[k]=gl.getUniformLocation(shipProg,
   {plasma:"uPlasma",shadow:"uShadow",shadowTile:"uShadowTile",sunAxes:"uSunAxes",plates:"uPlates",trim:"uTrim",accent:"uAccent",paint:"uPaint",paintOffset:"uPaintOffset",material:"uMaterial",vp:"uVP",pos:"uPos",yaw:"uYaw",rot:"uRot",anim:"uAnim",t:"uT",eye:"uEye",ink:"uInk",
-   bg:"uBg",fog:"uFog",inz:"uIn",hurt:"uHurt",tone:"uTone",cloak:"uCloak",sunDir:"uSunDir",sunCol:"uSunCol",fillDir:"uFillDir",fillCol:"uFillCol",fogCol:"uFogCol",occ:"uOcc",occN:"uOccN",pt:"uPt",ptCol:"uPtCol",heat:"uHeat",scars:"uScars[0]",embers:"uEmbers",field:"uField[0]",fieldInk:"uFieldInk"}[k]);
+   bg:"uBg",fog:"uFog",inz:"uIn",hurt:"uHurt",tone:"uTone",cloak:"uCloak",sunDir:"uSunDir",sunCol:"uSunCol",fillDir:"uFillDir",fillCol:"uFillCol",fogCol:"uFogCol",occ:"uOcc",occN:"uOccN",pt:"uPt",ptCol:"uPtCol",heat:"uHeat",scars:"uScars[0]",embers:"uEmbers[0]",field:"uField[0]",fieldInk:"uFieldInk"}[k]);
 function rayUniforms(program,u){
   u.ray=gl.getUniformLocation(program,"uRay[0]");
   u.span=gl.getUniformLocation(program,"uSpan[0]");
@@ -17491,9 +17497,7 @@ function releasePanel(s,now){
   const bank=shearBuffer(),data=bank.data,pivot=animatedMount(s,f.pivot,now);
   // When a previously burning section leaves, keep its fire on the
   // exposed structure. A collision may tear a panel without a direct shot.
-  if(s.scars)for(const m of s.scars){
-    if(V.len(V.sub(m.local,f.pivot))<=f.rad)m.local=scarSeat(s,animatedMount(s,m.local,now),now);
-  }
+  reseatScars(s,f.pivot,f.rad,now);
   if(!hit&&!s.scars?.length){
     const radius=Math.min(.1,Math.max(.046,f.rad/s.slen));
     s.scars=[{local:scarSeat(s,pivot,now),radius,at:now,hot:now}];
@@ -17600,36 +17604,56 @@ function scarSeat(s,local,now){
   }
   return seat;
 }
+function reseatScars(s,pivot,radius,now){
+  if(!s.scars)return;
+  for(const m of s.scars){
+    if(V.len(V.sub(m.local,pivot))<=radius)m.local=scarSeat(s,animatedMount(s,m.local,now),now);
+  }
+}
 function rememberStrike(s,now,stage,old){
   const hit=s.lastImpact;
   if(!s.slen||!hit||hit.at!==now||hit.recorded)return;
   hit.recorded=true;
-  if(stage===old&&now<(s.scarNext||0))return;
+  const marks=s.scars??=[];
+  // Allow a volley to ignite distinct panels. Limit repeated surface
+  // searches on a saturated hull, not the lifetime of existing damage.
+  if(marks.length===MAX_HULL_SCARS&&stage===old&&now<s.scarNext)return;
   s.scarNext=now+.24;
-  const local=scarSeat(s,hit.local,now),marks=s.scars??=[];
+  const local=scarSeat(s,hit.local,now);
   const radius=(s.slen<55?.108:.056)+(hit.heavy?.022:0)+stage*.016;
-  const near=marks.find(m=>V.len(V.sub(m.local,local))<s.slen*.72*Math.max(m.radius,radius));
-  if(near){
-    near.radius=Math.min(.17,Math.max(radius,near.radius+.009));near.hot=now;
-    marks.splice(marks.indexOf(near),1);marks.push(near);
+  let nearest=null,best=Infinity;
+  for(const m of marks){
+    const d=V.len(V.sub(m.local,local))/s.slen;
+    if(d<best){best=d;nearest=m;}
+  }
+  // Never pop a burning deck out of the list or move it to another
+  // location. A follow-up hit rekindles it without resetting other fires.
+  if(nearest&&(best<.72*Math.max(radius,nearest.radius)||marks.length===MAX_HULL_SCARS)){
+    if(best>1.8*Math.max(radius,nearest.radius))return; // distant hit still gets its contact flash
+    // A render may still be interpolating the tick before this strike.
+    if(nearest.hot!==now)nearest.previousHot=nearest.hot;
+    nearest.hot=now;
+    s.lastScar=nearest;
   }else{
-    if(marks.length===4)marks.shift();
-    marks.push({local,radius,at:now,hot:now});
+    s.lastScar={local,radius,at:now,hot:now};
+    marks.push(s.lastScar);
   }
 }
-const scarData=new Float32Array(16),scarHeat=new Float32Array(4);
+const scarData=new Float32Array(MAX_HULL_SCARS*4),scarHeat=new Float32Array(MAX_HULL_SCARS);
 function paintScars(s,now){
-  scarData.fill(0);
+  const floor=now>=s.criticalAt?.83:now>=s.faultAt?.65:.44;
   let i=0;
   for(const mark of s.scars){
     if(mark.at>now)continue;
-    const age=now-(mark.hot<=now?mark.hot:mark.at);
-    const heat=now>=s.criticalAt?.69:now>=s.faultAt?.42:.07;
+    const age=now-(mark.hot<=now?mark.hot:mark.previousHot<=now?mark.previousHot:mark.at);
     scarData[i*4]=mark.local[0]/s.slen;scarData[i*4+1]=mark.local[1]/s.slen;
     scarData[i*4+2]=mark.local[2]/s.slen;scarData[i*4+3]=mark.radius;
-    scarHeat[i++]=heat+(.98-heat)*Math.exp(-age*.63);
+    scarHeat[i++]=floor+(1.05-floor)*Math.exp(-age*.58);
   }
-  gl.uniform4fv(SU.scars,scarData);gl.uniform4fv(SU.embers,scarHeat);
+  // Stop at the first empty slot, even after switching from a larger ship.
+  if(i<MAX_HULL_SCARS)scarData[i*4+3]=0;
+  gl.uniform4fv(SU.scars,scarData,0,Math.min(i+1,MAX_HULL_SCARS)*4);
+  if(i)gl.uniform1fv(SU.embers,scarHeat,0,i);
 }
 // Damage thresholds are one-way: speed never compounds on repeated hits.
 function updateHullDamage(s,now){
@@ -17664,6 +17688,7 @@ function updateHullDamage(s,now){
     s.leakPort=[f.ox,f.oy,f.oz];
     if(s.ibo&&s.damageIndices){
       s.damageIndices.fill(0,f.start,f.start+f.count);
+      reseatScars(s,s.leakPort,f.r,now);
       gl.bindVertexArray(s.vao);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,s.ibo);
       gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,f.start*4,s.damageIndices.subarray(f.start,f.start+f.count));gl.bindVertexArray(null);
     }
@@ -17680,7 +17705,7 @@ function leakHullDust(s,now){
   if(s.shearSkin?.waiting&&s.shearSkin.panels.length)releasePanel(s,now);
   if(!s.damageStage||s.dead||now<(s.nextLeak||0)||dusts.length>=480)return;
   s.nextLeak=now+(s.damageStage===2?.6:1.2);
-  const port=s.scars?.at(-1)?.local||s.leakPort||[-s.slen*.2,0,(s.exZ||s.slen*.12)*.7],p=gunWorld(s,port,now),velocity=trafficVelocity(s);
+  const port=s.lastScar?.local||s.scars?.[0]?.local||s.leakPort||[-s.slen*.2,0,(s.exZ||s.slen*.12)*.7],p=gunWorld(s,port,now),velocity=trafficVelocity(s);
   dusts.push({x:p[0],y:p[1],z:p[2],vx:velocity[0]*.65,vy:velocity[1]+1,vz:velocity[2]*.65,t0:now,leak:true});
 }
 const CRAFT_MOOD={RETREAT:"FLEE",ROUT:"FLEE",PANIC:"FLEE",EVADE:"EVADE",ESCORT:"DEFEND",RESCUE:"DEFEND",RECOVER:"DEFEND",TOW:"DEFEND",FLANK:"FLANK",MANEUVER:"FLANK",REGROUP:"REGROUP",HIDE:"REGROUP",HOLD:"REGROUP",DRIFT:"REGROUP",SEARCH:"SEARCH",CONVOY:"SEARCH"};
@@ -20025,7 +20050,7 @@ function impactFlourish(t,point,now,incoming,heavy=false,quiet=false){
 }
 function damageVent(s,now,stage){
   if(!s.slen||!Number.isFinite(s.x+s.y+s.z))return;
-  const hit=s.lastImpact,scar=s.scars?.at(-1);
+  const hit=s.lastImpact,scar=s.lastScar;
   const local=scar?.hot===now?animatedMount(s,scar.local,now):
     hit&&now-hit.at<.5?hit.local:s.leakPort||[-(s.slen||20)*.2,0,(s.exZ||4)*.7];
   const p=gunWorld(s,local,now,true),way=trafficVelocity(s),size=Math.max(16,Math.min(170,(s.slen||20)*(.06+.025*stage)));
@@ -20218,26 +20243,40 @@ function outletPower(s,port,now){
 }
 // Flames are reconstructed at render time from the same local points as the
 // scorch marks. No new particles, draw calls, random draws or live timers.
+const burningHulls=[];
 function appendHullFires(now,planes,offset){
   const time=flightRenderTime(now),low=modestBlasts();
   const limit=Math.min(flPool.length/7,offset+(low?24:72));
+  // Prioritize the ship in view and the biggest visible hulls. Keep the
+  // same bounded batch on phones, regardless of the size of the fleets.
+  let count=0;
   for(const s of ships){
-    if(offset>=limit)break;
-    if(!s.damageStage||time<s.faultAt||s.id===pilotId||s.grace||!driveVisible(s,time))continue;
+    if((!s.scars?.length&&!s.faultPort)||s.id===pilotId||s.grace||!driveVisible(s,time))continue;
     const center=driveCenter(s,time);
     if(!sphereVis(planes,center.x,center.y,center.z,hullBerth(s)))continue;
     const dist=Math.max(1,Math.hypot(center.x-cam.ex,center.y-cam.ey,center.z-cam.ez));
-    if(s.slen*rtH/dist<(low?16:9))continue;
-    const pose=drivePose(s,time,center),critical=time>=s.criticalAt;
-    let vents=0;
-    for(let j=(s.scars?.length||0)-1;j>=-1&&offset<limit;j--){
+    const span=s.slen*rtH/dist;
+    if(span<(low?16:9))continue;
+    const item=burningHulls[count++]??={};
+    item.s=s;item.center=center;item.dist=dist;
+    item.rank=span+(s.id===sel||s.id===actionCamera?.subject?rtH:0);
+  }
+  burningHulls.length=count;
+  burningHulls.sort((a,b)=>b.rank-a.rank);
+  for(const {s,center,dist} of burningHulls){
+    if(offset>=limit)break;
+    const pose=drivePose(s,time,center),critical=time>=s.criticalAt,damaged=time>=s.faultAt;
+    // Keep stable indices and independent flicker. The engine has its own
+    // fixed phase and the first fire still burns when the last one starts.
+    for(let j=-1;j<(s.scars?.length||0)&&offset<limit;j++){
       const mark=s.scars?.[j],engine=j<0;
-      if(engine?!s.faultPort:!mark||mark.at>time||vents>=(low?1:2))continue;
+      if(engine?(!damaged||!s.faultPort):mark.at>time)continue;
       const local=engine?s.faultPort:mark.local;
-      const phase=(s.wf||0)+j*2.47+(reducedMotion?0:(time-s.faultAt)*3.1);
+      const age=time-(engine?s.faultAt:mark.at);
+      const phase=(s.wf||0)+j*2.47+(reducedMotion?0:age*3.1);
       const pulse=reducedMotion?.8:.92+.13*Math.sin(phase*2.6)+.09*Math.sin(phase*5.3);
       const size=engine?Math.min(.12*s.slen,local[3]*6)*(1-outletPower(s,local,time)):
-        mark.radius*s.slen*(critical?1.52:1.08);
+        mark.radius*s.slen*(critical?1.33:damaged?1.04:.68);
       if(size<.001)continue;
       const i=offset*7;
       writeDrivePoint(flPool,i,pose,local);
@@ -20246,8 +20285,8 @@ function appendHullFires(now,planes,offset){
       const a=pose.axes;
       for(let k=0;k<3;k++)flPool[i+k]+=.09*scale*(x*a[0][k]+y*a[1][k]+z*a[2][k]);
       flPool[i+3]=now;flPool[i+4]=size*pulse;flPool[i+5]=40;
-      flPool[i+6]=.27*j+(s.wf||0)+(reducedMotion?0:(time-s.faultAt)*.018);
-      offset++;vents++;
+      flPool[i+6]=.27*j+(s.wf||0)+(reducedMotion?0:age*.018);
+      offset++;
       // An intermittent, narrow jet beyond the breach. Only close shots
       // need this second layer. Both points share the depth-tested pass.
       if(!low&&!engine&&critical&&size*rtH/dist>28&&offset<limit){
@@ -28002,7 +28041,7 @@ function frame(nowMs){
       // hull dithers in or out, so nothing pops.
       const level=lodSelect(pixels,s.coarseHull?1:0,ships.length>500);
       if((level>=1)!==!!s.coarseHull){s.coarseHull=level>=1;s.lodAt=now;}
-      const eligible=s.farHull&&s.id!==sel&&!s.hero&&!s.damageStage&&(s.cloakAmt||0)<.04&&T-s.delay>2;
+      const eligible=s.farHull&&s.id!==sel&&!s.hero&&!s.damageStage&&(!s.scars?.length||pixels<16)&&(s.cloakAmt||0)<.04&&T-s.delay>2;
       // Crossfade around the transition distance only. After a camera cut
       // a close-up must show the painted hull immediately, even while paused.
       if(pixels>=84||warClock.rate===0)s.lodAt=null;

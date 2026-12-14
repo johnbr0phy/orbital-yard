@@ -52,7 +52,7 @@ test('closely spaced strikes share a scar, with bounded storage and no combat di
     paintScars(ship,20);
     return [ship.scars.length,scarData.every(Number.isFinite),ship.spd];
   })()`);
-  assert.deepEqual([...r],[4,true,25]);
+  assert.deepEqual([...r],[5,true,25]);
 });
 
 test('a strike on one bank makes that outlet sputter, then lose glow and thrust',()=>{
@@ -102,4 +102,32 @@ test('a moving gravity ring carries its own scars through rotation and hull bank
     return V.len(V.sub(gunWorld(s,p,11),gunWorld(s,s.scars[0].local,11)));
   })()`);
   assert.ok(error<1e-5);
+});
+
+for(const coarse of [false,true])test('each breach stays lit during a volley and reheats in place '+(coarse?'on mobile':'on desktop'),()=>{
+  const b=fixture(coarse);
+  const r=b.run(`(()=>{
+    for(let i=0;i<8;i++)strike([-98+28*i,12,17],6+i*.42,99-i);
+    const first=ship.scars[0],vents=appendHullFires(20,[],0);
+    paintScars(ship,20);const cool=scarHeat[0];
+    strike([-98,12,17],21,90);paintScars(ship,21.1);
+    const hot=scarHeat[0];
+    strike([-98,12,17],21.36,89);paintScars(ship,21.35);
+    return {n:ship.scars.length,stable:first===ship.scars[0],vents,cool,hot,between:scarHeat[0]};
+  })()`);
+  assert.equal(r.n,8);assert.ok(r.stable);assert.ok(r.vents>=8);
+  assert.ok(r.cool>.42&&r.hot>.98&&r.between>.9);
+});
+
+test('a saturated hull never trades a burning hole for a new impact',()=>{
+  const b=fixture();
+  const r=b.run(`(()=>{
+    for(let i=0;i<16;i++)strike([(i%8-3.5)*28,i<8?-11:11,0],5+i*.33,99-i);
+    const anchors=ship.scars.map(m=>m.local.slice());
+    for(let i=0;i<30;i++)strike([i*3,0,22],11+i*.33,83-i*.05);
+    paintScars(ship,22);
+    const stable=ship.scars.every((m,i)=>V.len(V.sub(m.local,anchors[i]))<1e-5);
+    return [ship.scars.length,stable,scarHeat.every(h=>h>.42)];
+  })()`);
+  assert.deepEqual([...r],[16,true,true]);
 });
