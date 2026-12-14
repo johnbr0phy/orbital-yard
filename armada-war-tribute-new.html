@@ -805,7 +805,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="assets/tribute/orbital-strike.js?v=4"></script>
 <script src="assets/tribute/orbital-light.js?v=2"></script>
 <script src="assets/tribute/flightdeck.js?v=banks-1"></script>
-<script src="armada-battle-ai-new.js?v=flight-1"></script>
+<script src="armada-battle-ai-new.js?v=moving-field-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
 <script src="armada-post-new.js?v=drive-heat-1"></script>
 <script src="armada-broadcast-new.js?v=tribute-polish-1"></script>
@@ -14109,6 +14109,14 @@ function lineBreaks(parts){
     for(const c of cuts)c.span=V.len(V.sub(point(c[0]),point(c[1])));
     cuts.sort((a,b)=>b.span-a.span);
     f.breach=cuts.length?V.lerp(point(cuts[0][0]),point(cuts[0][1]),.5):point(0);
+    // Find the long run of plating leading into the vent. Store it in
+    // section space so the heat front and the breach stay on the same deck.
+    f.deck=f.breach;
+    let far=0;
+    for(const cut of cuts){
+      const a=point(cut[0]),d=V.len(V.sub(a,f.breach));
+      if(d>far){far=d;f.deck=a;}
+    }
     const n=Math.min(max,cuts.length);if(!n)continue;
     const v=new Float32Array(f.v.length+n*18),e=new Float32Array(v.length/3),i=new Uint32Array(e.length);
     v.set(f.v);e.set(f.e);i.set(f.i);
@@ -14484,6 +14492,7 @@ uniform vec4 uMaterial,uPaint;
 uniform sampler2D uPlates;
 uniform vec2 uYaw;uniform vec4 uRot;
 uniform float uFog,uIn,uHurt,uTone,uCloak,uT,uHeat;
+uniform vec4 uDeck;
 uniform vec4 uPlasma;
 uniform vec2 uShock;
 uniform vec4 uScars[${MAX_HULL_SCARS}];
@@ -14957,6 +14966,15 @@ void main(){
   if(uMaterial.w>0.5){float wr=pow(1.0-max(dot(N,Vd),0.0),1.8);col+=vec3(.20,.22,.27)*(.05+wr*.30)*(uHeat>0.0?1.0:.8);}
   // Fresh wreckage: the fracture edges glow and cool from orange-white to
   // dark red over several seconds. Breach cells glow on disabled hulls.
+  if(uDeck.w>0.){
+    // Pressure runs along the deck before the armour flashes through.
+    // Show the hottest gas between plates and on exposed interior ribs.
+    vec3 d=(vLocal-uDeck.xyz)*uDeck.w;
+    float band=1.-smoothstep(.14,1.,dot(d,d));
+    float rib=1.-smoothstep(.08,.33,abs(fract((p.y+.18*p.z)*101.)-.5));
+    float torn=fract(sin(dot(floor(p*vec3(69.,101.,52.)),vec3(19.2,71.36,21.7)))*43758.55);
+    col+=vec3(2.85,.81,.089)*band*(.11+(.18+.94*torn)*rib+.53*vEdge);
+  }
   if(vEdge>1.5){
     // Recessed decks stay dark between hot ribs as their edges cool.
     float depth=clamp(vEdge-2.,0.,1.);
@@ -15011,10 +15029,10 @@ void main(){
   }
   o=vec4(hullDepth(col,uFogCol,length(uEye-vW)*uFog),a);
 }`);
-const SU={plasma:0,shock:0,shadow:0,shadowTile:0,sunAxes:0,plates:0,trim:0,accent:0,paint:0,paintOffset:0,material:0,vp:0,pos:0,yaw:0,rot:0,anim:0,t:0,eye:0,ink:0,bg:0,fog:0,inz:0,hurt:0,tone:0,cloak:0,
+const SU={deck:0,plasma:0,shock:0,shadow:0,shadowTile:0,sunAxes:0,plates:0,trim:0,accent:0,paint:0,paintOffset:0,material:0,vp:0,pos:0,yaw:0,rot:0,anim:0,t:0,eye:0,ink:0,bg:0,fog:0,inz:0,hurt:0,tone:0,cloak:0,
   sunDir:0,sunCol:0,fillDir:0,fillCol:0,fogCol:0,occ:0,occN:0,pt:0,ptCol:0,heat:0,scars:0,embers:0,field:0,fieldInk:0};
 for(const k of Object.keys(SU))SU[k]=gl.getUniformLocation(shipProg,
-  {plasma:"uPlasma",shock:"uShock",shadow:"uShadow",shadowTile:"uShadowTile",sunAxes:"uSunAxes",plates:"uPlates",trim:"uTrim",accent:"uAccent",paint:"uPaint",paintOffset:"uPaintOffset",material:"uMaterial",vp:"uVP",pos:"uPos",yaw:"uYaw",rot:"uRot",anim:"uAnim",t:"uT",eye:"uEye",ink:"uInk",
+  {deck:"uDeck",plasma:"uPlasma",shock:"uShock",shadow:"uShadow",shadowTile:"uShadowTile",sunAxes:"uSunAxes",plates:"uPlates",trim:"uTrim",accent:"uAccent",paint:"uPaint",paintOffset:"uPaintOffset",material:"uMaterial",vp:"uVP",pos:"uPos",yaw:"uYaw",rot:"uRot",anim:"uAnim",t:"uT",eye:"uEye",ink:"uInk",
    bg:"uBg",fog:"uFog",inz:"uIn",hurt:"uHurt",tone:"uTone",cloak:"uCloak",sunDir:"uSunDir",sunCol:"uSunCol",fillDir:"uFillDir",fillCol:"uFillCol",fogCol:"uFogCol",occ:"uOcc",occN:"uOccN",pt:"uPt",ptCol:"uPtCol",heat:"uHeat",scars:"uScars[0]",embers:"uEmbers[0]",field:"uField[0]",fieldInk:"uFieldInk"}[k]);
 function rayUniforms(program,u){
   u.ray=gl.getUniformLocation(program,"uRay[0]");
@@ -15674,7 +15692,16 @@ function planetContacts(){
     const safe=clearRadius-margin;
     if(safe>0&&s.x*s.x+s.y*s.y+s.z*s.z<safe*safe)continue;
     for(const body of worldBodies){const r=body.radius+margin,dx=s.x-body.center[0];if(Math.abs(dx)>r)continue;const dy=s.y-body.center[1];if(Math.abs(dy)>r)continue;const dz=s.z-body.center[2];if(Math.abs(dz)>r||dx*dx+dy*dy+dz*dz>=r*r)continue;
-      const p=[s.x,s.y,s.z],move=worldMove(p,p,margin);[s.x,s.y,s.z]=move.position;s.v=s.vx=s.vy=s.vz=0;if(s.id===pilotId){s.pilotThrottle=0;s.pilotCruise=false;}break;
+      const p=[s.x,s.y,s.z],move=worldMove(p,p,margin);[s.x,s.y,s.z]=move.position;
+      if(s.orbitalLoss&&s.id!==pilotId){
+        // Only the normal component is an impact. A fast grazing survivor
+        // keeps its tangential momentum and can still pull away.
+        const n=V.norm(V.sub(move.position,body.center)),v=trafficVelocity(s),inward=-V.dot(v,n);
+        if(inward>38){s.lastHit=null;s.hp=0;kill(s,battleTime);break;}
+        [s.vx,s.vy,s.vz]=V.add(v,V.mul(n,Math.max(0,inward)));
+        s.v=Math.hypot(s.vx,s.vz);s.speed3d=Math.hypot(s.v,s.vy);break;
+      }
+      s.v=s.vx=s.vy=s.vz=0;if(s.id===pilotId){s.pilotThrottle=0;s.pilotCruise=false;}break;
     }
   }
 }
@@ -16092,7 +16119,7 @@ onmessage=e=>{
     }
     // Expensive spatial fragmentation belongs to the single forge worker,
     // before combat. Do not sort/split thousands of triangles on a kill frame.
-    const readyFrags=fractureMesh(frags,ship.meta.length>=180?32:6);
+    const readyFrags=fractureMesh(frags,ship.meta.length>=180?32:6,exhaust);
     if(ship.meta.length>=180)lineBreaks(readyFrags);
     for(const f of readyFrags){tr.push(f.v.buffer,f.i.buffer);if(f.e)tr.push(f.e.buffer);}
     const low=packMesh({parts:coreParts,bb:ship.bb,triK:ship.triK,triCull:ship.triCull,cutList:m.bio?[]:null},c,lowQ);
@@ -16216,11 +16243,49 @@ const DEBRIS_LIMIT=192,DEBRIS_UPLOADS=4,DEBRIS_BREAKUP=32;
 let debrisQueue=[];
 function debrisMass(o){const e=o.extents||[o.exL||o.rad||8,o.exY||o.rad||8,o.exZ||o.rad||8];return Math.max(8,e[0]*e[1]*e[2]);}
 function debrisSpinLimit(w){return Math.min(.65,10/Math.max(4,w.rad||4));}
+// The two sides of the keel hinge around the same wound. Integrate the
+// *change* in that arc and the timed impulse, leaving any outside force
+// (ramming, gravity) in the velocity. Delayed uploads take the same arc
+// in a single step; nothing depends on render rate or a wall timer.
+function flexKeel(w,q,dt){
+  const t=(w.integratedAt??w.t0)-w.t0,b=t+dt;
+  if(t>=q.end)return dt;
+  const ease=u=>Math.max(0,Math.min(1,u));
+  const a=ease((t-.05)/q.fold),c=ease((b-.05)/q.fold);
+  const x=q.bend*a*a*(3-2*a),y=q.bend*c*c*(3-2*c);
+  const sx=Math.sin(x),cx=Math.cos(x),sy=Math.sin(y),cy=Math.cos(y);
+  const dx=6*q.bend*a*(1-a)/q.fold,dy=6*q.bend*c*(1-c)/q.fold;
+  const ramp=.18,free=Math.max(0,b-q.release)-Math.max(0,t-q.release);
+  const u=ease((t-q.release)/ramp),v=ease((b-q.release)/ramp);
+  const push=free*(1-u)+ramp*(u*(1-u*.5)-v*(1-v*.5));
+  const move=i=>q.tangent[i]*(sy-sx-cx*dx*dt)+q.normal[i]*(cx-cy-sx*dx*dt)+q.kick[i]*push;
+  const dv=i=>q.tangent[i]*(cy*dy-cx*dx)+q.normal[i]*(sy*dy-sx*dx)+q.kick[i]*(v-u);
+  w.x+=move(0);w.y+=move(1);w.z+=move(2);
+  w.vx+=dv(0);w.vy+=dv(1);w.vz+=dv(2);
+  w.ang+=y-x;
+  if(q.port&&free>0){
+    // Once the mount shears, off-centre thrust slews the bank and
+    // accelerates it forwards. Integrate the short burn along its
+    // turning axis so a delayed upload still catches the same impulse.
+    const span=q.cutoff-q.release,start=ease((t-q.release)/span),stop=ease((b-q.release)/span);
+    const a=start*q.turn,c=stop*q.turn,k=span/q.turn;
+    const travel=Math.max(0,b-q.cutoff)-Math.max(0,t-q.cutoff);
+    const h=Math.sin(c)-Math.sin(a),j=Math.cos(a)-Math.cos(c);
+    const along=k*(j-(c-a)*Math.sin(a))+travel*h;
+    const across=k*((c-a)*Math.cos(a)-h)+travel*j;
+    const shift=i=>q.forward[i]*along+q.across[i]*across;
+    const thrust=i=>q.forward[i]*h+q.across[i]*j;
+    w.x+=shift(0);w.y+=shift(1);w.z+=shift(2);
+    w.vx+=thrust(0);w.vy+=thrust(1);w.vz+=thrust(2);w.ang+=c-a;
+  }
+  return free;
+}
 function integrateDebris(w,dt){
   const rate=Math.max(-debrisSpinLimit(w),Math.min(debrisSpinLimit(w),w.spin||0));
-  const damping=w.disabled?.018:.045,decay=Math.exp(-damping*dt);
-  w.ang=(w.ang||0)+rate*(1-decay)/damping;w.spin=rate*decay;
   w.x+=(w.vx||0)*dt;w.y+=(w.vy||0)*dt;w.z+=(w.vz||0)*dt;
+  const free=w.collapse&&dt>0?flexKeel(w,w.collapse,dt):dt;
+  const damping=w.disabled?.018:.045,decay=Math.exp(-damping*free);
+  w.ang=(w.ang||0)+rate*(1-decay)/damping;w.spin=rate*decay;
 }
 function debrisProxy(w){
   const e=w.extents||[w.rad,w.rad,w.rad];
@@ -16257,7 +16322,7 @@ function firstDebrisHit(a,b,now,pad=0,source){
   }
   return w?{w,u}:null;
 }
-function fractureMesh(fr,target=DEBRIS_BREAKUP){
+function fractureMesh(fr,target=DEBRIS_BREAKUP,ports){
   // Split spatial triangle clusters, not procedural component boundaries.
   // No re-tessellation of the ship, and the triangle budget never exceeds 8192.
   let tris=[];
@@ -16280,10 +16345,30 @@ function fractureMesh(fr,target=DEBRIS_BREAKUP){
     const t=tris[head++],a=t[0],b=t[1],c=t[2],m=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];tris.push([a,m,c],[m,b,c]);
   }
   if(head)tris=tris.slice(head);
+  // Cut a pair of engine rooms out of the actual stern mesh before the
+  // spatial splits. Start at a tagged exhaust mouth and take its bell,
+  // armour and feed trunk together. Never invent engines for unpowered hulls.
+  const drives=[];
+  if(target>=16&&ports?.length){
+    const L=bounds[1][0]-bounds[0][0],total=tris.length;
+    for(const p of ports){
+      const r=Math.max(p[3]*1.72,L*.042);
+      if(drives.some(d=>Math.hypot(d.p[1]-p[1],d.p[2]-p[2])<r+d.r))continue;
+      const bank=[],rest=[];
+      for(const t of tris){
+        const x=(t[0][0]+t[1][0]+t[2][0])/3-p[0];
+        const y=(t[0][1]+t[1][1]+t[2][1])/3-p[1],z=(t[0][2]+t[1][2]+t[2][2])/3-p[2];
+        (x>=-r&&x<=Math.max(.088*L,1.5*r)&&y*y+z*z<=r*r?bank:rest).push(t);
+      }
+      if(bank.length<3||bank.length>total*.12||rest.length<target*3)continue;
+      drives.push({p,r,bank});tris=rest;
+      if(drives.length===2)break;
+    }
+  }
   // Keep four substantial contiguous pieces of a capital. Subdivide the
   // smaller side of each split for the spray of peripheral fragments.
   const groups=[tris],sections=[];
-  while(groups.length+sections.length<target){
+  while(groups.length+sections.length+drives.length<target){
     let index=-1,score=0;
     for(let i=0;i<groups.length;i++)if(groups[i].length>score&&groups[i].length>=6){index=i;score=groups[i].length;}
     const keep=target>=16&&groups.length===4&&sections.length<4;
@@ -16298,18 +16383,20 @@ function fractureMesh(fr,target=DEBRIS_BREAKUP){
     keyed.sort((a,b)=>a.k-b.k||a.i-b.i);
     const sorted=keyed.map(e=>e.t),mid=sorted.length>>1;
     if(keep){
-      const count=Math.floor(sorted.length*.62);
+      const count=Math.floor(sorted.length*(tris.length>480?.78:.62));
       sections.push(sorted.splice(sections.length%2?0:sorted.length-count,count));
       groups.push(sorted);
     }else groups.push(sorted.slice(0,mid),sorted.slice(mid));
   }
-  return sections.concat(groups).map((g,id)=>{
+  return sections.concat(drives.map(d=>d.bank),groups).map((g,id)=>{
     const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
     for(const t of g)for(const p of t)for(let i=0;i<3;i++){if(p[i]<lo[i])lo[i]=p[i];if(p[i]>hi[i])hi[i]=p[i];}
     const c=lo.map((v,i)=>(v+hi[i])/2),e=lo.map((v,i)=>Math.max(.5,(hi[i]-v)/2));
     const n=g.length*3,v=new Float32Array(n*3),idx=new Uint32Array(n);
     let o=0;for(const t of g)for(const p of t){v[o*3]=p[0]-c[0];v[o*3+1]=p[1]-c[1];v[o*3+2]=p[2]-c[2];idx[o]=o;o++;}
-    return {v,i:idx,ox:c[0],oy:c[1],oz:c[2],r:Math.hypot(...e),extents:e,section:id<sections.length};
+    const p=drives[id-sections.length]?.p;
+    return {v,i:idx,ox:c[0],oy:c[1],oz:c[2],r:Math.hypot(...e),extents:e,section:id<sections.length,
+      port:p?[p[0]-c[0],p[1]-c[1],p[2]-c[2],p[3]]:null};
   });
 }
 function wreckRecord(s,f,now,catastrophic){
@@ -16396,11 +16483,47 @@ function destroyerDebrisPilot(s,now){
     if(distance<nearest){nearest=distance;s.debrisTarget=w.uid;s.debrisAction='Clearing the forward corridor';}
   }
 }
+// Look farther ahead than the emergency collision pilot. On a crowded
+// approach, pick the smallest course change that opens a useful gap. The
+// normal helm and throttle fly the waypoint, with traffic still above it.
+function surveyDebris(s,now){
+  const skip=wrecks.length<2||s.id===pilotId||s.grace||s.deckRun||s.abandoned||s.breakaway||
+    s.ramming!=null||s.wreckRun||s.routing||now<(s.rockUntil||0)||now<(s.stunT||0)||
+    s.ai?.plan?.recovering||s.ai?.plan?.mode==='EVADE';
+  if(!skip&&now<(s.chartAt||0))return;
+  const old=s.debrisGoal;
+  s.debrisGoal=null;s.debrisBrake=1;
+  if(s.debrisAction==='Skirting the wreck field')s.debrisAction=null;
+  if(skip)return;
+  s.chartAt=now+.65+(s.id%5)*.06;
+  const p=[s.x,s.y,s.z],goal=s.ai?.plan?.goal||s.reliefGoal;
+  if(!goal)return;
+  const d=V.sub(goal,p),range=V.len(d),speed=Math.max(15,s.v||0,s.spd||0);
+  if(range<250||d[0]*Math.cos(s.yaw)+d[2]*Math.sin(s.yaw)<range*.4)return;
+  const crown=fightsAsCrown(s),reach=Math.min(range,speed*(crown?19:9));
+  const width=Math.min(300,Math.max(s.exY||6,s.exZ||6))+30;
+  const course=V.norm(d),duration=reach/speed;
+  const straight=wreckCourseCost(p,V.mul(course,speed),duration,width,now);
+  if(straight<1.6)return;
+  const hand=old?Math.sign((old[2]-s.z)*course[0]-(old[0]-s.x)*course[2]):0;
+  const side=V.mul(V.norm([-course[2],0,course[0]]),hand||((s.id&1)?1:-1));
+  let best=straight-.4;
+  for(const turn of [.3,-.3,.59,-.59]){
+    const dir=V.norm(V.add(course,V.mul(side,turn))),exit=V.add(p,V.mul(dir,reach));
+    const cost=wreckCourseCost(p,V.mul(dir,speed),duration,width,now)+Math.abs(turn)+(hand&&turn<0?.6:0);
+    if(cost>=best||battleAI.avoidField(s,exit)!==exit)continue;
+    best=cost;s.debrisGoal=exit;
+  }
+  if(s.debrisGoal){
+    s.debrisBrake=best>1.5?.72:.92;s.debrisUntil=s.chartAt+.26;
+    s.debrisAction='Skirting the wreck field';
+  }
+}
 function debrisPilot(s,now){
   if(now<(s.debrisScan||0))return;s.debrisScan=now+.2;
   if(isStarDestroyer(s)){destroyerDebrisPilot(s,now);return;}
   // The swept traffic pilot owns steering. Do not run a competing sidestep controller.
-  if(trafficIndex){s.debrisGoal=null;s.debrisBrake=1;s.debrisAvoid=null;return;}
+  if(trafficIndex){surveyDebris(s,now);return;}
   const previous=s.debrisAvoid;
   s.debrisGoal=null;s.debrisBrake=1;s.debrisTarget=null;s.debrisAction=null;
   const forward=[Math.cos(s.yaw),0,Math.sin(s.yaw)],side=[-forward[2],0,forward[0]],width=Math.max(6,Math.min(s.exY||8,s.exZ||8)),lead=(s.exL||10)+Math.max(100,(s.v||s.spd||20)*(s.hulls?12:4));
@@ -20493,9 +20616,72 @@ function appendHullFires(now,planes,offset){
   }
   return offset;
 }
+// After the initial ruptures, shipboard fires travel with the coasting
+// hulk. Reuse a real strike seat or torn edge, including in a replay. The
+// last fallback is a vertex from an intact hulk that died without a scar.
+function appendWreckFires(now,planes,offset){
+  const time=flightRenderTime(now),low=modestBlasts(),limit=Math.min(flPool.length/7,offset+(low?10:32));
+  for(const w of wrecks){
+    if(offset>=limit)break;
+    if(!w.disabled&&!w.breach)continue;
+    const age=time-w.t0,heat=wreckHeat(w,time);
+    if(!heat||!w.disabled&&age<3.3||!sphereVis(planes,w.x,w.y,w.z,w.rad*1.2))continue;
+    const dist=Math.max(1,Math.hypot(cam.ex-w.x,cam.ey-w.y,cam.ez-w.z));
+    const extent=Math.min(185,Math.max(6,w.rad*(w.disabled?.16:.28)))*Math.sqrt(heat);
+    if(extent*rtH/dist<(low?3:1.15))continue;
+    const source=ships[w.src],scars=w.disabled?source?.scars:null;
+    const count=low?1:Math.max(1,Math.min(3,scars?.length||0));
+    for(let j=0;j<count&&offset<limit;j++){
+      const local=w.breach||scars?.[scars.length-1-j]?.local||source?.faultPort||
+        source?.lastImpact?.local||w.v?.slice(0,3);
+      if(!local||local.length<3)continue;
+      const point=gunWorld({x:w.x,y:w.y,z:w.z,yaw:w.yaw,debris:w},local,time,true);
+      const seed=.97*w.uid+.53*j,phase=reducedMotion?0:age*3.2;
+      const pulse=reducedMotion?.86:.9+.13*Math.sin(phase+seed)+.09*Math.sin(phase*2.7-seed);
+      const i=offset++*7;
+      flPool[i]=point[0];flPool[i+1]=point[1];flPool[i+2]=point[2];
+      flPool[i+3]=now;flPool[i+4]=extent*pulse/(1+.28*j);
+      flPool[i+5]=40;flPool[i+6]=seed+phase*.007;
+    }
+  }
+  return offset;
+}
+function deckFront(w,age){
+  const t=w.collapse.blast,span=Math.min(t,.57),u=(age-t)/span;
+  return u>=-1&&u<.12?V.lerp(w.deck,w.breach,Math.min(1,1+u)):null;
+}
+function looseDrive(w,age){
+  const q=w.collapse;
+  if(age<0||age>=q.cutoff)return 0;
+  const t=Math.max(0,age-q.release);
+  const flicker=reducedMotion?1:1+.13*Math.sin(t*13.4)+.11*Math.sin(t*21.7+w.uid);
+  return flicker*Math.min(1,(q.cutoff-age)*1.9)*(1+.37*Math.sin(Math.min(1,t*1.35)*Math.PI));
+}
+// Shared sprite pass. The blue-white lip, the plume below and the drive's
+// rigid mesh all use the same rotating exhaust mouth, including on replay.
+function appendCollapseFires(now,planes,offset){
+  const low=modestBlasts(),limit=Math.min(flPool.length/7,offset+(low?12:32));
+  for(const w of wrecks){
+    const q=w.collapse,age=now-w.t0;
+    if(offset>=limit)break;
+    if(!q||w.gone||w.dustT&&now>=w.dustT||age<0||age>3.6||!q.major&&!q.port)continue;
+    if(q.major&&(age<q.blast-.57||age>3.3))continue;
+    const p=q.port||deckFront(w,age)||w.breach;
+    const power=q.port?looseDrive(w,age):1;
+    if(power<.06||!sphereVis(planes,w.x,w.y,w.z,w.rad*1.5))continue;
+    const point=gunWorld({...w,debris:w},p,now,true);
+    const size=q.port?p[3]*7.6*power:Math.min(Math.max(280,w.paintLength*.085),w.paintLength*(age<q.blast?.14:.19*Math.exp(-(age-q.blast)*.84)));
+    if(size<1)continue;
+    const i=7*offset++;
+    flPool[i]=point[0];flPool[i+1]=point[1];flPool[i+2]=point[2];
+    flPool[i+3]=now;flPool[i+4]=size;flPool[i+5]=q.port?20+w.race*.01:40;flPool[i+6]=q.port?0:(w.uid%17)*.23+(reducedMotion?0:age*.042);
+  }
+  return offset;
+}
 // Three nested glow samples per outlet; shared flash buffer and draw call, no particles.
 function appendEngineBurns(now,planes,offset){
   const renderTime=flightRenderTime(now);
+  offset=appendCollapseFires(renderTime,planes,offset);
   let count=0;
   for(const s of ships){
     if(!s.exhaust?.length||s.grace||s.id===pilotId||!driveVisible(s,renderTime))continue;
@@ -22458,6 +22644,17 @@ function driveTint(s){
 // It does not lay a fighter's long curving trail across the formation.
 function capitalJets(out,at,now,planes,pixelScale){
   const portPos=[0,0,0],tail=[0,0,0],limit=Math.min(trailLimit,at+48*(MAX_ENGINE_SPRITES/3));
+  for(const w of wrecks){
+    const q=w.collapse;
+    if(at+48>limit)break;
+    if(!q?.port||w.gone||w.dustT&&now>=w.dustT)continue;
+    const power=looseDrive(w,now-w.t0);
+    if(power<.05||!sphereVis(planes,w.x,w.y,w.z,w.rad*2))continue;
+    const proxy={...w,debris:w},mouth=gunWorld(proxy,q.port,now,true),f=proxy.worldAxes[0];
+    const r=q.port[3],col=driveTint(w),length=Math.min(w.paintLength*.42,r*10)*power;
+    for(let i=0;i<3;i++)tail[i]=mouth[i]-length*f[i];
+    at=lightStreak(out,at,tail,mouth,0,1,r*3.6*power,col,col,power*(reducedMotion?.68:1.45));
+  }
   for(const s of ships){
     if(at+48>limit)break;
     if(s.slen<=TRAIL.escortLen||!s.exhaust?.length||s.grace||s.id===pilotId||!driveVisible(s,now))continue;
@@ -23768,11 +23965,11 @@ function spawnBreakup(s,now){
   const parts=s.fragReady&&fr.length<=target?fr:fractureMesh(fr,target);
   if(!parts.length)return false;
   if(!parts[0].e)markFractureEdges(parts);
-  const sections=[];
+  const sections=[],loose=[];
   for(const f of parts){
     const w=wreckRecord(s,f,now,cat);w.e=f.e||null;
-    if(cat&&f.section&&sections.length<4){w.breach=f.breach||[0,0,0];sections.push(w);}
-    else debrisQueue.push(w);
+    if(cat&&f.section&&sections.length<4){w.breach=f.breach||[0,0,0];w.deck=f.deck||w.breach;sections.push(w);}
+    else{debrisQueue.push(w);if(cat&&parts[0].section)loose.push({w,port:f.port});}
   }
   if(!sections.length)return false;
   // Each main section joins the first upload batch. A long hull must open
@@ -23781,17 +23978,58 @@ function spawnBreakup(s,now){
   const impact=s.lastImpact,origin=impact&&now-impact.at<.6?impact.local:[s.slen*(profile.pattern%2?.5:-.5),0,0];
   const gap=w=>V.len(V.sub(V.add(w.paintOffset,w.breach),origin));
   sections.sort((a,b)=>gap(a)-gap(b)||a.uid-b.uid);
-  const speed=Math.min(210,Math.max(32,s.slen*.115))*profile.fragmentK;
-  const [,up,side]=hullAxes(s,{ax:s.dax||[0,1,0],ang:s.dang||0});
+  // Even a twenty-kilometre hull needs a readable gap between halves.
+  // Its relative opening rate is about half that of a smaller capital.
+  const speed=Math.max(Math.min(210,Math.max(32,s.slen*.115)),Math.min(1120,s.slen*.059))*profile.fragmentK;
+  const [nose,up,side]=hullAxes(s,{ax:s.dax||[0,1,0],ang:s.dang||0});
+  // Flex all the plates together before the individual spine joints
+  // give way. A hit at a tip still folds the hull inside the middle third.
+  const joint=Math.max(-.16,Math.min(.16,origin[0]/s.slen))*s.slen;
+  const tilt=(profile.variant-.5)*.49,hand=profile.pattern%2?-1:1;
+  const axis=V.add(V.mul(side,Math.cos(tilt)),V.mul(up,Math.sin(tilt)));
+  const cy=Math.cos(s.yaw),sy=Math.sin(s.yaw);
+  const fold=.8+profile.variant*.065;
+  function stage(w,release,kick,major,port){
+    const arm=V.sub([w.x-s.x,w.y-s.y,w.z-s.z],V.mul(nose,joint));
+    const tangent=V.cross(axis,arm),normal=V.cross(axis,tangent);
+    const sign=w.paintOffset[0]<joint?-1:1;
+    w.ax=[axis[0]*cy+axis[2]*sy,axis[1],axis[2]*cy-axis[0]*sy];
+    [w.vx,w.vy,w.vz]=way;
+    w.collapse={major,release,port,kick,fold,tangent,normal,
+      bend:hand*sign*(.23+.035*profile.pattern),end:Math.max(.05+fold,release+.18)};
+    rememberEntry(w,now);
+  }
   for(let j=0;j<sections.length;j++){
     const w=sections[j],sign=j%2?1:-1;
     const radial=V.norm([w.x-s.x,w.y-s.y,w.z-s.z]);
     const lift=V.add(V.mul(up,sign*.42),V.mul(side,j<2?-.32:.32));
     const dir=V.norm(V.add(radial,lift));
     const kick=V.mul(dir,speed*(1.13-.084*j));
-    [w.vx,w.vy,w.vz]=V.add(way,kick);
+    stage(w,[.48,.69,1.03,1.47][j],kick,true,null);
     w.spin=sign*debrisSpinLimit(w)*.93;
-    w.rupture={at:now+[.19,.66,1.26,2.02][j],kind:profile.kind,index:j,seed:((s.seed||0)^w.uid)>>>0};
+    w.collapse.blast=[.19,.66,1.26,2.02][j];
+    w.rupture={at:now+w.collapse.blast,kind:profile.kind,index:j,seed:((s.seed||0)^w.uid)>>>0};
+  }
+  let engine=0;
+  for(const {w,port} of loose){
+    if(port){
+      const sign=w.paintOffset[1]>=0?1:-1;
+      const jet=V.add(V.mul(nose,-1.34),V.add(V.mul(up,sign*.92),V.mul(side,w.paintOffset[2]>=0?.65:-.65)));
+      stage(w,.49+engine*.29,V.mul(jet,speed*1.24),false,port);
+      w.race=s.race;w.spin=sign*debrisSpinLimit(w);
+      const q=w.collapse;
+      q.cutoff=2.45+engine*.74+profile.variant*.14;q.end=q.cutoff;
+      q.turn=sign*(.67+.1*profile.variant);
+      const forward=V.add(V.mul(nose,Math.cos(q.bend)),V.mul(V.cross(axis,nose),Math.sin(q.bend)));
+      q.forward=V.mul(forward,speed*.72/q.turn);q.across=V.cross(axis,q.forward);
+      engine++;
+    }else{
+      const dist=V.len(V.sub(w.paintOffset,origin))/s.slen;
+      const release=.29+Math.min(1.17,dist*1.08)+((w.uid*17)%13)*.016;
+      const kick=V.sub([w.vx,w.vy,w.vz],way);
+      const spread=Math.max(1,(speed-210)*.81/Math.max(1,V.len(kick)));
+      stage(w,release,V.mul(kick,spread),false,null);
+    }
   }
   debrisQueue.unshift(...sections);
   musterBoats(s,sections,now);
@@ -23802,7 +24040,7 @@ function spawnBreakup(s,now){
 function breachBlast(w,now){
   const q=w.rupture;
   if(now<q.at)return;
-  const late=q.index===4,compact=modestBlasts(),R=Math.min(950,Math.max(46,w.paintLength*.34,w.rad*.86))*(late?.52:1);
+  const late=q.index===4,compact=modestBlasts(),R=Math.min(Math.max(950,w.paintLength*.19),Math.max(46,w.paintLength*.34,w.rad*.86))*(late?.52:1);
   const p=gunWorld({...w,debris:w},w.breach,now,true),way=[w.vx,w.vy,w.vz];
   const axis=V.norm(V.sub(p,[w.x,w.y,w.z])),[u,v]=basis(axis),rand=mulberry32(q.seed);
   const core=flash(...p,now,R,2,way);
@@ -24824,6 +25062,61 @@ function stepFlightDecks(now,dt){
 /* ===================== tactical reinforcements =====================
    A call reserves ships, not positions. Geometry must finish before berths
    can be measured. Placement and jump clearance never move the existing fleet. */
+// Survey a proposed flight path against the moving pieces themselves. This
+// is a cost for route selection, never a second collider. A cleared or spent
+// piece immediately stops contributing, and a close group adds up.
+function wreckHeat(w,now){
+  const age=now-w.t0;
+  if(age<0||w.gone||w.pending||w.shatter||w.dustT)return 0;
+  return w.disabled||w.breach?Math.max(0,1-age/(w.disabled?42:22)):0;
+}
+function wreckCourseCost(p,v,seconds,width,now){
+  let risk=0;
+  for(const w of wrecks){
+    if(w.gone||w.pending||w.shatter||w.dustT)continue;
+    const x=w.x-p[0],y=w.y-p[1],z=w.z-p[2];
+    const dx=v[0]-(w.vx||0),dy=v[1]-(w.vy||0),dz=v[2]-(w.vz||0);
+    const dot=x*dx+y*dy+z*dz;
+    if(dot<=0)continue;
+    const t=Math.min(seconds,dot/(dx*dx+dy*dy+dz*dz));
+    if(now+t-w.t0>(w.life||180)&&!(w.entry?.heat>.04))continue;
+    const a=x-dx*t,b=y-dy*t,c=z-dz*t,r=w.rad||6;
+    const margin=85+Math.min(95,width),span=width+r+margin,d2=a*a+b*b+c*c;
+    if(d2>=span*span)continue;
+    // Use actual projected hull thickness beside a long keel. A fighter
+    // can pass the broad face of a plate without dodging a giant sphere.
+    const box=trafficBodies.get(-1-w.uid);
+    let gap=Math.sqrt(d2)-r;
+    if(box?.o===w&&r>35){
+      let miss=0;
+      for(let i=0;i<3;i++){
+        const n=box.axes[i],d=Math.max(0,Math.abs(a*n[0]+b*n[1]+c*n[2])-box.e[i]);
+        miss+=d*d;
+      }
+      gap=Math.sqrt(miss);
+    }
+    const close=Math.max(0,1-Math.max(0,gap-width)/margin);
+    risk+=close*(Math.min(1,.45+r/55)+wreckHeat(w,now+t)*.95);
+  }
+  return risk;
+}
+// Approach the same reported target from the less obstructed bearing.
+// Berth clearance still reserves the entire jump outside the active battle.
+function reliefApproach(p,goal,now){
+  const yaw=Math.atan2(goal[2]-p[2],goal[0]-p[0]);
+  if(!wrecks.length)return {p,yaw};
+  const range=Math.hypot(goal[0]-p[0],goal[2]-p[2]);
+  let best,score=Infinity;
+  for(const turn of [0,.28,-.28,.54,-.54]){
+    const angle=yaw+turn,x=Math.cos(angle),z=Math.sin(angle);
+    const entry=turn?[goal[0]-x*range,p[1],goal[2]-z*range]:p;
+    const start=[entry[0]-x*1500,entry[1],entry[2]-z*1500];
+    const cost=wreckCourseCost(start,[x*165,0,z*165],12,205,now)+Math.abs(turn)*2;
+    if(cost<score){best={p:entry,yaw:angle};score=cost;}
+    if(!turn&&cost<1.5)break;
+  }
+  return best;
+}
 function reliefPower(s,full=false){
   const hp=Math.max(1,s.hpMax||1),condition=full?1:Math.max(0,Math.min(1,(s.hp||0)/hp));
   return Math.sqrt(hp)*(s.hulls?1.4:1)*(.3+.7*condition);
@@ -24863,7 +25156,7 @@ function reliefPicture(side,now){
   const bp=breakers.length?center(breakers):weak,breakTarget=breakers.sort((a,b)=>reliefPower(b)-reliefPower(a))[0];
   const flankTarget=foes.filter(t=>(lateral([t.x,t.y,t.z])<0?-1:1)===thin).sort((a,b)=>reliefPower(b)-reliefPower(a))[0]||weakTarget;
   const fp=flankTarget?[flankTarget.x,flankTarget.y,flankTarget.z]:ec;
-  const order=(p,target,fallback)=>{const goal=target?[target.x,target.y,target.z]:fallback;return {p,goal,target:target?.id??-1,yaw:Math.atan2(goal[2]-p[2],goal[0]-p[0])};};
+  const order=(p,target,fallback)=>{const goal=target?[target.x,target.y,target.z]:fallback;return {...reliefApproach(p,goal,now),goal,target:target?.id??-1};};
   return {friends,foes,priority:breakers.length?'intercept':'relief',orders:{
     relief:order(V.add(V.add(weak,V.mul(r,wing*700)),V.mul(f,-250)),weakTarget,ec),
     intercept:order(V.add(V.add(bp,V.mul(f,-750)),V.mul(r,-wing*500)),breakTarget||weakTarget,ec),
@@ -24886,7 +25179,7 @@ function reliefEnvelope(s,now,position=null,jump=false){
   out.bounds=trafficBounds(out);return out;
 }
 function reliefWorldClear(box){
-  for(const b of worldBodies){
+  for(const group of [worldBodies,fieldBodies])for(const b of group){
     const d=[b.center[0]-box.o.x,b.center[1]-box.o.y,b.center[2]-box.o.z];let distance=0;
     for(let i=0;i<3;i++){const gap=Math.max(0,Math.abs(V.dot(d,box.axes[i]))-box.e[i]);distance+=gap*gap;}
     if(distance<(b.radius+40)**2)return false;
@@ -24940,7 +25233,7 @@ function reliefFindBerth(s,batch,now,obstacles){
   // should not exhaust a small search radius inside a planet or a battleship.
   for(let pass=0;pass<3;pass++){
     let box=reliefEnvelope(s,now,base,true),changed=false;
-    for(const body of worldBodies){
+    for(const group of [worldBodies,fieldBodies])for(const body of group){
       const d=V.sub([box.o.x,box.o.y,box.o.z],body.center),distance=V.len(d),n=distance?V.mul(d,1/distance):[0,1,0];
       const support=box.e.reduce((sum,e,i)=>sum+e*Math.abs(V.dot(n,box.axes[i])),0),need=body.radius+support+80;
       if(distance<need){base=V.add(base,V.mul(n,need-distance));box=reliefEnvelope(s,now,base,true);changed=true;}
@@ -24967,7 +25260,7 @@ function reliefFindBerth(s,batch,now,obstacles){
   // reserved volumes; never accept an overlap after exhausting a retry count.
   let ceiling=base[1];
   for(const o of [...obstacles,...batch.reserved])ceiling=Math.max(ceiling,o.o.y+o.bounds[1]);
-  for(const b of worldBodies)ceiling=Math.max(ceiling,b.center[1]+b.radius+60);
+  for(const group of [worldBodies,fieldBodies])for(const b of group)ceiling=Math.max(ceiling,b.center[1]+b.radius+60);
   const p=base.slice();p[1]=ceiling+(s.exY||5)+100;
   return {p,box:reliefEnvelope(s,now,p,true)};
 }
@@ -25166,6 +25459,7 @@ function simStep(now,dt){
       s.x+=Math.cos(s.yaw)*s.v*dt;s.z+=Math.sin(s.yaw)*s.v*dt;
       continue;
     }
+    orbitalControl(s,now);
     if(s.id===pilotId){pilotStep(s,now,dt);continue;}
     if(s.deckRun){leakHullDust(s,now);continue;}
     s.cool-=dt/0.7;   /* denser fire, with energy damage scaled by the same factor */
@@ -25213,7 +25507,7 @@ function simStep(now,dt){
       const avoiding=!!(s.trafficGoal&&now<s.trafficUntil);
       if(avoiding)s.avY=s.trafficGoal[1];
       const aw=battleAI.avoidBlend(s,avoiding,avoiding?s.trafficBrake:1,dt);
-      const debris=!!(s.debrisGoal&&now<s.debrisUntil);
+      const debris=!!(!run&&!avoiding&&s.debrisGoal&&now<s.debrisUntil);
       if(debris)goal=s.debrisGoal;
       /* the pilot does not chase every altitude twitch of the mark: the height it steers for is
          smoothed over about a second and a half (a sensor refresh must not make it porpoise) */
@@ -25571,13 +25865,43 @@ function localField(o,ballistic){
   }
   return best;
 }
+// The lift grid fails along with the damaged drive. Keep steering and fire
+// control live: a surviving bank can relight and arrest the fall, subject
+// to the same thrust, angular momentum and drag limits as the approach.
+function orbitalControl(s,now){
+  const hp=s.hp/Math.max(1,s.hpMax),lost=hp<.12;
+  if(hp>=.30&&s.liftRestored)s.liftRestored=false;
+  if(!(hp<.30)||s.id===pilotId||s.deckRun||s.grace||s.ramming!=null||s.towedBy!=null||
+     (s.liftRestored&&!lost)){
+    if(s.orbitalLoss)s.orbitalLoss=null;
+    return;
+  }
+  const f=localField(s,true);
+  if(!f||Math.hypot(s.x-f.b.center[0],s.y-f.b.center[1],s.z-f.b.center[2])>
+      f.R+(f.k?f.top:0)+Math.max(7000,Math.min(18000,.012*f.R))){
+    s.orbitalLoss=null;return;
+  }
+  const port=s.faultPort||s.lastImpact?.local;
+  const q=s.orbitalLoss??={at:now,hand:Math.sign(port?.[2])||((s.id&1)?1:-1)};
+  q.body=f.b;
+  const age=now-q.at;
+  const blackout=2.8+(.3-hp)*18+Math.min(3,s.slen/800);
+  const restart=lost||s.abandoned||now<s.stunT?0:Math.min(1,Math.max(0,(age-blackout)/3.6));
+  if(restart===1){s.liftRestored=true;s.orbitalLoss=null;return;}
+  q.failure=Math.min(1,age/.72)*(1-restart);
+  // Losing one of several drive banks leaves more authority than a single
+  // dead engine. The simulation never samples cosmetic flicker or quality.
+  const reserve=Math.min(1,Math.max(0,(s.exhaust?.length||1)-1)/3);
+  q.authority=1-q.failure*(1-(lost?.009:.024+.036*reserve));
+  if(s.ai)s.ai.reason=restart?'Emergency thrust. Arresting descent':'Drive failure. Losing altitude';
+}
 function entryState(o,now){return o.entry||null;}
 const entryFailures=[];
 function applyAtmosphere(o,now,dt,wreck=false){
   if(!(dt>0))return false;
   // Station-keeping counters the local weight of a powered hull. Cutting
   // thrust to drift, losing the ship or parting a tow leaves it ballistic.
-  const free=wreck?o.towedBy==null:!!o.pilotDrift;
+  const free=wreck?o.towedBy==null:!!(o.pilotDrift||o.orbitalLoss);
   const f=localField(o,free||wreck),prior=o.entry;
   if(!f&&!prior)return false;
   let density=0;
@@ -25599,7 +25923,7 @@ function applyAtmosphere(o,now,dt,wreck=false){
       }
     }
     if(free){
-      const dv=9.81*(R/Math.max(R,d))**2*dt/d;
+      const dv=9.81*(R/Math.max(R,d))**2*dt/d*(o.orbitalLoss?.failure??1);
       o.vx=(o.vx||0)-dx*dv;o.vy=(o.vy||0)-dy*dv;o.vz=(o.vz||0)-dz*dv;
     }
     if(k>0&&alt<top){
@@ -25675,7 +25999,9 @@ function stepBattleWrecks(now,dt){
       const step=Math.max(0,now-(w.integratedAt??(now-dt)));
       const falling=!w.shatter&&applyAtmosphere(w,now,step,true);
       integrateDebris(w,step);w.integratedAt=now;
-      if(falling)rememberEntry(w,now);
+      // Reuse the short pose history so replay follows the bend instead
+      // of extrapolating the final velocity through the intact ship.
+      if(falling||w.collapse&&now-w.t0<=w.collapse.end+.08)rememberEntry(w,now);
       if(w.boats)launchBoat(w,now);
       if(w.rupture&&!w.dustT&&!w.shatter)breachBlast(w,now);
     }
@@ -27698,7 +28024,7 @@ warClock.reduced=reducedMotion;
 const interp={ships:[],rounds:[],wrecks:[],on:false};
 function capturePrevious(){
   for(const s of ships){s.px=s.x;s.py=s.y;s.pz=s.z;s.pyaw=s.yaw;s.previousBodyQ=s.bodyQ;}
-  for(const w of wrecks){w.px=w.x;w.py=w.y;w.pz=w.z;}
+  for(const w of wrecks){w.px=w.x;w.py=w.y;w.pz=w.z;if(w.collapse)w.pang=w.ang;}
 }
 function interpolateIn(alpha){
   if(interp.on)interpolateOut();
@@ -27727,7 +28053,10 @@ function interpolateIn(alpha){
     if(w.px!=null){
       w.x=w.px+(w.x-w.px)*alpha;w.y=w.py+(w.y-w.py)*alpha;w.z=w.pz+(w.z-w.pz)*alpha;
     }
-    if(w.ang!=null)w.ang-=(w.spin||0)*back;
+    // A bending keel or a powered nacelle turns independently of its
+    // eventual free spin. Follow that rotation through slow motion.
+    if(w.pang!=null)w.ang=w.pang+(w.ang-w.pang)*alpha;
+    else if(w.ang!=null)w.ang-=(w.spin||0)*back;
   }
 }
 function interpolateOut(){
@@ -29944,10 +30273,14 @@ function frame(nowMs){
     if(air?.heat>0)paintPlasma(w,air,renderNow);
     gl.uniform1f(SU.inz,w.dustT&&now>w.dustT?Math.max(0.04,1-(now-w.dustT)/w.dustDur):1.0);
     gl.uniform1f(SU.tone,panel?1:w.dustT?0.34:0.86);
-    gl.uniform1f(SU.heat,w.pending?0:Math.exp(-Math.max(0,now-w.t0)/(w.disabled?6:3.2)));
+    const q=w.collapse,age=renderNow-w.t0,front=q?.major&&deckFront(w,age);
+    if(front)gl.uniform4f(SU.deck,...front,1/Math.max(8,w.paintLength*.145));
+    const hot=q?Math.min(1,Math.max(0,.46+(age-(q.blast??q.release))*.88)):0;
+    gl.uniform1f(SU.heat,w.pending?0:q?(.23+.77*hot)*Math.exp(-Math.max(0,age-q.release)/(q.major?3.5:1.8)):Math.exp(-Math.max(0,now-w.t0)/(w.disabled?6:3.2)));
     gl.bindVertexArray(w.vao);
     if(panel)gl.drawArrays(gl.TRIANGLES,w.first,w.icount);
     else gl.drawElements(gl.TRIANGLES,w.icount,gl.UNSIGNED_INT,0);
+    if(front)gl.uniform4f(SU.deck,0,0,0,0);
     if(air?.heat>0)gl.uniform4f(SU.plasma,0,0,0,0);
   }
   gl.uniform1f(SU.heat,0);
@@ -30242,7 +30575,7 @@ function frame(nowMs){
     {
       const nfl=collectBlasts(live,now,FRP);
       drawBlasts(m,eye,post);
-      const driveCount=appendHullFires(now,FRP,appendEngineBurns(now,FRP,nfl));
+      const driveCount=appendWreckFires(now,FRP,appendHullFires(now,FRP,appendEngineBurns(now,FRP,nfl)));
       const ionCount=appendIonLances(now,appendIonCharges(now,driveCount));
       const totalEffects=appendMineBeacons(now,FRP,appendBoltHeads(now,FRP,ionCount));
       const arr=flPool.subarray(0,totalEffects*7);

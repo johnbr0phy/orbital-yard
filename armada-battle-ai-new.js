@@ -943,11 +943,26 @@
       if(hunter){w[2]=w[5]=0;}
       if(!first)w[1]=w[3]=0; // ambushes and raids are set before the fight, not mid-war
       if(w.every(x=>x<=0))w[hunter?0:2]=1;
-      let kind=PLANS[pickWeighted(r,w)];
-      const env2=env||this.env,forced=first&&env2&&env2.force&&env2.force.plans&&env2.force.plans[side];
+      const env2=env||this.env,all=env2.ships,forced=first&&env2.force?.plans?.[side];
+      const wings=squads.filter(q=>q.mem.some(id=>all[id]?.band===0&&(first||this.live(all[id]))));
+      const regular=wings.filter(q=>!q.hero);
+      // Keep a viable opening draw intact. If a small force lacks the two
+      // wings for a pincer, redistribute only that roll over eligible plans.
+      const roll=r(),draw=()=>PLANS[pickWeighted(()=>roll,w)];
+      let kind=draw();
       if(forced&&PLANS.includes(forced))kind=forced;
+      if(wings.length<2)w[0]=0;
+      if(!wings.length)w[1]=w[3]=0;
+      if(!wings.length&&!squads.some(q=>q.hero))w[4]=0;
+      if(!w[PLANS.indexOf(kind)]&&!forced){
+        if(w.every(x=>x<=0))w[hunter?4:5]=1;
+        kind=draw();
+      }
+      // Keep aces independent if regular flights suffice. On a small roster
+      // their wing may be the only one that can actually execute the plan.
+      const need=kind==='PINCER'?2:kind==='RAID'||kind==='AMBUSH'?1:0;
+      const fighters=regular.length>=need?regular:wings;
       st.plan={kind,state:'forming',since:this.now,roles:new Map(),cover:null,cycles:0,strikers:0,caps0:st.lostCaps,switches:(st.plan?st.plan.switches+1:0)};
-      const all=(env||this.env).ships,fighters=squads.filter(q=>!q.hero&&all[q.mem[0]]&&all[q.mem[0]].band===0);
       for(const q of squads){q.role='main';}
       if(kind==='PINCER')fighters.forEach((q,i)=>q.role=i%2?'right':'left');
       if(kind==='AMBUSH'){
@@ -1305,10 +1320,11 @@
           }
         }else if(p.kind==='AMBUSH'){
           if(p.state==='forming'){
-            const hidden=mine.filter(q=>q.role==='ambush'&&q.cx!=null);
+            const hidden=mine.filter(q=>q.role==='ambush'&&q.cx!=null&&q.mem.some(id=>this.live(this.ship(id))));
             const near=hidden.some(q=>length(q.cx-foe.x,q.cy-foe.y,q.cz-foe.z)<3200);
             const found=hidden.some(q=>q.mem.some(id=>{const s=this.ship(id);return s&&s.ai&&now-(s.hurtT||-99)<2;}));
-            if(near||age>60){p.state='sprung';for(const q of hidden){q.role='main';q.tac='CHARGE';q.aiUntil=0;for(const id of q.mem){const s=this.ship(id);if(s&&s.ai&&s.ai.order&&s.ai.order.kind==='HIDE')s.ai.order=null;s&&(s.lurk=false);}}
+            if(!hidden.length&&age>18){fail('the ambushers were lost');continue;}
+            if(near||hidden.length&&age>60){p.state='sprung';for(const q of hidden){q.role='main';q.tac='CHARGE';q.aiUntil=0;for(const id of q.mem){const s=this.ship(id);if(s&&s.ai&&s.ai.order&&s.ai.order.kind==='HIDE')s.ai.order=null;s&&(s.lurk=false);}}
               this.emit({type:'planWorked',side,plan:'AMBUSH',what:'sprung',x:hidden[0]?hidden[0].cx:own.x,y:hidden[0]?hidden[0].cy:own.y,z:hidden[0]?hidden[0].cz:own.z});}
             else if(found&&!p.hyper){for(const q of hidden){q.role='main';for(const id of q.mem){const s=this.ship(id);if(s){s.lurk=false;if(s.ai&&s.ai.order&&s.ai.order.kind==='HIDE')s.ai.order=null;}}}fail('the ambush was found');}
           }
@@ -1634,7 +1650,17 @@
       // Brake before alignment. A disappearing or changing target cannot
       // discard angular momentum, and the same limits apply to a full flip.
       const rate=Math.min(lim.rate,Math.sqrt(2*lim.acceleration*arc)*.7,arc/(.45+Math.min(.9,L/2200)));
-      this.bodyRate(s,error.slice(0,3).map(v=>v*rate/Math.max(1e-9,n)),dt);
+      const command=error.slice(0,3).map(v=>v*rate/Math.max(1e-9,n));
+      const loss=s.orbitalLoss;
+      if(loss){
+        // A dead bank lets the hull list toward that side. RCS recovery
+        // goes through the usual torque and angular velocity limits.
+        const roll=loss.hand*Math.min(.42,lim.rate*.8);
+        command[0]+=loss.failure*(roll-command[0]);
+        command[1]+=loss.failure*(roll*.42-command[1]);
+        command[2]+=loss.failure*(-Math.abs(roll)*.3-command[2]);
+      }
+      this.bodyRate(s,command,dt);
     },
     moveShip(s,dt,o={}){
       // Navigation asks for a velocity, not a position. A body turn never
@@ -1643,6 +1669,7 @@
       const acceleration=power/spool*(o.accel||1),response=Math.max(.4,Math.min(4,spool*.18)),rise=L<60?.24:L<180?.5:Math.min(1.8,.7+L/3500);
       const speed=o.speed??s.throttleWant??s.v??0,want=o.velocity||[Math.cos(s.yaw)*speed,o.vertical??s.navVy??s.vy??0,Math.sin(s.yaw)*speed];
       const a=s.thrustA||(s.thrustA=[0,0,0]);
+      const authority=s.orbitalLoss?.authority??1;
       let vx=s.vx??Math.cos(s.yaw)*(s.v||0),vy=s.vy||0,vz=s.vz??Math.sin(s.yaw)*(s.v||0),remaining=Math.max(0,dt);
       if(o.drift){
         // Closing the thrust valves preserves the entire velocity vector,
@@ -1653,8 +1680,10 @@
         const braking=tx*vx+ty*vy+tz*vz<0,limit=acceleration*(braking?1.5:1),k=Math.min(1,limit/Math.max(1e-9,Math.hypot(tx,ty,tz)));
         const dx=tx*k-a[0],dy=ty*k-a[1],dz=tz*k-a[2],ck=Math.min(1,acceleration/rise*step/Math.max(1e-9,Math.hypot(dx,dy,dz)));
         a[0]+=dx*ck;a[1]+=dy*ck;a[2]+=dz*ck;
-        s.x+=(vx+a[0]*step*.5)*step;s.y+=(vy+a[1]*step*.5)*step;s.z+=(vz+a[2]*step*.5)*step;
-        vx+=a[0]*step;vy+=a[1]*step;vz+=a[2]*step;
+        // The servo stays spooled while a damaged drive cuts in and out.
+        const burn=step*authority;
+        s.x+=(vx+a[0]*burn*.5)*step;s.y+=(vy+a[1]*burn*.5)*step;s.z+=(vz+a[2]*burn*.5)*step;
+        vx+=a[0]*burn;vy+=a[1]*burn;vz+=a[2]*burn;
         remaining-=step;
       }
       s.vx=vx;s.vy=vy;s.vz=vz;s.v=Math.hypot(vx,vz);s.speed3d=Math.hypot(vx,vy,vz);
@@ -1664,6 +1693,7 @@
       // Sideways drift correction and reverse thrust belong to maneuvering jets.
       s.vA=along;s.engineBurn=clamp(main/acceleration);s.engineBrake=clamp(-along/(acceleration*1.5));
       s.engineManeuver=clamp(Math.hypot(a[0]-forward[0]*Math.max(0,main),a[1]-forward[1]*Math.max(0,main),a[2]-forward[2]*Math.max(0,main))/acceleration);
+      if(authority<1){s.vA*=authority;s.engineBurn*=authority;s.engineBrake*=authority;s.engineManeuver*=authority;}
       s.engineBoost=s.engineBurn*clamp((Math.hypot(...want)-(s.spd||power))/Math.max(1,power-(s.spd||power)));
     },
     // A pilot's own hands: drawn once from a stream seeded by the hull, never shared.

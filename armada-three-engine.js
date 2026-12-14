@@ -18236,6 +18236,61 @@ function batteryFire(s,now,dt){
 /* ===================== tactical reinforcements =====================
    A call reserves ships, not positions. Geometry must finish before berths
    can be measured. Placement and jump clearance never move the existing fleet. */
+// Survey a proposed flight path against the moving pieces themselves. This
+// is a cost for route selection, never a second collider. A cleared or spent
+// piece immediately stops contributing, and a close group adds up.
+function wreckHeat(w,now){
+  const age=now-w.t0;
+  if(age<0||w.gone||w.pending||w.shatter||w.dustT)return 0;
+  return w.disabled||w.breach?Math.max(0,1-age/(w.disabled?42:22)):0;
+}
+function wreckCourseCost(p,v,seconds,width,now){
+  let risk=0;
+  for(const w of wrecks){
+    if(w.gone||w.pending||w.shatter||w.dustT)continue;
+    const x=w.x-p[0],y=w.y-p[1],z=w.z-p[2];
+    const dx=v[0]-(w.vx||0),dy=v[1]-(w.vy||0),dz=v[2]-(w.vz||0);
+    const dot=x*dx+y*dy+z*dz;
+    if(dot<=0)continue;
+    const t=Math.min(seconds,dot/(dx*dx+dy*dy+dz*dz));
+    if(now+t-w.t0>(w.life||180)&&!(w.entry?.heat>.04))continue;
+    const a=x-dx*t,b=y-dy*t,c=z-dz*t,r=w.rad||6;
+    const margin=85+Math.min(95,width),span=width+r+margin,d2=a*a+b*b+c*c;
+    if(d2>=span*span)continue;
+    // Use actual projected hull thickness beside a long keel. A fighter
+    // can pass the broad face of a plate without dodging a giant sphere.
+    const box=trafficBodies.get(-1-w.uid);
+    let gap=Math.sqrt(d2)-r;
+    if(box?.o===w&&r>35){
+      let miss=0;
+      for(let i=0;i<3;i++){
+        const n=box.axes[i],d=Math.max(0,Math.abs(a*n[0]+b*n[1]+c*n[2])-box.e[i]);
+        miss+=d*d;
+      }
+      gap=Math.sqrt(miss);
+    }
+    const close=Math.max(0,1-Math.max(0,gap-width)/margin);
+    risk+=close*(Math.min(1,.45+r/55)+wreckHeat(w,now+t)*.95);
+  }
+  return risk;
+}
+// Approach the same reported target from the less obstructed bearing.
+// Berth clearance still reserves the entire jump outside the active battle.
+function reliefApproach(p,goal,now){
+  const yaw=Math.atan2(goal[2]-p[2],goal[0]-p[0]);
+  if(!wrecks.length)return {p,yaw};
+  const range=Math.hypot(goal[0]-p[0],goal[2]-p[2]);
+  let best,score=Infinity;
+  for(const turn of [0,.28,-.28,.54,-.54]){
+    const angle=yaw+turn,x=Math.cos(angle),z=Math.sin(angle);
+    const entry=turn?[goal[0]-x*range,p[1],goal[2]-z*range]:p;
+    const start=[entry[0]-x*1500,entry[1],entry[2]-z*1500];
+    const cost=wreckCourseCost(start,[x*165,0,z*165],12,205,now)+Math.abs(turn)*2;
+    if(cost<score){best={p:entry,yaw:angle};score=cost;}
+    if(!turn&&cost<1.5)break;
+  }
+  return best;
+}
 function reliefPower(s,full=false){
   const hp=Math.max(1,s.hpMax||1),condition=full?1:Math.max(0,Math.min(1,(s.hp||0)/hp));
   return Math.sqrt(hp)*(s.hulls?1.4:1)*(.3+.7*condition);
@@ -18275,7 +18330,7 @@ function reliefPicture(side,now){
   const bp=breakers.length?center(breakers):weak,breakTarget=breakers.sort((a,b)=>reliefPower(b)-reliefPower(a))[0];
   const flankTarget=foes.filter(t=>(lateral([t.x,t.y,t.z])<0?-1:1)===thin).sort((a,b)=>reliefPower(b)-reliefPower(a))[0]||weakTarget;
   const fp=flankTarget?[flankTarget.x,flankTarget.y,flankTarget.z]:ec;
-  const order=(p,target,fallback)=>{const goal=target?[target.x,target.y,target.z]:fallback;return {p,goal,target:target?.id??-1,yaw:Math.atan2(goal[2]-p[2],goal[0]-p[0])};};
+  const order=(p,target,fallback)=>{const goal=target?[target.x,target.y,target.z]:fallback;return {...reliefApproach(p,goal,now),goal,target:target?.id??-1};};
   return {friends,foes,priority:breakers.length?'intercept':'relief',orders:{
     relief:order(V.add(V.add(weak,V.mul(r,wing*700)),V.mul(f,-250)),weakTarget,ec),
     intercept:order(V.add(V.add(bp,V.mul(f,-750)),V.mul(r,-wing*500)),breakTarget||weakTarget,ec),
@@ -18298,7 +18353,7 @@ function reliefEnvelope(s,now,position=null,jump=false){
   out.bounds=trafficBounds(out);return out;
 }
 function reliefWorldClear(box){
-  for(const b of worldBodies){
+  for(const group of [worldBodies,fieldBodies])for(const b of group){
     const d=[b.center[0]-box.o.x,b.center[1]-box.o.y,b.center[2]-box.o.z];let distance=0;
     for(let i=0;i<3;i++){const gap=Math.max(0,Math.abs(V.dot(d,box.axes[i]))-box.e[i]);distance+=gap*gap;}
     if(distance<(b.radius+40)**2)return false;
@@ -18352,7 +18407,7 @@ function reliefFindBerth(s,batch,now,obstacles){
   // should not exhaust a small search radius inside a planet or a battleship.
   for(let pass=0;pass<3;pass++){
     let box=reliefEnvelope(s,now,base,true),changed=false;
-    for(const body of worldBodies){
+    for(const group of [worldBodies,fieldBodies])for(const body of group){
       const d=V.sub([box.o.x,box.o.y,box.o.z],body.center),distance=V.len(d),n=distance?V.mul(d,1/distance):[0,1,0];
       const support=box.e.reduce((sum,e,i)=>sum+e*Math.abs(V.dot(n,box.axes[i])),0),need=body.radius+support+80;
       if(distance<need){base=V.add(base,V.mul(n,need-distance));box=reliefEnvelope(s,now,base,true);changed=true;}
@@ -18379,7 +18434,7 @@ function reliefFindBerth(s,batch,now,obstacles){
   // reserved volumes; never accept an overlap after exhausting a retry count.
   let ceiling=base[1];
   for(const o of [...obstacles,...batch.reserved])ceiling=Math.max(ceiling,o.o.y+o.bounds[1]);
-  for(const b of worldBodies)ceiling=Math.max(ceiling,b.center[1]+b.radius+60);
+  for(const group of [worldBodies,fieldBodies])for(const b of group)ceiling=Math.max(ceiling,b.center[1]+b.radius+60);
   const p=base.slice();p[1]=ceiling+(s.exY||5)+100;
   return {p,box:reliefEnvelope(s,now,p,true)};
 }
