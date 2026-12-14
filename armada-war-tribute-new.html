@@ -641,8 +641,8 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <div id="menuBackdrop" hidden aria-hidden="true"></div>
 <div class="hud" id="brand">
   <div class="t">ORBITAL YARD — THE TRIBUTE WAR</div>
-  <div class="s"><a href="index.html">&larr; the yard</a> · every fleet we grew up with · <a href="tribute-new-models.html?v=banks-1">ship study</a> · <a href="tribute-new-crew.html">captains</a> · <a href="https://github.com/johnbr0phy/orbital-yard" target="_blank" rel="noopener">GitHub</a> · <a href="https://x.com/JohnBr0" target="_blank" rel="noopener">@JohnBr0</a></div>
-  <div class="s2"><a href="index.html">&larr; the yard</a> · <a href="tribute-new-models.html?v=banks-1">ship study</a> · ★ heroes</div>
+  <div class="s"><a href="index.html">&larr; the yard</a> · every fleet we grew up with · <a href="tribute-new-models.html?v=navy-1">ship study</a> · <a href="tribute-new-crew.html">captains</a> · <a href="https://github.com/johnbr0phy/orbital-yard" target="_blank" rel="noopener">GitHub</a> · <a href="https://x.com/JohnBr0" target="_blank" rel="noopener">@JohnBr0</a></div>
+  <div class="s2"><a href="index.html">&larr; the yard</a> · <a href="tribute-new-models.html?v=navy-1">ship study</a> · ★ heroes</div>
 </div>
 <div class="hud" id="stat"></div>
 <div class="hud" id="wasd"><b>W</b><b>A</b><b>S</b><b>D</b> fly &nbsp;·&nbsp; <b>Q</b><b>E</b> climb &amp; dive</div>
@@ -2614,6 +2614,12 @@ var VY_TRI_CAP=5900;
 var VY_TRIK_CACHE=new WeakMap();
 // Keep the throat when small fittings disappear on a distant hull.
 function keepOutlet(p,q){return q<.45&&(p.enginePort||p.plumeScale||p.driveGroup&&p.k==="tube");}
+// At distance keep a living silhouette, including every horn and limb.
+// A reduced cross-section follows the same bones at every station.
+function loftSides(p,q){
+  const n=p.sec[0].pts.length;
+  return p.bio&&q<.18?Math.max(3,Math.ceil(n*.5)):n;
+}
 function vyTriCount(ship,q,k,cull){
   const bb=ship.bb,diag=Math.hypot(bb[1][0]-bb[0][0],bb[1][1]-bb[0][1],bb[1][2]-bb[0][2])||1;
   let partQ=q,n=0;
@@ -2630,7 +2636,7 @@ function vyTriCount(ship,q,k,cull){
     else if(p.k==="disc"){const s=SG(p.r);n+=p.ri>1e-6?8*s:2*s+2*(s-2);}
     else if(p.k==="lathe"){const mr=p.prof.reduce((m,q2)=>Math.max(m,q2[1]),0),s=SG(mr);n+=(p.prof.length-1)*2*s;if(p.prof[0][1]>1e-6)n+=s-2;if(p.prof[p.prof.length-1][1]>1e-6)n+=s-2;}
     else if(p.k==="panel"){const P=p.pts.length;n+=2*(P-2)+2*P;}
-    else if(p.k==="loft"){const S=p.sec,P=S[0].pts.length;n+=(S.length-1)*2*P;if(p.cap0!==false)n+=2*(P-2);if(p.cap1!==false)n+=2*(P-2);}
+    else if(p.k==="loft"){const S=p.sec,P=loftSides(p,q);n+=(S.length-1)*2*P;if(p.cap0!==false)n+=2*(P-2);if(p.cap1!==false)n+=2*(P-2);}
   }
   return n;
 }
@@ -2785,7 +2791,8 @@ function shipMeshQ(ship,q){
          station to station — a star destroyer is a wedge lofted EXACTLY,
          not a wedge approximated out of boxes. Every section carries the
          same number of 3D points, wound the same way. */
-      const S=p.sec;
+      const n=loftSides(p,q),m=p.sec[0].pts.length;
+      const S=m===n?p.sec:p.sec.map(st=>({pts:Array.from({length:n},(_,j)=>st.pts[Math.floor(j*m/n)])}));
       for(let i=0;i<S.length-1;i++)band(S[i].pts,S[i+1].pts);
       /* caps face both ways: a lidded hull stays watertight under any
          culling, and two fans on a cap cost nothing worth counting */
@@ -2793,7 +2800,15 @@ function shipMeshQ(ship,q){
       if(p.cap1!==false){fan(S[S.length-1].pts);fan(S[S.length-1].pts.slice().reverse());}
     }
   }
-  return {t:new Float32Array(T),tris:T.length/9};
+  const mesh={t:new Float32Array(T),tris:T.length/9};
+  // Only a living mesh needs an anatomical label per vertex.
+  // The triangle ranges already exist for damage, so no second tessellation.
+  const cuts=ship.cutList;
+  if(cuts?.some(c=>c.part.bio)){
+    const bio=mesh.bio=new Uint8Array(T.length/3);
+    for(let j=0;j<cuts.length;j++)bio.fill(cuts[j].part.bio||0,cuts[j].start,cuts[j+1]?.start??bio.length);
+  }
+  return mesh;
 }
 
 /* =====================================================================
@@ -9460,13 +9475,8 @@ var buildEarthforceMega=function(seed,nH){
    ==================================================================== */
 /*__RACE_MONDOSHAWAN_BEGIN__*/
 /* ===================== THE FIFTH ELEMENT =====================
-   A convoy, not a navy: bronze patience escorted by hired trouble.
-   The Mondoshawan build shells the way glaciers build valleys —
-   overlapping domes, no windows, no guns, five thousand years of
-   dignity. Around them buzz the craft Zorg sells by the gross:
-   triple-winged, white, mean, and paid for. Between the two drifts
-   Earth itself — yellow cabs, a battle line mustered in a week, and
-   one enormous hotel that never learned the sky is dangerous. */
+   The Bronze Guard takes the field in three ranks. The original convoy
+   below the guard designs can still be selected by name for study. */
 
 var MO_ZFXN=["PALE RIDER","THREE FEATHERS","WHITE WASP","QUICKDRAW",
  "SECOND CONTRACT","NO REFUNDS","PAID IN FULL","LAST INVOICE"];
@@ -9760,19 +9770,220 @@ var moAngel=function(parts,R,t){
   return ["ANGEL-WING EXECUTIVE YACHT",0.10,9];
 };
 
-/* the convoy: seed deals the class, stamps the papers, and that is all
-   the power a seed gets. Sisters differ by a whisker of trim */
-/* ---- variety pass (VARIETY.md) ----
-   Band pools; each class keeps its old stream. Capitals come from the
-   fleet's own library at battle length: the Earth Federal battle cruiser
-   and the Fhloston-class pleasure liner (the fleet's liner name bank
-   already carries her sisters). The Mondoshawan heavy transport was tried
-   in the line and dropped: it is the Mondoshawan ship at 200 m. New: the Fhloston spaceliner in the escort line and
-   the Mangalore warship in the capital line (both below). New in the escort line, invented: the
-   Mangalore assault ship, a brutal hexagonal slab with forward mandibles
-   and dorsal spikes, in the Mangalores' raider language. */
+/* The Bronze Guard. Each rank carries the same fluted keel, raised sun
+   seal and stepped drive bells. The outer shields and the arches that
+   carry them determine the silhouette. Dimensions below use a 100-unit
+   keel, scaled to battle length after the outer works are in place. */
+var MO_POOLS=[
+  [["SUNHAWK",.32],["KITE",.23],["DART",.24],["JACKAL",.21]],
+  [["GATE",.24],["SCALES",.28],["ANVIL",.21],["WARD",.27]],
+  [["BASTION",.26],["ECLIPSE",.24],["PHALANX",.30],["REGENT",.20]]
+];
+// Class, length, half-width and depth of the breastplate, shield span,
+// aft and fore shield stations, elevation, shield gauge, arch stations.
+var MO_GUARD={
+  SUNHAWK:["SUNHAWK INTERCEPTOR",19,8,6,37,-45,-10,6,4,[9]],
+  KITE:["KITE PATROL WING",24,9,5,53,-24,13,-5,5,[-13,18]],
+  DART:["DART SCOUT",14,6,6,17,-40,7,2,3.5,[-18]],
+  JACKAL:["JACKAL STRIKER",35,10,8,24,-8,45,-6,5,[-13]],
+  GATE:["GATE FRIGATE",72,10,9,31,-40,37,0,5.5,[-24,22]],
+  SCALES:["SCALES CORVETTE",53,8,8,24,-45,-3,9,5,[2]],
+  ANVIL:["ANVIL GUNSHIP",89,14,11,38,-7,29,-2,9,[14]],
+  WARD:["WARD ESCORT",66,10,7,21,-44,25,-8,5,[-19,6]],
+  BASTION:["BASTION DREADNOUGHT",252,16,14,28,-40,38,5,8,[-26,1,29]],
+  ECLIPSE:["ECLIPSE CARRIER",224,11,8,43,-31,16,-6,6,[-29,19]],
+  PHALANX:["PHALANX CRUISER",191,10,10,21,-39,49,0,5,[-21,15]],
+  REGENT:["REGENT BATTLE ARK",266,13,11,35,-47,-1,9,8,[-20,13]],
+  TEMPLE:["TEMPLE ARK",211,11,13,29,-20,39,4,7,[-21,8,30]],
+  CITADEL:["CITADEL ARK",320,15,11,36,-43,43,-5,7,[-29,20]],
+  THRONE:["THRONE ARK",438,16,15,41,-48,26,6,8,[-25,4,29]],
+  CROWN:["CROWN ARK",55,12,9,37,-35,29,3,6,[-21,19]]
+};
+var moGuard=function(seed,kind){
+  const [name,length,width,depth,span,aft,fore,elevation,gauge,arches]=MO_GUARD[kind];
+  const R=vyStream(seed,0xB130),rr=(a,b)=>a+(b-a)*R();
+  const hero=kind==="CROWN",heavy=length>95||hero,light=length<42;
+  const parts=[],w=width*rr(.95,1.05),h=depth*rr(.92,1.08);
+  const reach=span*rr(.92,1.08),lift=elevation+rr(-1.5,1.5),nose=fore+rr(-2,2);
+  const ribs=(light?3:heavy?6:4)+Math.floor(R()*2),crest=rr(.88,1.16);
+  // Axial shell with a raised central arris and cut lower corners.
+  const shell=(z,rows)=>parts.push({k:"loft",sec:rows.map(([x,y,b,d])=>({pts:[
+    [x,y+d,z],[x,y+.46*d,z+.89*b],[x,y-.48*d,z+b],[x,y-d,z],
+    [x,y-.48*d,z-b],[x,y+.46*d,z-.89*b]]}))});
+  const bell=(x,y,z,r)=>{
+    parts.push({k:"lathe",c:[x,y,z],axis:[1,0,0],prof:[
+      [0,r],[.3*r,r*1.04],[.54*r,r*.78],[.82*r,r*.78],[.97*r,r*1.09],[1.23*r,r*1.09],[2.6*r,r*.73]]});
+    parts.push({k:"disc",c:[x-.05*r,y,z],n:[-1,0,0],r:r*.84,ri:r*.55,enginePort:true});
+  };
+  const eye=(x,y,z,r)=>{
+    parts.push({k:"tube",a:[x-r*2,y,z],b:[x,y,z],r1:r*1.26,r2:r});
+    parts.push({k:"disc",c:[x+.06*r,y,z],n:[1,0,0],r,ri:r*.58,guardEye:true});
+  };
+  // Diamond-section wings. Sweep, camber and pointed cuffs are built into
+  // the stations so even the distant mesh keeps the gaps under the arches.
+  const vane=(s,rows)=>parts.push({k:"loft",sec:rows.map(([z,x,y,b,d])=>({pts:[
+    [x+.18*b,y+d,s*z],[x-b,y,s*z],[x+.18*b,y-d,s*z],[x+b,y,s*z]]}))});
+  const fin=(x,z,y,b,t,rake)=>parts.push({k:"loft",sec:[[0,0,1],[.58,.35,.58],[1,1,.10]].map(([k,j,m])=>{
+    const a=x+rake*j,d=y+k*t;
+    return {pts:[[a+b*m,d,z],[a,d,z+2.3*m],[a-b*m,d,z],[a,d,z-2.3*m]]};
+  })});
+  // The hollow sun seal crowns a shallow stepped drum.
+  const seal=(x,y,z,r)=>{
+    parts.push({k:"tube",a:[x,y-.70*r,z],b:[x,y,z],r1:r*1.19,r2:r});
+    parts.push({k:"disc",n:[0,1,0],c:[x,y+.06*r,z],r,ri:r*.71});
+    parts.push({k:"tube",a:[x,y-.06*r,z],b:[x,y+.28*r,z],r1:r*.54,r2:r*.32});
+  };
+  // Stern, waist, armoured cheeks and the forward visor.
+  // Fold the ribs into a continuous skin. No closed shells inside the hull.
+  const keel=[[-42,0,w*.53,h*.6]];
+  for(let j=0;j<ribs;j++){
+    const u=j/ribs,x=-33+37*u,b=(.96+.18*Math.sin(u*3.7))*w,d=(.96+.21*Math.sin(u*3.4))*h;
+    keel.push([x,0,b*.84,d*.84],[x+11/ribs,0,b,d]);
+  }
+  shell(0,[...keel,[4,0,w*.84,h*.89],[20,0,w*.52,h*.61],[32,0,w*.55,h*.55],[46,0,w*.26,h*.26]]);
+  shell(0,[[17,0,w*.54,h*.5],[25,1,w*.99,h*.87],[32,1,w*.94,h*.93],
+    [42,.4,w*.56,h*.61],[47,0,w*.29,h*.32]]);
+  shell(0,[[21,h*.53,w*.44,h*.18],[29,h*.92,w*.31,h*.34],[43,h*.46,w*.11,h*.12]]);
+  eye(48,0,0,Math.min(h,w)*.29);
+  bell(-49,0,0,Math.min(w,h)*.78);
+  seal(7,h*.96,0,w*.62);
+  if(!light)fin(-23,0,h*.55,11,h*crest*(heavy?1.8:1.4),-13);
+  for(const s of [-1,1]){
+    // A full-height shield on each flank. The raised rim encloses a
+    // smaller stepped plate with a bevel returning into the shield bed.
+    const z=reach*s,g=gauge,d=g*(kind==="GATE"?2:kind==="BASTION"?1.45:1),a=aft,b=nose,l=b-a,y=lift;
+    shell(z,[[a,y,g*.58,d*.56],[a+l*.24,y,g*.93,d*.86],[a+l*.64,y,g,d],
+      [b-l*.16,y,g*.73,d*.81],[b,y,g*.31,d*.31]]);
+    shell(z,[[a+l*.14,y+d*.56,g*.28,d*.24],[a+l*.42,y+d*.73,g*.69,d*.5],
+      [a+l*.69,y+d*.8,g*.55,d*.58],[b-l*.09,y+d*.46,g*.11,d*.1]]);
+    for(const X of arches){
+      const end=Math.min(b-l*.17,Math.max(a+l*.25,X+(a+b)*.24));
+      const chord=arches.length===1?14:heavy?8:6;
+      vane(s,[[w*.27,X,0,chord,h*.6],[reach*.64,X*.6+end*.4,y*.54+3,chord*.78,h*.38],
+        [reach,end,y,chord*.46,g*.58]]);
+    }
+    bell(a-g*1.28,y,z,g*.71);
+    eye(b+g*.45,y,z,g*.34);
+    if(!light)seal(a+l*.59,y+d*1.31,z,g*.49);
+    if(heavy){
+      for(let j=0;j<3;j++){
+        const X=a+l*(.27+.095*j);
+        vane(s,[[reach,X,y,3.6,d*.75],[reach+g*.94,X-2,y,2.8,d*.74],
+          [reach+g*1.32,X-6,y+.8,.8,d*.18]]);
+      }
+      // Ribbed half collars stand proud of the centre bed.
+      for(let j=0;j<3;j++){
+        const X=a+l*(.33+j*.07);
+        shell(z,[[X-2,y,g*.97,d*1.18],[X,y,g*1.09,d*1.36],[X+1,y,g*.98,d*1.24]]);
+      }
+      // A second row of fire ports under the cheek guards.
+      const bay=s*w*.46;
+      shell(bay,[[14,-h*.28,2,3],[23,-h*.53,3.6,3.8],[34,-h*.63,2.1,2.1]]);
+      eye(35,-h*.63,bay,1.65);
+    }
+    // Command carriers get a second gun deck aft of the sun seal.
+    if(kind==="ECLIPSE"||kind==="THRONE"){
+      const outer=reach*.55;
+      vane(s,[[w*.42,-24,-1,8,3],[outer,-14,-3,6,3]]);
+      shell(outer*s,[[-37,-4,3.3,3.2],[-25,-4,5.3,6],[9,-5,4.8,4.8],[24,-4,2,2]]);
+      eye(25,-4,outer*s,1.9);
+      bell(-43,-4,outer*s,3.75);
+    }
+    if(kind==="BASTION"||kind==="CITADEL"){
+      // Layered mantlets and thrust ports below the second shield line.
+      shell(z,[[-39,y-d*.8,4,4],[-22,y-d*.9,7,6],[18,y-d*.87,6,6],[32,y-d,3,3]]);
+      bell(-45,y-d*1.22,z,4.2);
+      eye(34,y-d,z,2.45);
+    }
+    switch(kind){
+      case "SUNHAWK":case "SCALES":case "REGENT":
+        // Splintered trailing edge. The second rank is shorter and raised.
+        vane(s,[[reach,-18,y,11,g*.6],[reach+8,-27,y+3,8,2],[reach+17,-48,y+9,1,.45]]);
+        if(kind!=="SUNHAWK")vane(s,[[w*.6,-19,1,12,4],[reach*.72,-32,4,7,2],[reach*.81,-47,2,1,.4]]);
+        if(kind==="REGENT")vane(s,[[w*.55,24,0,10,6],[24,20,4,9,4],[35,32,6,1,.7]]);
+        break;
+      case "KITE":case "ECLIPSE":
+        vane(s,[[reach,0,y,10,3],[reach+8,-4,y+5,9,2],[reach+13,-25,y+11,1,.65]]);
+        if(kind==="ECLIPSE")fin(-13,z,y-g*.55,12,-17,-13);
+        break;
+      case "DART":case "WARD":case "PHALANX":
+        fin(a+l*.35,z,y+g*.35,10,crest*(kind==="WARD"?25:11),-14);
+        if(kind==="WARD")fin(-17,z,y-g*.4,11,-17,-10);
+        if(kind==="PHALANX"){
+          vane(s,[[reach,14,y,16,3],[reach+9,17,y-1,11,2],[reach+16,32,y-3,1,.65]]);
+          vane(s,[[reach,-14,y,14,3],[reach+6,-18,y+1,9,2],[reach+11,-34,y+5,1,.5]]);
+        }
+        break;
+      case "JACKAL":case "ANVIL":case "TEMPLE":
+        vane(s,[[w*.54,-19,0,13,h*.66],[reach*.62,-30,3,10,4],[reach*.82,-45,8,2,1]]);
+        fin(a+l*.48,z,y+g*.4,10,crest*(kind==="TEMPLE"?25:13),-9);
+        break;
+      case "GATE":case "BASTION":case "CITADEL":
+        vane(s,[[reach,a+l*.64,y,11,d*.8],[reach+g*1.6,6,y-3,8,4],[reach+g*2.1,-15,y-8,1,.55]]);
+        if(kind!=="GATE")fin(-18,z,y+d*.4,15,crest*20,-14);
+        if(kind==="CITADEL")vane(s,[[reach,-6,y,16,5],[reach+14,-15,y+6,13,4],
+          [reach+22,-27,y+15,6,2],[reach+24,-40,y+24,1,.5]]);
+        break;
+      case "THRONE":case "CROWN":
+        vane(s,[[reach,-6,y,15,g],[reach+11,-12,y+5,9,4],[reach+20,-34,y+15,1,.7]]);
+        fin(-10,z,y+g*.6,13,crest*20,-13);
+        fin(-10,z,y-g*.6,13,-16,-10);
+        break;
+    }
+  }
+  if(kind==="REGENT"||kind==="BASTION"||kind==="THRONE"){
+    // Receding bridge galleries under the raised command crest.
+    for(let j=0;j<3;j++){
+      const y=h*(.85+j*.22),b=w*(.69-j*.12);
+      shell(0,[[-28+j*2,y,b*.3,1.2],[-15,y,b,3.2],[-3-j*2,y,b*.68,1.8]]);
+    }
+    seal(-14,h*1.55,0,w*.37);
+  }
+  // The command order has an open processional arch behind the bridge.
+  if(hero||kind==="THRONE"||kind==="TEMPLE"||kind==="CITADEL"){
+    const r=w*1.48;
+    parts.push({k:"disc",c:[-11,h*.89,0],n:[1,0,0],r,ri:r*.79});
+    for(const s of [-1,1]){
+      vane(s,[[w*.4,-12,0,9,6],[r*.93,-11,h*.8,5,3],[r*1.09,-16,h*1.15,1,1]]);
+      fin(-11,s*r*.83,h*1.35,6,10,-6);
+      if(kind==="THRONE"||kind==="CITADEL"){
+        shell(s*10,[[-45,-8,4,5],[-31,-8,7,8],[6,-6,4,5],[19,-4,2,2]]);
+        bell(-50,-8,s*10,4.8);
+      }
+    }
+  }
+  const added=parts.length;
+  // Matched cheek guards are the seeded refit, seated in the forward
+  // collar. Each ends in a recessed secondary emitter.
+  const shift=rr(-2.5,2.5);
+  for(const s of [-1,1]){
+    const z=s*w*.71;
+    shell(z,[[20,0,w*.15,h*.22],[27,0,w*.46,h*.62],[34,0,w*.36,h*.53],
+      [41+shift,0,w*.17,h*.21]]);
+    eye(42+shift,0,z,Math.min(w,h)*.18);
+  }
+  const scale=hero?1:rr(.956,1.044),L=length*scale;
+  const bb=heroBB(parts),origin=bb[0].map((x,i)=>-(x+bb[1][i])*.5);
+  for(const p of parts){
+    for(const k of ["a","b","c"])if(p[k])p[k]=V.add(p[k],origin);
+    if(p.sec)for(const sc of p.sec)sc.pts=sc.pts.map(q=>V.add(q,origin));
+  }
+  const fit=L/(bb[1][0]-bb[0][0]);
+  vyWarpParts(parts,[fit,fit,fit]);
+  const desig=hero?"THE FIRST WATCH":"BG-"+(101+moNum(seed,899))+" "+moName(seed,MO_GUARD_NAMES);
+  const ship=moDone(parts,seed,"MONDOSHAWAN "+name,desig,.086,light?2:hero?12:Math.round(L*.64));
+  if(hero)ship.meta.hero=true;
+  else ship.meta.refit={role:shift>0?"EXTENDED VISOR":"CLOSE VISOR",index:shift>0?1:0,
+    seed:seed>>>0,scale,addedParts:parts.length-added,provenance:"Bronze Guard cheek plates"};
+  ship.muzzles=parts.filter(p=>p.guardEye).map(p=>p.c.slice());
+  ship.meta.nativeMuzzles=true;
+  return ship;
+};
+var MO_GUARD_NAMES=["DUSK SENTINEL","FIRST VIGIL","QUIET THUNDER","EASTERN GATE",
+  "EMBER OATH","LAST WATCH","LONG SILENCE","SUNWARD","MORNING STAR","IRON VOW"];
+
+// The original convoy remains available by name in the ship study.
 var MO_SEL={ZFX:.17,RAIDER:.47,ARK:.67,CAB:.82,YACHT:.95};
-var MO_POOLS=[[["ZFX",.30],["RAIDER",.25],["CAB",.15],["COP",.15],["YACHT",.15]],[["ARK",.28],["YACHT",.22],["ASSAULT",.26],["SPACELINER",.24]],[["FEDERAL",.34],["LINER",.30],["WARSHIP",.36]]];
 var moAssault=function(parts,q,V2){
   const spikes=3+Math.floor(V2()*3),jaw=.18+V2()*.08;
   parts.push({k:"loft",sec:[[-.50,.16,.10],[-.30,.22,.14],[.10,.20,.13],[.34,.14,.09],[.46,.08,.05]].map(([x,w,h])=>moHexS(x*q,0,w*q,h*q))});
@@ -9825,7 +10036,8 @@ var buildMondo=function(seed,band){
   const R=mulberry32(seed|0);
   const rr=(a,b)=>a+(b-a)*R();
   const parts=[];
-  const V2=vyStream(seed,0x3000D),kind=band==null?null:vyBandClass(V2,MO_POOLS,band,[.40,.40,.20]);
+  const V2=vyStream(seed,0x3000D),kind=vyBandClass(V2,MO_POOLS,band,[.40,.40,.20]);
+  if(MO_GUARD[kind])return moGuard(seed,kind);
   const t=rr(0.985,1.015);let roll=R();if(kind&&MO_SEL[kind]!=null)roll=MO_SEL[kind];
   if(kind==="FEDERAL"||kind==="LINER"){
     const ship=kind==="FEDERAL"?(()=>{const c=moFederal(parts,R,t);return moDone(parts,seed,c[0],"EFS "+moName(seed,MO_M2N),c[1],c[2]);})():(()=>{const c=moFhloston(parts,R,t);return moDone(parts,seed,"FHLOSTON-CLASS PLEASURE LINER","PLS "+moName(seed,MO_M3N),c[1],c[2]);})();
@@ -9988,15 +10200,7 @@ var moFhloston=function(parts,R,t){
 };
 
 var buildMondoMega=function(seed,nH){
-  const R=mulberry32(seed|0);
-  const rr=(a,b)=>a+(b-a)*R();
-  const parts=[];
-  const t=rr(0.985,1.015);
-  let cls,desig;
-  if(nH>=50){cls=moFhloston(parts,R,t);desig="PLS "+moName(seed,MO_M3N);}
-  else if(nH>=25){cls=moFederal(parts,R,t);desig="EFS "+moName(seed,MO_M2N);}
-  else {cls=moTransport(parts,R,t);desig="MV "+moName(seed,MO_M1N);}
-  return moDone(parts,seed,cls[0],desig,cls[1],cls[2]);
+  return moGuard(seed,nH>=50?"THRONE":nH>=25?"CITADEL":"TEMPLE");
 };
 /*__RACE_MONDOSHAWAN_END__*/
 /* =====================================================================
@@ -11096,6 +11300,13 @@ var yjPod=function(parts,R,L){
     prof:[[0,L*0.02],[L*0.06,L*0.14],[L*0.22,L*0.27],[L*0.45,L*0.35],
           [L*0.70,L*0.29],[L*0.84,L*0.16],[L*0.90,L*0.03]]});
   parts.push({k:"sphere",c:[L*0.20,L*0.24,0],r:L*0.14});
+  // Carry the two raised cheek plates into the rounded shell on either side of the glass.
+  for(const sign of [-1,1])parts.push({k:"loft",sec:[
+    yjFish(L*.10,L*.18,L*.045,L*.060,sign*L*.18),
+    yjFish(L*.29,L*.24,L*.082,L*.090,sign*L*.18),
+    yjFish(L*.43,L*.30,L*.060,L*.056,sign*L*.18),
+    yjFish(L*.47,L*.31,L*.032,L*.038,sign*L*.18)
+  ]});
   const rib=[[0.30,0.30],[0.12,0.345],[-0.06,0.34]];
   for(const q of rib)
     parts.push({k:"disc",c:[L*q[0],0,0],n:[1,0,0],
@@ -11868,13 +12079,8 @@ var buildBorgHero=function(seed){
   ];
   return heroShip(parts,"QUEEN'S DIAMOND","BORG TACTICAL DIAMOND",1,mz);
 };
-/* ---- 13 Mondoshawan: the bronze ark, film armadillo ---- */
-var buildMondoHero=function(seed){
-  const parts=[];moVessel(parts,55);
-  // Recessed combat-adaptation emitters in the collar; never giant guns.
-  const mz=[[1.5,2.0,9.8],[1.5,2.0,-9.8]];
-  return heroShip(parts,"THE MONDOSHAWAN VESSEL","MONDOSHAWAN ARK",12,mz);
-};
+/* ---- 13 Mondoshawan: the Crown Ark of the Bronze Guard ---- */
+var buildMondoHero=function(){return moGuard(0xC170,"CROWN");};
 /* ---- 14 USCM: BUG STOMPER — Hudson's UD-4L Cheyenne ---- */
 var buildUSCMHero=function(){
   const parts=[],s=1;
@@ -12503,7 +12709,7 @@ function buildExtraClass(race,seed,type,hero=false){
    const reach=34+V2()*8,droop=4+V2()*6;
    body([[-42,0,0,3,4],[-16,1,0,6,7],[18,1,0,5,5],[44,0,0,1.5,1.5]]);
    for(const sign of [-1,1]){
-    plate([[-24,0,sign*6],[8,0,sign*reach],[18,-droop,sign*(reach+3)],[4,0,sign*6]],1.6);
+    plate([[-24,0,sign*5],[8,0,sign*reach],[18,-droop,sign*(reach+3)],[13,-1,sign*5]],1.6);
     parts.push({k:'panel',pts:[[8,0,sign*reach],[18,-droop,sign*(reach+3)],[12,-droop-8,sign*(reach+1)]],n:[0,0,1],th:1});
     gun([10,-1,sign*9],[30,-1,sign*9],.9);
    }
@@ -12542,6 +12748,8 @@ function buildExtraClass(race,seed,type,hero=false){
    // Double hull enclosing a genuinely empty centre, joined only at the bow,
    // stern and outboard nacelles: the defining D'deridex negative space.
    pod(-36,0,0,12,10,16);pod(37,0,0,14,9,15);
+   // A shallow swept stern yoke leaves both central windows clear.
+   for(const sign of [-1,1])plate([[-41,0,sign*8],[-38,0,sign*span*.56],[-35,0,sign*span*.88],[-27,0,sign*span*.88],[-30,0,sign*span*.55],[-28,0,sign*8]],3.6);
    for(const sign of [-1,1])for(const level of [-1,1]){
     const wing=[[42,0,0,4,8],[19,level*16,sign*span*.45,3,span*.30],[-9,level*20,sign*span*.68,3.5,span*.34],[-34,0,sign*span*.83,5,9]];
     body(wing);}
@@ -12551,7 +12759,7 @@ function buildExtraClass(race,seed,type,hero=false){
    for(const sign of [-1,1]){
     body([[20,0,sign*5,3,5],[sweep,5,sign*span*.65,3,span*.34],[-25,1,sign*span,2,4]]);
     pod(-19,1,sign*span,17,3.5,4.5);drive(-37,1,sign*span,2.5);gun([-3,3,sign*span],[0,3,sign*span]);
-    if(type===3)plate([[-14,4,sign*span*.4],[-42,7,sign*span*.87],[-28,1,sign*span*.9]],1.8);
+    if(type===3)plate([[sweep+3,4,sign*span*.51],[-42,7,sign*span*.87],[-24,1,sign*span]],1.8);
    }
   }
 
@@ -12735,7 +12943,7 @@ function buildExtraClass(race,seed,type,hero=false){
   }else if([0,7,8,9].includes(type)){
    const xiphon=type===7,ram=type===8,eagle=type===9;
    if(ram){
-    for(const sign of [-1,1]){armour([[-38,0,7,7],[-5,0,7,7],[35,-1,10,9],[48,-1,9,9]]);const p=parts[parts.length-1];for(const sec of p.sec)for(const v of sec.pts)v[2]+=sign*13;box(43,0,sign*13,3,7,7);drive(-43,0,sign*13,5);gun([36,6,sign*13],[46,6,sign*13],1.2);}
+    for(const sign of [-1,1]){armour([[-41,0,6,6],[-38,0,7,7],[-5,0,7,7],[35,-1,10,9],[48,-1,9,9]]);const p=parts[parts.length-1];for(const sec of p.sec)for(const v of sec.pts)v[2]+=sign*13;box(43,0,sign*13,3,7,7);drive(-43,0,sign*13,5);gun([36,6,sign*13],[46,6,sign*13],1.2);}
     box(-5,0,0,21,4,8);box(-17,8,0,7,3,8);
    }else{
     armour([[-40,0,5,xiphon?5:8],[-20,1,7,xiphon?7:10],[23,0,xiphon?5:8,xiphon?5:9],[45,-1,3,xiphon?1.2:7]]);
@@ -12793,59 +13001,158 @@ function buildExtraClass(race,seed,type,hero=false){
   }
  }else if(race===21){
   L=[19,33,150,240,650,1300,420,920,35,210][type];
-  const big=[4,5,6,7].includes(type),hive=type===5,feeder=type===3||type===6;
-  const girth=([17,7,11,9,15,23,12,20,6,12][type])*(.92+R()*.16);
-  const curve=(pts,r)=>{for(let i=0;i<pts.length-1;i++)tube(pts[i],pts[i+1],r*(1-i/(pts.length-1)),Math.max(.08,r*(1-(i+1)/(pts.length-1))));};
-  const feeler=(x,y,z,len,spread,phase)=>{const pts=[];for(let i=0;i<5;i++){const t=i/4;pts.push([x+len*t,y-Math.sin(t*2.6)*8+t*t*5,z+spread*t+Math.sin(t*4+phase)*t*4]);}curve(pts,2.2);};
+  // Shared anatomy. A spine of nested shields, a ventral cage and paired
+  // sickles unite castes with very different feeding and flight adaptations.
+  const growth=.92+R()*.16,spread=.92+.16*V2(),curl=V2()*2-1;
+  const sides=[-1,1],tau=2*Math.PI;
+  // Sweep a flattened elliptical blade through a chain of joints. The
+  // transverse axis follows the bend, keeping a continuous cutting edge.
+  // The host carries these regional pigments into both render paths.
+  // 1 sensory organs, 2 ivory, 3 chitin, 4 muscle, 5 membrane.
+  const tissue=(bio,index)=>{parts[index-1].bio=bio;};
+  const blade=(s,rows,n=6,bio=2)=>{
+   const sec=rows.map(([x,y,z,r,h=r],i)=>{
+    const a=rows[Math.max(0,i-1)],b=rows[Math.min(rows.length-1,i+1)];
+    const dx=b[0]-a[0],dz=b[2]-a[2],k=r/(Math.hypot(dx,dz)||1);
+    return {pts:Array.from({length:n},(_,j)=>{
+     const t=tau*j/n,d=k*Math.cos(t);
+     return [x-dz*d,y+h*Math.sin(t),s*(z+dx*d)];
+    })};
+   });
+   parts.push({k:'loft',sec,bio});
+  };
+  // A radial barb or scale with a tapered hook. Orient its broad face
+  // around the long axis for a continuous rosette even at the poles.
+  const quill=(a,rows,bio=2)=>parts.push({k:'loft',bio,sec:rows.map(([x,y,r,w,h=w])=>({
+   pts:[[w,0],[0,h],[-w,0],[0,-h]].map(([v,d])=>[x,y+(r+d)*Math.sin(a)+v*Math.cos(a),(r+d)*Math.cos(a)-v*Math.sin(a)])
+  }))});
+  const eye=(x,y,z,r)=>tissue(1,body([[x-r,y,z,.15,.15],[x,y,z,r,r],[x+r*1.5,y+.22*r,z,.12,.12]],6));
   if(type===0){
-   // A floating spore bladder, not a miniature cruiser.
-   // sister kit: each bladder grows its own count and spread of tendrils
-   // ten tendrils always (a varied count read as the Shoal's medusas); reach and bladder vary
-   const nT=10,fl=hero?1:.92+V2()*.16,bl=hero?1:.9+V2()*.2;
-   pod(0,0,0,18*bl,17,16);
-   for(let i=0;i<nT;i++){const a=i*2*Math.PI/nT;curve([[0,Math.sin(a)*13,Math.cos(a)*13],[9,Math.sin(a)*25*fl,Math.cos(a)*25*fl],[16,Math.sin(a)*29*fl,Math.cos(a)*29*fl]],2.6);}
-   muzzles.push([18,0,0]);if(!hero){arch=fl>1?'LONG TENDRILS':'SHORT TENDRILS';warp=[.94+V2()*.12,.9+V2()*.2,.9+V2()*.2];}
-  }else if(type===8){
-   // Boarding organism: long flexible segmented worm with a toothed mouth.
-   const wave=hero?4:2+V2()*6,ph=hero?0:V2()*2;
-   for(let i=0;i<8;i++)pod(-34+i*9,Math.sin(i*.65+ph)*wave,Math.cos(i*.5+ph)*wave*.5,6,4+i*.55,4+i*.55);
-   if(!hero){arch=wave>5?'COILED':'STRAIGHT';warp=[.94+V2()*.12,.92+V2()*.16,.92+V2()*.16];}
-   for(let i=0;i<8;i++){const a=i*Math.PI/4;curve([[29,3+Math.sin(a)*7,Math.cos(a)*7],[43,3+Math.sin(a)*10,Math.cos(a)*10],[48,3+Math.sin(a)*3,Math.cos(a)*3]],1.8);}
-   muzzles.push([42,3,0]);
-  }else{
-   // Deep living belly, an arched overlapping dorsal shell and tapering tail.
-   body([[-48,-1,0,1,1],[-32,1,0,girth*.6,girth*.65],[-14,2,0,girth,girth],[9,1,0,girth*.85,girth*.86],[29,-2,0,girth*.57,girth*.6],[39,-4,0,2,3]],12);
-   const plates=(big?6:4)+variant;
-   for(let i=0;i<plates;i++){
-    const x=-34+i*61/(plates-1),arch=Math.sqrt(Math.max(.12,1-((x+5)/42)**2)),h=girth*arch;
-    body([[x-9,h*.38,0,h*.7,h*.92],[x-3,h*.62,0,h*.69,h*1.05],[x+5,h*.55,0,h*.3,h*.72]],10);
-    // Swept dorsal horns and pale ventral rib hooks follow each segment.
-    if(i%2===0)curve([[x,h*1.08,0],[x-7,h*1.6,0],[x-15,h*1.85,0]],2.4);
-    for(const sign of [-1,1])curve([[x,-h*.12,sign*h*.8],[x+2,-h*.9,sign*h*.65],[x+7,-h*1.14,sign*h*.3]],1.8);
+   // The spore unfurls ten barbed petals around a compact seed and iris.
+   const reach=29*spread;
+   body([[-24,0,0,1,1],[-14,0,0,12,12],[-3,0,0,15,15],[10,0,0,12,12],[17,0,0,5,5]],12);
+   for(let i=0;i<10;i++){
+    const a=tau*i/10,u=(i%2?1:.78)*reach;
+    quill(a,[[-24,0,11,.2],[-11,0,12,4,4],[2,0,14,5,4],[9,0,u*.84,3.6,3],[19,0,u,2,2],[26+curl*3,0,u-3,.12]],3);
+    quill(a,[[9,0,9,2],[17,0,10,2],[23,0,4,.1]]);
+    eye(14,Math.sin(a+.29)*10,Math.cos(a+.29)*10,2);
    }
-   for(const sign of [-1,1]){
-    // Open mouth framed by curved mandibles rather than a solid nose block.
-    curve([[25,-3,sign*girth*.43],[40,-8,sign*13],[49,-5,sign*10],[46,0,sign*4]],3.2);
-    muzzles.push([39,-4,sign*4]);
-    const claws=type===2?3:big?4:1;
-    for(let i=0;i<claws;i++){
-     const x=18-i*15,reach=(type===2?35:hive?31:24)+variant*3;
-     curve([[x,-2,sign*girth*.72],[x-7,-5,sign*reach*.8],[x+3,-9,sign*reach],[x+22,-8,sign*(reach*.65)],[x+27,-3,sign*(reach*.4)]],type===2?4:3);
+   muzzles.push([17,0,0]);arch=reach>29?'LONG TENDRILS':'SHORT TENDRILS';
+  }else if(type===8){
+   // An annelid bends through successive rings into an eight-toothed maw.
+   const wave=hero?4:2+V2()*5,phase=hero?0:V2()*2;
+   const spine=(x,r)=>[x,Math.sin((x-26)*.093+phase)*wave,Math.sin(x*.11)*2,r,r];
+   const chain=[];
+   for(let i=0;i<12;i++){
+    const x=-47+i*7,r=(2.5+i*.6)*growth;
+    chain.push(spine(x,r*.84));
+    tissue(3,body([spine(x-5,r*.87),spine(x-3,r*1.13),spine(x+1,r),spine(x+4,r*.77)],8));
+    for(const s of sides)blade(s,[[x,chain[i][1],chain[i][2]*s+r*.67,1.7],[x-4,chain[i][1]+2,chain[i][2]*s+r*1.24,1.4],[x-10,chain[i][1]+3,chain[i][2]*s+r*1.4,.08]],4);
+   }
+   tissue(4,body(chain,8));
+   const y=chain[11][1];
+   for(let i=0;i<8;i++){
+    const a=tau*i/8;
+    quill(a,[[28,y,6,3],[35,y,9,3.6],[42,y,11*spread,2.2],[48,y,8,1.3],[51,y,3,.1]]);
+    eye(35,y+Math.sin(a)*12.1,Math.cos(a)*12.1,1.8);
+   }
+   muzzles.push([34,y,0]);arch=wave>5?'COILED':'STRAIGHT';
+  }else{
+   // Thorax depth, shoulder span, claw reach, vane span, dorsal crest,
+   // scale count, trailing filaments per side. Units precede keel fitting.
+   const [depth,span,tip,wing,crest,count,whips]=[
+    null,[6,17,43,52,6,3,1],[9,29,47,15,9,4,4],[8,18,42,20,15,4,1],
+    [11,43,57,27,12,5,1],[16,36,52,43,21,6,2],[7,23,46,40,5,4,2],
+    [15,26,50,19,14,5,1],null,[9,30,42,23,8,3,1]
+   ][type];
+   const h=depth*growth,w=span*spread,b=wing*spread,hive=type===5,maw=type===7;
+   const head=maw?1.44:hive?1.17:type===1?.74:.92;
+   // Tapering bent caudal spine, a raised chest, then a distinct neck.
+   tissue(4,body([[-53,7*curl,0,.24,.24],[-43,3*curl-3,0,2,2],[-32,-2,0,h*.36,h*.42],[-21,1,0,h*.62,h*.64],[-7,2,0,h*.86,h*.91],[9,1,0,h,h],[19,0,0,h*.7,h*.74],[27,0,0,4,4]],10));
+   for(let i=0;i<count;i++){
+    const u=i/(count-1),x=-24+u*42,r=h*(.47+.52*Math.sin(u*2.05)),v=r*.49+1.4;
+    tissue(3,body([[x-11,v+r*.49,0,r*.1,r*.2],[x-6,v+r*.34,0,r*.57,r*1.16],[x+1,v,0,r*.68,r*1.09],[x+5,v-.5,0,r*.35,r*.71]],8));
+    const height=crest*(.36+.69*u)*spread;
+    blade(1,[[x,v+r*.33,0,2.2,3],[x-5,v+r*.77,0,2.3,4],[x-11,v+r*.68+height*.72,0,1.5,2],[x-16,v+r*.5+height,0,.1]],4);
+    for(const s of sides){
+     quill(-.22+(s<0?Math.PI+.44:0),[[x-13,1,r*1.55,.08],[x-4,2,r,3.2,2.7],[x+4,3,r*.6,2,2]],3);
+     blade(s,[[x,2,r*.74,2.4,3],[x-2,-r*.36,r*1.03,2.2,2.8],[x,-r*.85,r*.82,1.9,2.1],[x+6,-r*1.16,r*.4,.14]],4,4);
     }
-    const tentacles=feeder?4:hive?3:1;
-    for(let i=0;i<tentacles;i++)feeler(feeder?26:-30,-4-i*3,sign*(5+i*3),feeder?40+i*5:-32-i*5,sign*(10+i*5),i);
-    if(type===7||hive){
-     // Brood chambers hanging below the carapace identify carriers at a glance.
-     for(let i=0;i<3;i++)pod(-24+i*18,-girth*.72,sign*girth*.65,8,girth*.52,6);
+   }
+   // Face built in a local frame. Overhanging brow, six eyes, hinged
+   // lower jaw, recurved tusks and alternating rows of exposed teeth.
+   const face=rows=>rows.map(([x,y,z,r,t=r])=>[24+(x-24)*head,y*head,z*head,r*head,t*head]);
+   tissue(3,body(face([[13,2,0,4,4],[20,3,0,7,9],[27,2,0,5.5,8],[34,1,0,3.3,6],[39,-1,0,1.1,3]]),10));
+   tissue(4,body(face([[19,-3,0,3,5],[24,-6,0,4.4,7],[32,-10,0,2.1,6],[38,-9,0,1.4,3],[40,-7,0,.4,1]]),8));
+   for(const s of sides){
+    blade(s,face([[11,10,13,.15],[19,8,9,3,3],[28,6,6,4,2.8],[38,1,2,.3]]),6,3);
+    for(let i=0;i<3;i++)eye(24+(8-i*4)*head,(1.7+i*.97)*head,s*(6.75+i*1.41)*head,(1.87-i*.29)*head);
+    blade(s,face([[20,-2,5,3.5],[27,-6,10,3.3],[35,-9,11,2.3],[43,-6,8,1.4],[46,0,5,.09]]));
+    for(let i=0;i<4;i++){
+     const x=27+i*3,z=6-i*.8;
+     blade(s,face([[x,0,z,1.5,1.2],[x+1,-2,z,1.1],[x+2,i===2?-7:-5,z-.5,.09]]),3);
+     blade(s,face([[x,-9,z,1.3,1.2],[x+1,-8,z,1],[x+2,-5.7,z-.3,.08]]),3);
     }
-    if(type===1){
-     plate([[-27,0,sign*5],[-32,2,sign*33],[11,1,sign*19],[24,0,sign*4]],.7);
+    muzzles.push([24+14*head,-head,s*2.6*head]);
+    // A folded upper arm leads into an outsized hooked forelimb. Teeth
+    // point back into the gap between the blade and the cheek.
+    const claw=(root,y,reach,end,k)=>{
+     const z=reach,m=end*.55;
+     blade(s,[[root,0,h*.54,k*1.1],[root-7,2,z*.6,k*1.3],[root-5,y*.5,z*.89,k*.8],[root+2,y,z,k*.62]],6,3);
+     blade(s,[[root-6,y*.55,z*.87,k*.6],[root+1,y,z,k*1.16,k*1.3],[m,y-3,z-.5,k,.8*k],[end*.8,y-1,z*.81,k*.62,k*.54],[end*.93,y+1,z*.62,k*.28,k*.25],[end,y+4,z*.41,.1]],6);
+     for(let j=0;j<3;j++){
+      const x=m+j*end*.09;
+      blade(s,[[x,y-2,z*(.98-.066*j),k*.46],[x+1,y-2,z*(.88-.066*j),k*.32],[x+5,y,z*(.68-.066*j),.1]],3);
+     }
+    };
+    claw(9,-5+curl*3,w,tip,Math.min(6,w*.155));
+    if(type===4||hive)claw(3,8+curl*3,w*.75,tip*.83,3.5);
+    if(type===2){
+     // The kraken casts two undulating grapples over the smaller pincers.
+     for(const arc of [-1,1]){
+      const rows=[];
+      for(let j=0;j<10;j++){
+       const t=j/9;
+       rows.push([12+55*t,arc*4+Math.sin(t*6+arc)*6*Math.min(t*4,1),4+t*13+Math.sin(t*4+arc*.6)*10*Math.min(t*4,1)+4*arc*t,3.3-3*t]);
+      }
+      blade(s,rows,5,4);
+     }
+    }
+    // Raked vanes bank up out of the plane of the claws. The interceptor
+    // spreads broad membranes, while the prowler folds them into sickles.
+    const rise=(type===1?9:hive?20:type===6?4:12)*growth;
+    const vane=(x,z,y,r)=>{
+     blade(s,[[x,3,h*.55,r,3],[x-4,y*.5,z*.5,r*1.1,3.6],[x-15,y*.94,z*.86,r*.66,2.1],[x-31,y,z,.12]],6,5);
+    };
+    vane(2,b,rise,type===1?13:hive?9:6);
+    if(type===1||type===6||hive)vane(-11,b*.78,rise*.57,type===1?10:5);
+    // Flexible streamers diverge from the spine in offset swimming phases.
+    for(let i=0;i<whips;i++){
+     const rows=[];
+     for(let j=0;j<8;j++){
+      const t=j/7,a=t*6+i*1.8+curl+s*.5;
+      rows.push([-12-t*(37+i*3),-2-i*1.8*t+Math.sin(a)*t*8,h*.4+(7+i*6)*t+Math.cos(a)*t*5,2.45*(1-t)+.13]);
+     }
+     blade(s,rows,4,4);
+    }
+    if(type===3){
+     // Vanguard sensory feelers flare around its long central horn.
+     blade(s,[[16,0,5,2.5],[27,8,11,2],[40,10,15,1.3],[55,6,16,.6],[61,3,13,.1]]);
+    }
+    if(hive||maw){
+     for(let i=0;i<3;i++){
+      const x=-16+i*11;
+      tissue(1,body([[x-6,-5,s*7,2,2],[x,-9,s*8,8,5],[x+5,-7,s*9,5,4],[x+7,-5,s*9,.3,.3]],5));
+     }
     }
     if(type===9){
-     // Escort drone's swollen acid sacs and fleshy forward weapon ducts.
-     pod(9,-3,sign*12,15,8,7);curve([[20,-3,sign*12],[32,-4,sign*14],[44,-4,sign*11]],3.5);muzzles.push([44,-4,sign*11]);
+     // Paired venom glands and narrow extruded ducts distinguish escorts.
+     blade(s,[[-16,2,5,3],[-7,4,13,7,8],[8,4,17,7,9],[20,2,18,5,5],[30,2,17,2.4],[48,1,12,1.4]],8,4);
+     for(let i=0;i<3;i++)eye(-2+i*5,7,s*(18.8+i*1.25),2);
+     muzzles.push([48,1,s*12]);
     }
    }
+   if(type===3)blade(1,[[17,4,0,5],[27,7,0,4],[41,8,0,2.5],[64,5,0,.12]]);
   }
  }else{
   L=[6,8,70,72,120,210,8,12,9,14,230][type];
@@ -13749,6 +14056,18 @@ function compile(vs,fs){
 // The yards share one tile of irregular armour courses. R is reflectance,
 // GB the two slopes of a shallow relief, A the light in the observation
 // ports. Mips integrate even the last row of windows on a receding ship.
+function uploadHullVertices(vertices,bio,slot){
+  if(bio){
+    gl.bufferData(gl.ARRAY_BUFFER,vertices.byteLength+bio.byteLength,gl.STATIC_DRAW);
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,vertices);
+    gl.bufferSubData(gl.ARRAY_BUFFER,vertices.byteLength,bio);
+    gl.enableVertexAttribArray(slot);
+    gl.vertexAttribPointer(slot,1,gl.UNSIGNED_BYTE,false,1,vertices.byteLength);
+  }else{
+    gl.disableVertexAttribArray(slot);
+    gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
+  }
+}
 function hullPlateMap(){
   const size=1024,mask=size-1,pixels=new Uint8Array(size*size*4),height=new Uint8Array(size*size);
   const rng=mulberry32(781846),int=n=>(rng()*n)|0;
@@ -13892,24 +14211,56 @@ vec3 hullDepth(vec3 col,vec3 sky,float d){
   float veil=1.0-exp(-d);
   return mix(col,sky,veil*.85);
 }`;
+// A larger organism takes longer to finish a stroke. Ship study uses this
+// same clock. Phase comes from the existing per-hull wave offset.
+function hiveTempo(L){return .62+.52/(1+.007*L);}
+// One local-space pose for colour, shadow depth and instanced hulls. Keep
+// the livery in rest space and the attachment positions in sync via hiveFlex.
+const hiveFlexGLSL=`
+vec3 hiveFlex(vec3 p,float S,float t,float strike){
+  vec3 q=p/S;
+  float x=q.x,y=q.y,z=q.z,r=abs(z);
+  // Ventral ribs pump in sequence around a fixed axial skeleton.
+  float ribs=(1.-smoothstep(.12,.29,abs(x)))*(1.-smoothstep(.13,.24,r));
+  float breath=ribs*(.067*sin(t*2.8+x*6.)-.04*strike);
+  q.y+=y*breath*(1.-.76*smoothstep(-.02,.1,y));
+  q.z+=z*breath;
+  // Scythes pivot about their shoulders. The lower mandible hinges down
+  // while the crown lifts slightly, flaring wide at a spore discharge.
+  float arm=smoothstep(-.02,.23,x)*smoothstep(.05,.134,r);
+  float swing=arm*(.105*sin(t*2.36+z*1.6-x*2.)+.08*strike);
+  q.x-=swing*(r-.08);
+  q.z+=sign(z)*swing*(x-.09);
+  q.y+=arm*(x-.09)*(.04*sin(t*2.36+z*1.6-x*2.+1.3)+.025*strike);
+  float jaw=smoothstep(.216,.42,x)*(1.-smoothstep(.05,.14,r));
+  float gape=jaw*(.011+.017*sin(t*3.7-.8)+.026*strike);
+  q.y+=gape*(1.22*smoothstep(-.076,.026,y)-1.);
+  q.x-=jaw*.014*strike;
+  // Crests travel toward -X. Separate strands trail their neighbours.
+  float tail=smoothstep(.142,.51,-x)*(1.-.76*smoothstep(.113,.22,r));
+  float wave=t*4.12+x*17.+z*9.+y*10.;
+  q.z+=tail*.044*sin(wave);
+  q.y+=tail*.024*cos(wave);
+  q.y+=smoothstep(.19,.43,r)*(1.-smoothstep(-.12,.1,x))*.046*sin(t*3.1+x*5.+z);
+  return q*S;
+}`;
 const hullVertex=`#version 300 es
 layout(location=0) in vec3 aP;
 layout(location=1) in float aEdge;
+layout(location=2) in float aBio;flat out float vBio;
 uniform mat4 uVP;uniform vec3 uPos;uniform vec2 uYaw;uniform vec4 uRot;
 uniform vec4 uAnim;uniform float uT;uniform float uCloak;
 uniform mat3 uSunAxes;uniform vec4 uShadowTile;
 out vec3 vShadow;
 out vec3 vW;out vec3 vLocal;out float vGrain;out float vEdge;
+${hiveFlexGLSL}
 void main(){
-  vec3 p=aP;vLocal=aP;vEdge=aEdge;
+  vec3 p=aP;vLocal=aP;vEdge=aEdge;vBio=aBio;
   /* the shoal is alive in the flesh: wings beat hardest at the tips, the
      body swims a travelling wave nose to tail, and the whole hide
      breathes — the yard's machines stay rigid, which is the point */
   if(uAnim.x>4.5){
-    float S=max(4.0,uAnim.z),t=uT*uAnim.w+uAnim.y;
-    float w=max(smoothstep(.20,.48,-p.x/S),smoothstep(.14,.32,abs(p.z)/S));
-    p.y+=sin(t+p.x/S*9.0+p.z/S*4.0)*w*w*S*.012;
-    p.z+=cos(t*.8+p.x/S*7.0)*w*w*S*.008;
+    p=hiveFlex(p,uAnim.z,uT*uAnim.w+uAnim.y,uAnim.x-5.);
   }else if(uAnim.x>3.5){
     // Smoothly anchored roots, travelling bends toward each free tentacle tip.
     float S=max(4.0,uAnim.z),r=length(p)/S;
@@ -13975,7 +14326,7 @@ void main(){
 const shipProg=compile(hullVertex,`#version 300 es
 precision highp float;
 in vec3 vW;in vec3 vLocal;in float vGrain;in float vEdge;
-in vec3 vShadow;
+in vec3 vShadow;flat in float vBio;
 uniform highp sampler2DShadow uShadow;
 uniform vec4 uShadowTile;
 uniform vec3 uEye,uInk,uBg,uTrim,uAccent,uPaintOffset;
@@ -14069,11 +14420,21 @@ void main(){
     }
     float panel=mechanical?1.-smoothstep(.38,.70,metal.x):smoothstep(.70,.76,hash);
     float mask=panel*.22;
+    // Normalised hull proportions keep the livery in the same part of
+    // a narrow escort, a broad carrier and their separated wreckage.
+    float side=abs(p.z)/max(.045,uPaint.z),deck=abs(p.y)/max(.035,uPaint.w);
     float stripe=1.0-smoothstep(.013,.019,abs(abs(p.z)-max(.035,uPaint.z*.22)));
     if(style>0.5&&style<1.5)mask=max(mask,stripe*.85);
-    else if(style<2.5&&style>1.5){float wave=sin(p.x*29.0+sin(p.z*21.0)*2.2+p.y*17.0);mask=smoothstep(-.1,.7,wave)*.60;}
+    else if(style<2.5&&style>1.5){
+      float sweep=side+.28*abs(p.x+.08);
+      mask=max(.54*smoothstep(.32,.41,sweep),.86*(1.-smoothstep(.013,.024,abs(sweep-.26))));
+      mask=max(mask,.72*(1.-smoothstep(.03,.08,deck)));
+    }
     else if(style<3.5&&style>2.5)mask=panel*.60;
-    else if(style<4.5&&style>3.5)mask=smoothstep(.58,.70,fract(length(p.yz)*43.0+p.x*9.0))*.65;
+    else if(style<4.5&&style>3.5){
+      float rib=abs(fract(6.*p.x+2.*length(p.yz))-.5);
+      mask=max(.58*(1.-smoothstep(.03,.085,rib)),.75*smoothstep(.27,.40,side));
+    }
     else if(style<5.5&&style>4.5)mask=smoothstep(uPaint.z*.20,uPaint.z*.26,abs(p.z))*.98;
     else if(style<6.5&&style>5.5)mask=max(stripe*.90,smoothstep(.30,.32,p.x)*(1.0-smoothstep(.06,.11,abs(p.z)))*.50);
     else if(style<7.5&&style>6.5)mask=max(panel*.3,smoothstep(.08,.15,abs(p.z))*(1.0-smoothstep(-.08,.04,p.x))*.65);
@@ -14085,7 +14446,13 @@ void main(){
     if(style>10.5&&style<11.5)mask=max(step(abs(abs(p.x)-.28),.085)*step(p.y,-.07)*step(.14,abs(p.z)),step(.025,p.y)*step(abs(p.x),.20));
     if(style>11.5&&style<12.5)mask=max((1.0-smoothstep(.015,.023,abs(p.x-.18)))*.95,step(.47,-p.x));
     if(style>12.5&&style<13.5)mask=step(.01,p.y)*.94;
-    if(style>13.5&&style<14.5)mask=smoothstep(-.005,.055,p.y)*.94;
+    if(style==14.){
+      // On unlabelled fragments the dorsal/ventral colour split survives.
+      mask=smoothstep(-.015,.055,p.y)*.92;
+      if(vBio==3.)mask=.97;
+      if(vBio==4.)mask=.13;
+      if(vBio==5.)mask=.62;
+    }
     if(style>14.5&&style<15.5){
       // Chapter enamel on armour; graphite machinery and recessed launch decks.
       mask=max((1.0-smoothstep(-.20,-.13,p.y))*.65,(1.0-smoothstep(.02,.045,abs(p.y+.105)))*step(abs(p.x),.22)*step(.04,abs(p.z))*.6);
@@ -14118,6 +14485,18 @@ void main(){
       mask=max(mask,.86*(1.-smoothstep(.10,.15,ring)));
       field=(1.-smoothstep(.012,.042,abs(ring-.16)))*smoothstep(.035,.095,abs(p.z)+abs(p.y));
     }
+    if(style==19.){
+      // Recessed enamel, twin inlaid hoops, cold luminous equatorial slit.
+      float keel=abs(p.y)/max(.06,uPaint.w);
+      float seam=abs(abs(p.x+.11)-.195+.08*length(p.yz));
+      float a=max(.001,fwidth(seam)*.5);
+      float belt=1.-smoothstep(.034-a,.034+a,seam);
+      float gold=1.-smoothstep(.005-a,.005+a,abs(seam-.023));
+      float inset=1.-smoothstep(.042,.065,keel);
+      mask=max(inset*.96,max(belt,.60*(1.-smoothstep(.05,.09,abs(p.z)/max(.07,uPaint.z)))));
+      mask*=1.-gold;
+      field=(1.-smoothstep(.004,.016,keel))*(1.-belt)*(.37+.35*step(.24,fract(p.x*37.)));
+    }
     // Broad livery lines survive the jump to fleet scale. Narrow companion
     // lines and the recessed keel break them up at inspection distance.
     float paintStrength=mechanical?(style==5.0?.97:.94):.82;
@@ -14145,7 +14524,31 @@ void main(){
     pigment=mix(uInk,uTrim,clamp(mask*paintStrength,0.0,1.));
     if(style>14.5&&style<15.5){
       float badge=step(.25,p.x)*step(p.x,.38)*step(-.025,p.y)*max(step(abs(p.z),.009),step(abs(p.x-.31),.012)*step(abs(p.z),.037));
-      pigment=mix(pigment,vec3(.73,.71,.63),badge*.35);
+      pigment=mix(pigment,vec3(.84,.68,.38),badge*.82);
+    }
+    if(style==14.){
+      // Directional striations curve around the shell, while soft tissues
+      // darken between ribs. The fangs retain a blood-red root.
+      float shell=abs(p.z)+.44*abs(p.y);
+      float line=12.*(p.x-.63*shell)+.14*sin(p.y*58.);
+      float scale=1.-smoothstep(.12,.45,fwidth(line));
+      float seam=1.-smoothstep(.0,.15,abs(fract(line)-.5));
+      // Fine growth lines fade away at battle distance. The broad hard
+      // leading edges and dark joints stay visible on the small models.
+      float growth=fract(line+.08*sin(36.*p.x+71.*p.z));
+      float ridges=smoothstep(.46,.93,growth)*(1.-smoothstep(.93,1.,growth));
+      float grain=sin(23.*line+3.*sin(41.*p.y))*(1.-smoothstep(.055,.18,fwidth(line)));
+      if(vBio==3.){
+        float ridge=scale*(.21*ridges-.10*seam+.04*grain);
+        pigment=mix(uTrim*.60,uInk,.12+ridge+.07*abs(localNormal.z));
+      }
+      if(vBio==2.){
+        float tip=max(abs(p.x)*.90,max(0.,p.y-.085)*1.72);
+        float horn=smoothstep(.09,.37,tip+.043*seam*scale);
+        pigment=mix(vec3(.28,.048,.066),uInk*1.02,horn)*(.96+.04*grain);
+      }
+      if(vBio==4.)pigment=mix(vec3(.33,.042,.075),uInk,.32+.51*seam*scale);
+      if(vBio==5.)pigment=mix(uTrim,vec3(.61,.10,.115),.35+.25*seam*scale);
     }
     if(style>10.5&&style<11.5&&p.y>.075&&abs(p.z)<.135&&p.x<.04) pigment=vec3(.82,.85,.86);
     float plate=.15+metal.x*1.09;
@@ -14157,6 +14560,27 @@ void main(){
       pigment*=1.-.12*panel;
     }
     col=hullFinishLight(pigment,uBg,shade,d,uFillCol,uSunCol)*plate;
+    // Small formations retain their colours at distance. Up close the
+    // edge of the service channel resolves into individual lit windows.
+    if(style<10.||style==15.||style==17.||style==19.){
+      float capital=smoothstep(60.,280.,uMaterial.y);
+      float scale=mix(28.,88.,capital);
+      float window=abs(fract((p.x+uPaint.y)*scale)-.5);
+      float coverage=1.-smoothstep(.32,.95,fwidth(p.x)*scale);
+      float row=abs(deck-.105+.018*smoothstep(-.20,.10,p.x));
+      float lens=(1.-smoothstep(.01,.026,row))*smoothstep(.6,.94,abs(localNormal.z));
+      float run=1.-smoothstep(.18,.24,window);
+      float glass=lens*mix(.29,run,coverage)*(1.-smoothstep(.32,.48,abs(p.x)));
+      float wing=abs(side-.38+.10*max(0.,p.x));
+      float nacelle=(1.-smoothstep(.008,.024,wing))*smoothstep(.095,.15,-p.x)*(1.-smoothstep(.33,.38,-p.x));
+      vec3 light=mix(uAccent,vec3(.82,.94,1.),.24);
+      float fixtures=style==19.?.43:1.;
+      col+=light*(glass*(.44+1.2*capital)+nacelle*.85)*(1.-uMaterial.w)*fixtures;
+      // A contrasting pair of rank marks on the forward shoulder.
+      float rank=abs(abs(p.x-.23+side*.15)-.021);
+      float insignia=(1.-smoothstep(.005,.009+fwidth(p.x),rank))*smoothstep(.18,.22,side)*(1.-smoothstep(.33,.36,side));
+      col=mix(col,light*(.44+.71*d),insignia*.82*coverage*(1.-uMaterial.w)*fixtures);
+    }
     // In shadow a second, raking reflection comes up from the planet.
     // Keep the joints dark and let the raised plate faces catch the light.
     float bounce=max(0.,.20+.68*f-.88*N.y)*(1.-smoothstep(0.,.32,d));
@@ -14174,9 +14598,23 @@ void main(){
     // Light leaks from ports in small interrupted runs between armour belts.
     float lights=metal.y*smoothstep(45.,240.,uMaterial.y);
     col+=mix(uAccent,vec3(1.,.91,.72),.45)*lights*3.35*(1.-uMaterial.w);
+    if(style==15.)col+=vec3(.10,.13,.18)*(.46+.54*relief);
     if(style==17.)col*=.64+.36*smoothstep(.0,.36,d);
     col+=uAccent*field*(1.-uMaterial.w)*(.58+.55*sunSeen);
     if(style>7.5&&style<8.5){float hazard=step(.5,fract((p.x+p.z)*42.0))*stripe*step(.15,p.x);col=mix(col,vec3(.67,.48,.12)*shade,hazard*.7);}
+    if(style==14.){
+      // A wave of light runs along the brood. Only eyes and exposed
+      // vessels carry the pulse, leaving the shape readable in silhouette.
+      float pulse=.5+.5*sin(uT*4.8+p.x*17.+uPaint.y*31.);
+      float live=1.-uMaterial.w;
+      float rim=1.-clamp(dot(N,Vd),0.,1.);
+      if(vBio==1.){
+        float eyes=smoothstep(-.12,-.025,p.y);
+        col=mix(col,uAccent*(.59+.35*pulse+eyes*.85)+vec3(.22,.14,.022)*eyes,live);
+      }
+      if(vBio==4.||vBio==5.)col+=vec3(.51,.022,.055)*(.14+.43*pulse)*(.29+rim)*live;
+      if(vBio==3.)col+=vec3(.26,.17,.37)*rim*rim+vec3(.37,.28,.42)*spec;
+    }
     // Keep faction pigment on wrecks, with desaturation and scorch instead of a reset to gray.
     float gray=dot(col,vec3(.21,.72,.07));col=mix(col,mix(col,vec3(gray),.48)*(.65+.18*hash),uMaterial.w);
   }
@@ -14189,13 +14627,15 @@ void main(){
     }else if(uMaterial.x<2.5){ // Giger's weathered ribbed metal, not glowing flesh.
       float band=sin(atan(p.z,p.x)*76.0);
       float seam=1.0-smoothstep(.06,.06+max(.04,fwidth(band)),abs(band));
-      col*=.84+.16*seam;col+=vec3(.06,.065,.05)*spec;
+      col*=.71+.23*seam;col+=vec3(.09,.13,.15)*spec;
+      float vent=(1.-smoothstep(.012,.022,abs(p.y)))*smoothstep(.1,.24,abs(p.z));
+      col+=uAccent*vent*(1.-uMaterial.w)*.75;
     }else if(uMaterial.x<3.5){ // Mondoshawan bronze collar and aged panel seams.
       float patina=.5+.5*sin(p.x*65.0)*sin(p.y*57.0+p.z*41.0);
       col=mix(col,col*vec3(.58,.79,.70),patina*.22);col+=vec3(.14,.10,.035)*spec;
     }else if(uMaterial.x<4.5){ // Minbari/Vorlon wave-like blue-violet plating.
       float wave=.5+.5*sin(p.x*68.0+sin(p.y*40.0+p.z*40.0)*2.0);
-      col*=style==16. ? .87+.045*wave : .84+.16*wave;col+=vec3(.06,.08,.12)*spec;
+      col*=style==16. ? .87+.045*wave : .89+.08*wave;col+=vec3(.06,.08,.12)*spec;
     }else if(uMaterial.x<5.5){ // Borg machinery recesses, sparse green power points.
       vec3 grid=abs(fract(p*47.0)-.5);
       float seam=1.0-smoothstep(.035,.035+max(.015,fwidth(p.x)*47.0),min(grid.x,min(grid.y,grid.z)));
@@ -14211,6 +14651,12 @@ void main(){
   }
   // Warm glint on the star-facing edge, cooler glint on the dark side.
   col+=hullRim(N,Vd,pigment,d,uFillCol,uSunCol)*(1.0-uMaterial.w*.6);
+  // A cool grazing reflection separates adjacent fins against a bright planet.
+  float bevel=1.-clamp(dot(N,Vd),0.,1.);
+  col+=mix(uFillCol,uAccent,.34)*bevel*bevel*(.105+.14*(1.-d))*(1.-.65*uMaterial.w);
+  // Compress bright paint gently, before transient light from hits.
+  vec3 peak=max(col-.8,vec3(0.));
+  col=col-peak+peak/(1.+peak*2.6);
   // The light picks out the same relief as the sun. A short, soft shoulder
   // keeps overlapping flares from washing out an entire bank of panels.
   vec3 spill=vec3(0.);
@@ -14417,6 +14863,7 @@ void main(){
     vec3 drive=fleet==6.0?vec3(1.0,.19,.095):fleet==9.0?vec3(1.0,.46,.09):fleet==14.0?vec3(.25,.62,1.0):vec3(.065,.38,1.0);
     // Only the bell itself has an overexposed throat. The two downstream
     // samples are cooler, so even a bank of drives keeps its colour.
+    if(fleet==13.)drive=vec3(.13,.82,.95);
     if(fleet==23.)drive=vec3(.08,.88,.83);
     if(fleet==24.)drive=vec3(1.,.24,.055);
     if(fleet==25.)drive=vec3(.78,.94,.09);
@@ -15196,16 +15643,19 @@ const NL={topo:null,hulls:null,sym:null,nsec:null,fore:null,joint:null,aft:null,
 function centre(ship){const b=ship.bb;return [(b[0][0]+b[1][0])/2,(b[0][1]+b[1][1])/2,(b[0][2]+b[1][2])/2];}
 function packMesh(ship,c,q){
   const m=shipMeshQ(ship,q);
-  const map=new Map(),verts=[];
+  const map=new Map(),verts=[],bio=m.bio?[]:null;
   const inds=new Uint32Array(m.t.length/3);
   for(let v=0,j=0;v<m.t.length;v+=3,j++){
     const x=m.t[v]-c[0],y=m.t[v+1]-c[1],z=m.t[v+2]-c[2];
-    const k=x+","+y+","+z;
+    const k=x+","+y+","+z+(bio?","+m.bio[j]:"");
     let id=map.get(k);
-    if(id===undefined){id=verts.length/3;map.set(k,id);verts.push(x,y,z);}
+    if(id===undefined){
+      id=verts.length/3;map.set(k,id);verts.push(x,y,z);
+      if(bio)bio.push(m.bio[j]);
+    }
     inds[j]=id;
   }
-  return {v:new Float32Array(verts),i:inds,tris:m.tris};
+  return {v:new Float32Array(verts),i:inds,tris:m.tris,bio:bio&&new Uint8Array(bio)};
 }
 
 // A soft wake without a mechanical engine still needs a real root.
@@ -15282,7 +15732,7 @@ function forgeFireHull(mesh){
  return i.length?{v,i,root:build(Array.from({length:nt},(_,n)=>n))}:null;
 }
 
-function forgeMountSites(parts,bb,c,guns){
+function forgeMountSites(parts,bb,c,guns,lowQ){
   const L=bb[1][0]-bb[0][0];
   const skin=parts.filter(p=>{
     if(!['box','loft','lathe','sphere'].includes(p.k)||p.refitPart||p.enginePort)return false;
@@ -15291,7 +15741,9 @@ function forgeMountSites(parts,bb,c,guns){
   });
   if(!skin.length)return [];
   for(const part of skin)part.structural=true; // mount-carrying faces retain their silhouette at distance
-  const mesh=packMesh({parts:skin,bb},c,.32),v=mesh.v,targets=guns.slice(),sites=[];
+  // Distant biological sections retain a subset of the original vertices.
+  // Sample that subset so each site exists at both levels of detail.
+  const mesh=packMesh({parts:skin,bb},c,lowQ),v=mesh.v,targets=guns.slice(),sites=[];
   for(let axis=0;axis<3;axis++)for(const sign of [-1,1])for(let j=0;j<5;j++){
     const p=[0,0,0];p[axis]=sign*(bb[1][axis]-bb[0][axis]);p[(axis+1)%3]=(j-2)*(bb[1][(axis+1)%3]-bb[0][(axis+1)%3])*.18;targets.push(p);
   }
@@ -15378,7 +15830,8 @@ onmessage=e=>{
     // tiny index-buffer update; no mesh cutting or triangle search during combat.
     const candidates=ship.meta.hero?[]:ship.parts.filter(p=>p.k==='box'&&!p.structural&&!p.driveGroup&&!p.enginePort&&Math.hypot(...partCentroid(p).map((v,i)=>v-c[i]))>ship.meta.length*.12&&Math.max(V.len(p.u),V.len(p.v),V.len(p.w))<ship.meta.length*.055).filter(p=>!(ship.muzzles||[]).some(q=>Math.hypot(...q.map((v,i)=>v-partCentroid(p)[i]))<Math.max(V.len(p.u),V.len(p.v),V.len(p.w))*3)).slice(-2);
     const coreParts=ship.parts.filter(p=>!candidates.includes(p));
-    const mountSites=j.f===8?[]:forgeMountSites(coreParts,ship.bb,c,guns);
+    const lowQ=.12;
+    const mountSites=j.f===8?[]:forgeMountSites(coreParts,ship.bb,c,guns,lowQ);
     const cutList=[];
     let m=packMesh({parts:coreParts,bb:ship.bb,triK:ship.triK,triCull:ship.triCull,cutList},c,0.32);
     const wakePort=!exhaust.length?forgeWakePort(m,ship.meta.length):null;
@@ -15391,7 +15844,8 @@ onmessage=e=>{
       const indices=new Uint32Array(start+fm.i.length);indices.set(m.i);for(let i=0;i<fm.i.length;i++)indices[start+i]=fm.i[i]+base;
       const ext=[V.len(part.u),V.len(part.v),V.len(part.w)];
       damagePods.push({v:fm.v,i:fm.i,ox:center[0]-c[0],oy:center[1]-c[1],oz:center[2]-c[2],r:Math.hypot(...ext),extents:ext,start,count:fm.i.length});
-      m={v:vertices,i:indices,tris:indices.length/3};tr.push(fm.v.buffer,fm.i.buffer);
+      if(m.bio){const bio=new Uint8Array(vertices.length/3);bio.set(m.bio);m.bio=bio;}
+      m.v=vertices;m.i=indices;m.tris=indices.length/3;tr.push(fm.v.buffer,fm.i.buffer);
     }
     /* carve her pieces NOW, at the forge — so the moment she dies, her
        breakup already exists and costs nothing but an upload */
@@ -15419,7 +15873,8 @@ onmessage=e=>{
     // before combat. Do not sort/split thousands of triangles on a kill frame.
     const readyFrags=fractureMesh(frags,ship.meta.length>=180?32:6);
     for(const f of readyFrags)tr.push(f.v.buffer,f.i.buffer);
-    const low=packMesh({parts:coreParts,bb:ship.bb,triK:ship.triK,triCull:ship.triCull},c,.12);tr.push(low.v.buffer,low.i.buffer);
+    const low=packMesh({parts:coreParts,bb:ship.bb,triK:ship.triK,triCull:ship.triCull,cutList:m.bio?[]:null},c,lowQ);
+    tr.push(low.v.buffer,low.i.buffer);if(low.bio)tr.push(low.bio.buffer);
     const fireHull=ship.meta.length>=55?forgeFireHull(m):null;
     out.push({id:j.id,seed:seed,mesh:m,low,fireHull,nose:ship.bb[1][0]-c[0],frags:readyFrags,fragReady:true,guns,exhaust,wakePort,damagePods,mountSites,panels,
       ringX:ship.meta.ringX!==undefined?ship.meta.ringX-c[0]:0,
@@ -15427,7 +15882,7 @@ onmessage=e=>{
       meta:{desig:ship.meta.desig,klass:ship.meta.klass,length:ship.meta.length,
         beam:ship.meta.beam||0,height:ship.meta.height||0,hero:!!(ship.meta&&ship.meta.hero),
         refit:ship.meta.refit,structure:ship.meta.structure,architecture:ship.meta.architecture,fo:ship.meta.fo,unique:!!ship.meta.unique,crew:ship.meta.crew,vyLenK:ship.meta.vyLenK}});
-    tr.push(m.v.buffer,m.i.buffer);
+    tr.push(m.v.buffer,m.i.buffer);if(m.bio)tr.push(m.bio.buffer);
   }
   postMessage({kind:"batch",genId:d.genId,out,more:false},tr);
 };`;
@@ -16650,7 +17105,9 @@ const PACE=1.65;
    read the hull as built. */
 function classLen(s){return Math.max(10,(s.slen||20)/(s.meta&&s.meta.vyLenK||1));}
 function setShipPace(s){
-  s.steadyCapital=isStarDestroyer(s)||(s.race===20&&s.slen>=300);
+  const commandShip=s.hero&&guardMuster(s)&&s.slen>=300;
+  s.steadyCapital=isStarDestroyer(s)||(s.race===20&&s.slen>=300)||commandShip;
+  if(commandShip)s.turn=Math.min(s.turn,.13);
   if(s.steadyCapital){s.turn=Math.max(s.turn||0,s.slen>5000?.06:.10);s.yawV=0;}
   /* cruise is the class; dash is the same keel with the tap open.
      Length sets the band — a TIE and a frigate must never share a
@@ -16865,12 +17322,66 @@ function parkTheCrowns(){
     if(s.stn){s.stn[0]=s.x;s.stn[2]=s.z;}
   }
 }
+// The guard and the hive arrive in ranks sized to the finished hulls. The
+// hero can be a kilometre-long carrier in a flight of tiny drones. Giving
+// that carrier a berth of its own keeps it from dilating the entire screen.
+function guardMuster(s){return s.race===13||s.race===21;}
+function rankTheGuard(fleet,radii){
+  const crown=fleet.find(s=>s.hulls===50);
+  if(!crown)return;
+  const hive=crown.race===21,sign=crown.side?1:-1,heading=crown.side?Math.PI:0;
+  const cy=Math.max(-300,Math.min(300,crown.y)),cz=Math.max(-350,Math.min(350,crown.z));
+  const place=(s,depth,y,z)=>{
+    s.x=sign*depth;s.y=cy+y;s.z=cz+z;s.yaw=heading;
+    if(s.stn)s.stn=[s.x,s.y,s.z];
+  };
+  const line=fleet.filter(s=>s.squad<0||s.hero);
+  const berth=s=>radii.get(s);
+  const width=Math.max(3,Math.ceil(Math.sqrt(line.length*2)));
+  // The bronze command trio leads a stepped phalanx. Hive ships occupy
+  // the protected centre, with lighter cruisers sweeping forward to hunt.
+  if(hive)line.sort((a,b)=>berth(b)-berth(a)||a.id-b.id);
+  else line.sort((a,b)=>(b.hulls||+b.hero)-(a.hulls||+a.hero)||a.id-b.id);
+  let ceiling=0,floor=0;
+  for(let i=0,row=0;i<line.length;row++){
+    const rank=line.slice(i,i+(row===0&&!hive?3:width)),up=row%2?1:-1;
+    const r=Math.max(...rank.map(berth)),y=!row?0:up*(r+60+(up>0?ceiling:floor));
+    ceiling=Math.max(ceiling,y+r);floor=Math.max(floor,r-y);
+    let left=0,right=0;
+    rank.forEach((s,k)=>{
+      const b=berth(s),z=!k?0:k%2?-(left+60+b):right+60+b;
+      left=Math.max(left,b-z);right=Math.max(right,z+b);
+      const d=hive?950+Math.max(0,s.slen*.53)+Math.min(180,row*70):
+        920+Math.min(400,row*150)+Math.min(220,Math.abs(z)*.17);
+      place(s,d,y,z);
+    });
+    i+=rank.length;
+  }
+  // Stage flight leaders on alternate sides of the line. Each flight
+  // then takes its airborne slots together in a clear jump corridor.
+  for(const band of [0,1]){
+    const flights=squads.filter(q=>q.side===crown.side&&!q.hero&&ships[q.mem[0]].band===band);
+    const cols=Math.max(1,Math.ceil(Math.sqrt(flights.length*1.6)));
+    const pitch=band?(hive?760:620):(hive?530:680);
+    for(let i=0;i<flights.length;i++){
+      const layer=Math.floor(i/2),up=i%2?1:-1,row=Math.floor(layer/cols);
+      const count=Math.min(cols,Math.ceil(flights.length/2)-row*cols);
+      const z=(layer%cols-(count-1)*.5)*pitch+(band?up*pitch*.45:0);
+      const y=up*((up>0?ceiling:floor)+(band?210:470)+row*320);
+      const depth=(band?745:510)+(hive?Math.sin(layer*2.4+up)*105:Math.min(200,Math.abs(z)*.15));
+      const flight=flights[i];
+      // A delayed ambush jumps behind the enemy, facing back towards home.
+      if(flight.role==="ambush"&&battleAI.story.sides[crown.side].plan.hyper)continue;
+      for(const id of flight.mem)place(ships[id],depth,y,z);
+    }
+  }
+}
 /* Escort squadrons jump in in formation, like the fighter chevrons. The line of battle deals
    escorts one per berth, 560 m apart and often a rank apart, so a squadron of frigates could
    start a kilometre and more wide and spend the whole approach assembling at frigate speed.
    Each escort squadron is laid out round its leader in the shape and spacing the helm flies
    (a column for frigates), facing the enemy, with a clear jump lane for each hull. */
-function formTheSquadrons(){
+function formTheSquadrons(guard=false){
   // Reserve jump lanes in the cross-section perpendicular to the approach. A
   // blocked berth may move sideways or up, but never stays on a remote flank.
   const cellSize=400,lanes=[new Map(),new Map()],radii=new Map();
@@ -16883,8 +17394,15 @@ function formTheSquadrons(){
     const map=lanes[s.side];let bin=map.get(key);
     if(add){if(!bin)map.set(key,bin=new Set());bin.add(s);}else bin?.delete(s);
   });
-  for(const s of ships)if(s.vao&&!s.dead){
-    radii.set(s,Math.hypot(s.exY||5,s.exZ||5)+(s.exL||10)*.15+24);reserve(s,true);
+  for(const s of ships)if(s.vao&&!s.dead&&guardMuster(s)===guard){
+    const r=Math.hypot(s.exY||5,s.exZ||5)+(s.exL||10)*.15+24;
+    radii.set(s,guard?Math.max(r,spreadRad(s)):r);
+    if(!guard)reserve(s,true);
+  }
+  if(guard)for(const side of [0,1]){
+    const fleet=ships.filter(s=>s.side===side&&radii.has(s));
+    rankTheGuard(fleet,radii);
+    for(const s of fleet)if(s.squad<0||s.hero)reserve(s,true);
   }
   const blocked=(s,y,z)=>cells(y,z,radii.get(s),key=>{
     const bin=lanes[s.side].get(key);if(!bin)return false;
@@ -16901,15 +17419,18 @@ function formTheSquadrons(){
     }
   }
   for(const q of squads){
-    const members=q.mem.map(id=>ships[id]).filter(s=>s&&!s.dead&&s.vao);
-    if(members.length<2||q.hero||members.some(s=>s.band!==1))continue;
+    if(q.hero||guardMuster(q)!==guard)continue;
+    const members=q.mem.map(id=>ships[id]).filter(s=>radii.has(s));
+    if(!members.length||(!guard&&(members.length<2||members.some(s=>s.band!==1))))continue;
     const {lead,ranked}=ArmadaBattleAI.formationRoster(members);
-    if(ranked.length<2)continue;
+    if(guard){
+      for(const s of members)if(!ranked.includes(s))ranked.push(s);
+    }else if(ranked.length<2)continue;
     const h=battleAI.hand(lead),lens=ranked.map(s=>s.slen||20).sort((a,b)=>a-b),L=lens[lens.length>>1];
     const crown=fightsAsCrown(lead),shape=crown||lead.gunboat?"column":h.shape;
     const n=ranked.length-1,d=ArmadaBattleAI.formationSpacing(shape,n,L,lens.reduce((a,b)=>a+b)/ranked.length,crown,h.tight);
-    const yaw=lead.side?Math.PI:0,c=Math.cos(yaw),sn=Math.sin(yaw),berths=[];
-    for(const s of ranked)reserve(s,false);
+    const yaw=guard?lead.yaw:lead.side?Math.PI:0,c=Math.cos(yaw),sn=Math.sin(yaw),berths=[];
+    if(!guard)for(const s of ranked)reserve(s,false);
     for(let i=0;i<ranked.length;i++){
       const s=ranked[i],o=i?ArmadaBattleAI.slotOffset(shape,i-1,n):[0,0,0];
       const x=lead.x+(c*o[0]-sn*o[2])*d,y=lead.y+o[1]*d,z=lead.z+(sn*o[0]+c*o[2])*d;
@@ -18201,7 +18722,8 @@ function startWar(fresh,seat=-1,rematch=null,orders=storyForce){
       ?[w0.x,w0.y+flank*150,w0.z+flank*420,0.45]
       :(M.ftr.length?M.ftr[(M.ftr.length*0.45)|0]:M.esc[0]||M.cap[0]);
     const hid=mk(side,0,hx,0,{hero:true});
-    if(wingSq){
+    // Arks and hive ships command independently of the little craft.
+    if(wingSq&&!guardMuster(ships[hid])){
       wingSq.mem.unshift(hid);
       ships[hid].squad=wingSq.id;
       wingSq.lead=hid;
@@ -18248,7 +18770,7 @@ function onWorkerMsg(e){
     const vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
-    gl.bufferData(gl.ARRAY_BUFFER,m.v,gl.STATIC_DRAW);
+    uploadHullVertices(m.v,m.bio,2);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0,3,gl.FLOAT,false,12,0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);
@@ -18387,6 +18909,8 @@ function onWorkerMsg(e){
     spaceDominionArrivals();
     scatterShadows();
     scatterBorg();
+    // These two fleets re-lay their whole front before the final 2.4 km gap.
+    if(ships.some(guardMuster))formTheSquadrons(true);
     spaceTheFleets();
     formTheSquadrons();
     clearTheCrownBows();
@@ -19092,9 +19616,40 @@ function shadowFlex(g,L,phase,now){
   const t=now*.85+phase,a=Math.atan2(g[2],g[0])*2+r*8;
   return [g[0],g[1]+Math.sin(t+a)*w*w*S*.025,g[2]+Math.cos(t*.83+a)*w*w*S*.018];
 }
+function hiveEase(a,b,v){
+  const t=Math.max(0,Math.min(1,(v-a)/(b-a)));
+  return t*t*(3-2*t);
+}
+function hiveStrike(s,now){
+  const age=now-(s.lastFire??-100);
+  return age>0&&age<.56?hiveEase(0,.11,age)*(1-hiveEase(.11,.56,age)):0;
+}
+// CPU counterpart of hiveFlexGLSL for ports, live beam origins and debris.
+function hiveFlex(s,g,now){
+  const S=Math.max(4,s.slen||4),t=now*hiveTempo(S)+(s.wf||0),strike=hiveStrike(s,now);
+  const x=g[0]/S,y=g[1]/S,z=g[2]/S,r=Math.abs(z);
+  const ribs=(1-hiveEase(.12,.29,Math.abs(x)))*(1-hiveEase(.13,.24,r));
+  const breath=ribs*(.067*Math.sin(t*2.8+x*6)-.04*strike);
+  let px=x,py=y+y*breath*(1-.76*hiveEase(-.02,.1,y)),pz=z+z*breath;
+  const arm=hiveEase(-.02,.23,x)*hiveEase(.05,.134,r);
+  const swing=arm*(.105*Math.sin(t*2.36+z*1.6-x*2)+.08*strike);
+  px-=swing*(r-.08);
+  pz+=Math.sign(z)*swing*(x-.09);
+  py+=arm*(x-.09)*(.04*Math.sin(t*2.36+z*1.6-x*2+1.3)+.025*strike);
+  const jaw=hiveEase(.216,.42,x)*(1-hiveEase(.05,.14,r));
+  const gape=jaw*(.011+.017*Math.sin(t*3.7-.8)+.026*strike);
+  py+=gape*(1.22*hiveEase(-.076,.026,y)-1);
+  px-=jaw*.014*strike;
+  const tail=hiveEase(.142,.51,-x)*(1-.76*hiveEase(.113,.22,r));
+  const wave=t*4.12+x*17+z*9+y*10;
+  pz+=tail*.044*Math.sin(wave);
+  py+=tail*.024*Math.cos(wave);
+  py+=hiveEase(.19,.43,r)*(1-hiveEase(-.12,.1,x))*.046*Math.sin(t*3.1+x*5+z);
+  return [px*S,py*S,pz*S];
+}
 function animatedMount(s,g,now){
   const am=(RACE_DEFS[s.race]||{}).anim;if(s.dead||!am)return g;
-  if(am===5){const S=Math.max(4,s.slen||4),smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);},w=Math.max(smooth(.20,.48,-g[0]/S),smooth(.14,.32,Math.abs(g[2])/S)),t=now*.65+(s.wf||0);return [g[0],g[1]+Math.sin(t+g[0]/S*9+g[2]/S*4)*w*w*S*.012,g[2]+Math.cos(t*.8+g[0]/S*7)*w*w*S*.008];}
+  if(am===5)return hiveFlex(s,g,now);
   if(am===4)return shadowFlex(g,s.slen||4,s.wf||0,now);
   let [x,y,z]=g;
   if(am===3){if(Math.abs(x-(s.ringX||0))<(s.ringW||0)){const a=now*.55,c=Math.cos(a),sn=Math.sin(a);return [x,y*c-z*sn,y*sn+z*c];}return g;}
@@ -19856,7 +20411,7 @@ function flightRenderTime(now){
   return interp.on?now-Math.max(0,1/30-battleAccumulator):now;
 }
 function driveTint(s){
-  return s.race>=23?RACE_DEFS[s.race].ion:s.race===6?driveRose:s.race===9?driveAmber:driveCool;
+  return s.race===13||s.race>=23?RACE_DEFS[s.race].ion:s.race===6?driveRose:s.race===9?driveAmber:driveCool;
 }
 // A capital's engine bank has short, steady jets aligned with the outlets.
 // It does not lay a fighter's long curving trail across the formation.
@@ -19936,7 +20491,7 @@ function drawTrails(now,planes){
     const center=driveCenter(s,now),d=Math.hypot(center.x-cam.ex,center.y-cam.ey,center.z-cam.ez);
     if(d>reach||!sphereVis(planes,center.x,center.y,center.z,Math.max(220,(s.v||0)+80)))continue;
     const escort=s.hulls||s.slen>TRAIL.maxLen;
-    const col=s.race>=23?RACE_DEFS[s.race].beam:s.race===6?wakeRed:s.race===9?wakeGold:wakeBlue;
+    const col=s.race===21||s.race===13||s.race>=23?RACE_DEFS[s.race].beam:s.race===6?wakeRed:s.race===9?wakeGold:wakeBlue;
     const pixel=d*pixelScale;
     const fade=(1-d/reach)*(escort?.53:s.exhaust?.length?1:.8)*(reducedMotion?.42:1);
     const intensity=driveIntensity(s),pose=drivePose(s,now,center);
@@ -19946,7 +20501,7 @@ function drawTrails(now,planes){
       if(at+trailStride>trailLimit)break;
       writeDrivePoint(p,0,pose,port);
       const start=at,width=Math.min(pixel*24,Math.max(port[3]*(s.exhaust?.length?3.25:4.6),pixel*3.65));
-      const gain=fade*(j?Math.min(1,port[3]/pixel*(j===1?1.1:.55)):.9);
+      const gain=fade*(s.race===21?.18:1)*(j?Math.min(1,port[3]/pixel*(j===1?1.1:.55)):.9);
       const neck=Math.max(s.slen*.1,port[3]*3)*(1+.4*intensity);
       const path=wakePath,count=buildWakePath(t,j,now,p,pose.axes[0],neck,intensity,escort);
       let sx=0,sy=0,sz=0;
@@ -23132,10 +23687,10 @@ const FLEET_FLAVOUR=["Ceramic navies from the Orbital Yard's own drawing boards.
  "Salvage and nerve, welded together mid-flight.","Sails of pearl and gold that sing as they close.","Wedge-shaped certainty and fighters by the hundred.",
  "Outnumbered, scrappy, and hard to pin down.","Crystal hulls, hidden guns and a very long memory.","Black chitin that screams as it cuts.",
  "Spinning gravity and stubborn broadsides.","Saucers, phasers and a preference for talking first.","Birds of prey that shoot first and sing later.",
- "Geometry that learns while it fights.","Bronze giants built to protect, slow to anger.","Kinetic bursts and very loud marines.",
+ "Geometry that learns while it fights.","Bronze wings screen the arks as they close ranks.","Kinetic bursts and very loud marines.",
  "Horseshoe hulls and plasma older than language.","Hunters who cloak, stalk and take trophies.","Eight ancients, old when the stars were young.",
  "Cloaks, plasma and a raptor's patience.","Beetle hulls and reinforcements without end.","Gothic battleships, armour thicker than faith.",
- "A hive that eats the sky.","Rockets, a roadster and a robot at the wheel.",
+ "Winged broods swarm ahead of the hive ships.","Rockets, a roadster and a robot at the wheel.",
  "Minds dispatch knife missiles while pearl-white warships sweep the flanks.",
  "Bronze dreadnoughts advance behind a wall of three-pronged escorts.",
  "Harriers peel off in hunting packs to chase down stragglers."];
@@ -23444,7 +23999,7 @@ function hullPoseUniforms(s,now,u){
   gl.uniform2f(u.yaw,Math.cos(s.yaw),Math.sin(s.yaw));
   gl.uniform4f(u.rot,pose.ax[0],pose.ax[1],pose.ax[2],pose.ang);
   const am=RACE_DEFS[s.race].anim;
-  if(am===5)gl.uniform4f(u.anim,5,s.wf||0,Math.max(4,s.slen),.65);
+  if(am===5)gl.uniform4f(u.anim,5+hiveStrike(s,now),s.wf||0,Math.max(4,s.slen),hiveTempo(Math.max(4,s.slen)));
   else if(am===4)gl.uniform4f(u.anim,4,s.wf||0,Math.max(4,s.slen),.85);
   else if(am===3)gl.uniform4f(u.anim,3,s.ringX||0,s.ringW||0,.55);
   else if(am)gl.uniform4f(u.anim,am,s.wf,Math.max(4,s.slen*.35),Math.min(6,1.3+30/s.slen));
@@ -25002,11 +25557,19 @@ function distantShips(){
 layout(location=0) in vec3 position;
 layout(location=1) in vec4 pose;layout(location=2) in vec4 orient;
 layout(location=3) in vec4 detail;layout(location=4) in vec4 finish;
+layout(location=5) in float organ;
 uniform mat4 vp;out vec3 color;out vec3 world;
+${hiveFlexGLSL}
 void main(){vec3 axis=normalize(vec3(orient.zw,detail.x));float angle=detail.y;
-vec3 p=position*pose.w;p=p*cos(angle)+cross(axis,p)*sin(angle)+axis*dot(axis,p)*(1.-cos(angle));
+vec3 p=position*pose.w;
+if(finish.z>0.)p=hiveFlex(p,finish.z,finish.y,finish.w);
+p=p*cos(angle)+cross(axis,p)*sin(angle)+axis*dot(axis,p)*(1.-cos(angle));
 p=vec3(p.x*orient.x-p.z*orient.y,p.y,p.x*orient.y+p.z*orient.x);
-world=p+pose.xyz;color=vec3(detail.zw,finish.x);gl_Position=vp*vec4(world,1.);}`,
+world=p+pose.xyz;color=vec3(detail.zw,finish.x);
+if(organ==3.)color=vec3(.34,.11,.36);
+if(organ==4.||organ==5.)color=vec3(.58,.12,.19);
+if(organ==1.)color=vec3(.8,1.,.12);
+gl_Position=vp*vec4(world,1.);}`,
 `#version 300 es
 precision highp float;in vec3 color;in vec3 world;out vec4 result;
 uniform vec3 eye,sunDir,fillDir,sunCol,fillCol,sky,bg;
@@ -25035,7 +25598,7 @@ function registerDistantHull(s,mesh){
   let g=r.groups.get(key);
   if(!g){
     const vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,mesh.v,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,12,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,vbo);uploadHullVertices(mesh.v,mesh.bio,5);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,12,0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.i,gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER,r.vbo);for(let k=1;k<=4;k++){gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,4,gl.FLOAT,false,64,(k-1)*16);gl.vertexAttribDivisor(k,1);}gl.bindVertexArray(null);
     g={vao,vbo,ibo,length:s.slen,indices:mesh.i.length,members:[]};r.groups.set(key,g);
@@ -25050,7 +25613,13 @@ function drawDistantShips(m,now=flightRenderTime(battleTime)){
   const k=PAINT_GAIN[palI],D=r.data;
   let offset=0;for(const g of r.groups.values()){g.offset=offset;for(const s of g.members){const p=xPose(s,now),c=(s.finish||(s.finish=hullFinish(s))).color,i=offset++*16;
     const slide=warT0===Infinity?0:arrivalSlide(now-warT0-s.delay);
-    D[i]=s.x-Math.cos(s.yaw)*slide;D[i+1]=s.y;D[i+2]=s.z-Math.sin(s.yaw)*slide;D[i+3]=s.slen/g.length;D[i+4]=Math.cos(s.yaw);D[i+5]=Math.sin(s.yaw);D[i+6]=p.ax[0];D[i+7]=p.ax[1];D[i+8]=p.ax[2];D[i+9]=p.ang;D[i+10]=c[0]*k;D[i+11]=c[1]*k;D[i+12]=c[2]*k;D[i+13]=0;D[i+14]=0;D[i+15]=0;}}
+    D[i]=s.x-Math.cos(s.yaw)*slide;D[i+1]=s.y;D[i+2]=s.z-Math.sin(s.yaw)*slide;D[i+3]=s.slen/g.length;D[i+4]=Math.cos(s.yaw);D[i+5]=Math.sin(s.yaw);D[i+6]=p.ax[0];D[i+7]=p.ax[1];D[i+8]=p.ax[2];D[i+9]=p.ang;D[i+10]=c[0]*k;D[i+11]=c[1]*k;D[i+12]=c[2]*k;
+    // Reuse padding in each 64-byte instance. Zero length means a rigid hull.
+    if(s.race===21){
+      const length=Math.max(4,s.slen);
+      D[i+13]=now*hiveTempo(length)+(s.wf||0);D[i+14]=length;D[i+15]=hiveStrike(s,now);
+    }else D[i+13]=D[i+14]=D[i+15]=0;
+  }}
   gl.useProgram(r.program);gl.uniformMatrix4fv(r.vp,false,m);
   const u=r.lights;
   gl.uniform3f(u.eye,cam.ex,cam.ey,cam.ez);
@@ -25078,9 +25647,9 @@ function hullFinish(s){
     [[.84,.86,.83],[.29,.39,.48],[.22,.63,.99],7,0,.65],
     [[.43,.52,.26],[.30,.20,.12],[.68,.87,.25],1,0,.55],
     [[.29,.34,.31],[.075,.12,.10],[.12,.92,.28],0,5,.50],
-    [[.83,.65,.32],[.42,.29,.10],[.68,.46,.19],4,3,.75],
+    [[.86,.585,.245],[.045,.115,.17],[.21,.91,1.],19,3,.83],
     [[.53,.58,.59],[.21,.28,.28],[.76,.60,.24],8,0,.30],
-    [[.53,.54,.43],[.24,.27,.21],[.45,.50,.28],2,2,.55],
+    [[.57,.63,.58],[.12,.18,.19],[.54,.87,.59],2,2,.55],
     [[.41,.49,.45],[.28,.24,.19],[.28,.77,.62],3,0,.80],
     [[.60,.43,.57],[.30,.19,.35],[.83,.57,.32],2,4,.80],
     [[.32,.52,.35],[.12,.25,.19],[.35,.95,.48],7,0,.65],
@@ -25105,7 +25674,7 @@ function hullFinish(s){
   if(r===9&&/STARFURY|THUNDERBOLT/.test(klass)){color=[.69,.72,.72];trim=[.71,.38,.12];pattern=1;}
   if(r===10&&/DEFIANT/.test(klass)){trim=[.39,.43,.48];pattern=1;}
   if(r===13&&!/MONDOSHAWAN/.test(klass)){
-    surface=0;gloss=.55;
+    pattern=4;surface=0;gloss=.55;
     if(/CAB|TAXI/.test(klass)){color=[.97,.68,.10];trim=[.10,.11,.12];accent=[.90,.82,.53];pattern=9;}
     else if(/POLICE/.test(klass)){color=[.78,.83,.87];trim=[.10,.19,.35];accent=[.20,.44,1];pattern=1;}
     else if(/FHLOSTON/.test(klass)){color=[.74,.83,.84];trim=[.28,.54,.64];accent=[.95,.75,.36];pattern=7;}
@@ -25119,12 +25688,12 @@ function hullFinish(s){
     else if(/TRIUMVIRON/.test(klass)){color=[.67,.30,.22];trim=[.29,.11,.13];accent=[.98,.53,.26];}
     else if(/FIRST BORN|LORIEN/.test(klass)){color=[.59,.46,.29];trim=[.30,.38,.22];accent=[.74,.88,.39];}
   }
-  if(r===21){const brood=(s.meta?.liverySeed??s.seed??0)%3;[color,trim]=[[[.65,.61,.51],[.27,.22,.32]],[[.61,.55,.43],[.37,.19,.17]],[[.48,.51,.42],[.19,.27,.24]]][brood];accent=[.48,.58,.25];gloss=.22;surface=0;}
+  if(r===21){const brood=(s.meta?.liverySeed??s.seed??0)%3;[color,trim]=[[[.90,.79,.60],[.31,.07,.36]],[[.86,.68,.49],[.43,.065,.22]],[[.78,.77,.60],[.19,.09,.32]]][brood];accent=[.72,.95,.075];gloss=.22;surface=0;}
   if(r===20){
     // Worn slate, oxide, olive and iron. Chapter colour is a tint in the armour.
     const chapter=/GLORIANA/.test(klass)?0:(s.meta?.liverySeed??s.seed??0)%4;
-    color=[[.33,.36,.40],[.39,.34,.33],[.34,.38,.35],[.36,.37,.38]][chapter];
-    trim=[.25,.26,.275];accent=[.52,.48,.39];pattern=15;gloss=.10;
+    color=[[.35,.46,.62],[.58,.31,.27],[.39,.52,.45],[.48,.49,.50]][chapter];
+    trim=[.14,.16,.20];accent=[1.,.69,.23];pattern=15;gloss=.32;
   }
   if(r===22&&/ROADSTER/.test(klass)){color=[.78,.075,.065];trim=[.08,.10,.12];pattern=11;gloss=.95;}
   if(r===22&&/OPTIMUS/.test(klass)){pattern=10;}

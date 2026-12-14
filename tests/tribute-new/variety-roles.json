@@ -101,19 +101,51 @@
   "13": [
    [
     "buildMondo",
-    "COP"
+    "SUNHAWK"
    ],
    [
     "buildMondo",
-    "ASSAULT"
+    "KITE"
    ],
    [
     "buildMondo",
-    "SPACELINER"
+    "DART"
    ],
    [
     "buildMondo",
-    "WARSHIP"
+    "JACKAL"
+   ],
+   [
+    "buildMondo",
+    "GATE"
+   ],
+   [
+    "buildMondo",
+    "SCALES"
+   ],
+   [
+    "buildMondo",
+    "ANVIL"
+   ],
+   [
+    "buildMondo",
+    "WARD"
+   ],
+   [
+    "buildMondo",
+    "BASTION"
+   ],
+   [
+    "buildMondo",
+    "ECLIPSE"
+   ],
+   [
+    "buildMondo",
+    "PHALANX"
+   ],
+   [
+    "buildMondo",
+    "REGENT"
    ]
   ],
   "14": [
@@ -2895,6 +2927,126 @@
    ],
    "crosses": [],
    "n": 171
+  },
+  "13|MONDOSHAWAN ECLIPSE CARRIER": {
+   "fleet": "Mondoshawan",
+   "role": "gunboat",
+   "range": [
+    214.14,
+    233.86
+   ],
+   "crosses": [],
+   "n": 43
+  },
+  "13|MONDOSHAWAN BASTION DREADNOUGHT": {
+   "fleet": "Mondoshawan",
+   "role": "gunboat",
+   "range": [
+    240.91,
+    263.09
+   ],
+   "crosses": [],
+   "n": 53
+  },
+  "13|MONDOSHAWAN PHALANX CRUISER": {
+   "fleet": "Mondoshawan",
+   "role": "gunboat",
+   "range": [
+    182.59,
+    199.41
+   ],
+   "crosses": [],
+   "n": 46
+  },
+  "13|MONDOSHAWAN REGENT BATTLE ARK": {
+   "fleet": "Mondoshawan",
+   "role": "gunboat",
+   "range": [
+    254.29,
+    277.71
+   ],
+   "crosses": [],
+   "n": 36
+  },
+  "13|MONDOSHAWAN WARD ESCORT": {
+   "fleet": "Mondoshawan",
+   "role": "attack runs",
+   "range": [
+    63.09,
+    68.91
+   ],
+   "crosses": [],
+   "n": 108
+  },
+  "13|MONDOSHAWAN GATE FRIGATE": {
+   "fleet": "Mondoshawan",
+   "role": "attack runs",
+   "range": [
+    68.83,
+    75.17
+   ],
+   "crosses": [],
+   "n": 83
+  },
+  "13|MONDOSHAWAN ANVIL GUNSHIP": {
+   "fleet": "Mondoshawan",
+   "role": "gunboat, attack runs",
+   "range": [
+    85.08,
+    92.92
+   ],
+   "crosses": [],
+   "n": 81
+  },
+  "13|MONDOSHAWAN SCALES CORVETTE": {
+   "fleet": "Mondoshawan",
+   "role": "attack runs",
+   "range": [
+    50.66,
+    55.34
+   ],
+   "crosses": [],
+   "n": 92
+  },
+  "13|MONDOSHAWAN DART SCOUT": {
+   "fleet": "Mondoshawan",
+   "role": "screen, attack runs",
+   "range": [
+    13.38,
+    14.62
+   ],
+   "crosses": [],
+   "n": 94
+  },
+  "13|MONDOSHAWAN KITE PATROL WING": {
+   "fleet": "Mondoshawan",
+   "role": "screen, attack runs",
+   "range": [
+    22.94,
+    25.06
+   ],
+   "crosses": [],
+   "n": 75
+  },
+  "13|MONDOSHAWAN JACKAL STRIKER": {
+   "fleet": "Mondoshawan",
+   "role": "screen, attack runs",
+   "range": [
+    33.46,
+    36.54
+   ],
+   "crosses": [],
+   "n": 72
+  },
+  "13|MONDOSHAWAN SUNHAWK INTERCEPTOR": {
+   "fleet": "Mondoshawan",
+   "role": "screen, attack runs",
+   "range": [
+    18.16,
+    19.84
+   ],
+   "crosses": [],
+   "n": 111
   }
  }
 }

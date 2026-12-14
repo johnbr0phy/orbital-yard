@@ -115,6 +115,13 @@ frame goes, and `?quality=low|medium|high|ultra` overrides the automatic tier.
 See [DECISIONS.md](DECISIONS.md), [PERFORMANCE.md](PERFORMANCE.md) and
 [WRITEUP.md](WRITEUP.md).
 
+[Watch the Mondoshawan face the Tyranids](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=42,48,13,21,-1,-1,21).
+The Bronze Guard's interceptors and escorts form ranks around four types
+of ark. The old convoy ships remain in Ship Study. Across the line, ten
+Tyranid organisms breathe, flex their claws and open their jaws as they fire.
+[Rotate the living Hive Ship](https://johnbr0phy.github.io/orbital-yard/tribute-new-models.html?fleet=21&class=5&motion=1)
+or [watch a four-second clip of the Hive Ship and Kraken](https://johnbr0phy.github.io/orbital-yard/assets/tribute/hive-swim.mp4).
+
 Three fleets inspired by Iain M. Banks’s *Consider Phlebas* and *Excession*
 bring 21 original ship designs to Tribute New. Watch
 [the Culture face the Idiran Empire over Idir](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=77,45,23,24,-1,-1,24)

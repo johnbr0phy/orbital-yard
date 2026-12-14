@@ -37,7 +37,7 @@ test('off-axis pods, recessed throats and refitted banks retain their outlets at
 });
 
 test('untagged small hulls leave a wake on their stern skin without a mechanical burn', () => {
-  for (const [f,seed] of [[1,387276959],[2,1161830793],[8,2415085411],[13,1161830793],[21,2027808494]]) {
+  for (const [f,seed] of [[1,387276959],[2,1161830793],[8,2415085411],[21,2027808494]]) {
     const rec = forge(f,seed), p = rec.wakePort, name = rec.meta.klass;
     assert.equal(rec.exhaust.length,0,name);
     assert.ok(p && p[0]<0 && p[3]>0 && p.every(Number.isFinite),name);
