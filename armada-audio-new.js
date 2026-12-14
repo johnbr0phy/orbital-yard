@@ -958,12 +958,27 @@
   // ---- arrivals and exits ----
   // style: hyper (lightspeed snap), jump (vortex swell), warp (flash), conduit (transwarp tear),
   // rift (hive squelch), rocket (burn). Exits play the build's reversed takes.
+  // A fleet can appear before its recordings decode. Sweep the shared noise buffer
+  // once at the event time, reversing the sweep for exits. Never replay a late cue.
+  const ARRIVAL_SWEEP={hyper:[3500,190,.36],jump:[1450,180,.6],warp:[4400,350,.3],
+   conduit:[2600,240,.54],rift:[970,230,.49],rocket:[1800,400,.46]};
   function arrival(style,x,y,z,size,exit){
    if(!unlocked||!graph||paused)return false;
-   const role=(exit?'exit-':'arrive-')+style;if(!has(role))return false;
    const pos=place(x,y,z,range('gun',size)*1.6);if(!pos.heard){stats.culled++;return false;}
-   const big=num(size,20)>=180;stats.arrivals++;
-   return !!voice(role,1.5+(1-pos.u)+(big?1:0),pos,(big?.9:.6)*pos.gain,pos.cutoff,(t,o)=>{const r=sample(role,t,o,jit(big?.9:1.05,.05),1);return r?{src:[r.src],dur:r.dur}:{src:[],dur:0};},true,'explosions');
+   const role=(exit?'exit-':'arrive-')+style,ready=has(role),sweep=ARRIVAL_SWEEP[style];
+   if(!ready&&(!noise||!Array.isArray(sweep)))return false;
+   const big=num(size,20)>=180;
+   const v=voice(role,1.5+(1-pos.u)+(big?1:0),pos,(big?.9:.6)*pos.gain,pos.cutoff,(t,o)=>{
+    const rate=jit(big?.9:1.05,.05);
+    if(ready){const r=sample(role,t,o,rate);return r?{src:[r.src],dur:r.dur}:{src:[],dur:0};}
+    const [high,low,length]=sweep,dur=length/rate;
+    const band=filter('bandpass',(exit?low:high)*rate,.85),s=noiseSrc(t,t+dur,rate);
+    expo(P(band,'frequency'),(exit?high:low)*rate,t+dur);
+    link(s,band,env(gain(),t,exit?dur*.64:.009,1,dur),o);
+    return{src:[s],dur};
+   },true,'explosions');
+   if(v)stats.arrivals++;
+   return !!v;
   }
 
   // ---- fly-bys ----

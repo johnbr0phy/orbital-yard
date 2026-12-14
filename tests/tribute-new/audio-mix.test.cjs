@@ -264,6 +264,26 @@ test('missing recordings still provide spatial engines, sustained beams and a wo
  assert.ok(a.stats().engines<=4);
 });
 
+test('fleet arrivals sound on time while loading, then use the recording without replaying past cues',()=>{
+ const {ctx,a}=setup({maxVoices:2});
+ assert.equal(a.arrival('hyper',0,0,-90000,700),false);
+ a.suspend();assert.equal(a.arrival('hyper',0,0,-35,700),false);a.resume();
+ assert.equal(ctx.sources.length,0,'inaudible and paused cues allocate no source');
+ assert.ok(a.arrival('hyper',0,0,-35,700));
+ const first=ctx.sources[0];
+ assert.equal(first.started[0],ctx.currentTime);
+ assert.ok(first.stopAt>0&&first.stopAt<1,'the temporary sweep ends on its own');
+ assert.equal(ctx.sources.length,1);
+ assert.ok(a.arrival('hyper',0,0,-35,700));
+ assert.equal(a.arrival('hyper',0,0,-35,700),false,'simultaneous arrivals respect the voice cap');
+ assert.equal(a.stats().arrivals,2);
+ const take=buf(.5);a.useSamples({'arrive-hyper':take});
+ ctx.currentTime=1;a.update(1/30);
+ assert.equal(a.stats().voices,0);assert.equal(ctx.sources.length,2,'loading the take causes no replay');
+ assert.ok(a.arrival('hyper',0,0,-35,700));
+ assert.equal(ctx.sources.length,3);assert.equal(ctx.sources.at(-1).buffer,take);
+});
+
 test('discharges have an immediate dry attack, bounded tail and different weapon character',()=>{
  const {ctx,a}=setup({hrtf:false}),captures=[];
  for(const style of ['laser','pulse','kinetic','plasma','rail']){
