@@ -18,11 +18,13 @@
     // The war's story: decisions that became events.
     flagshipDown: 125, ram: 110, lastStand: 88, rout: 64, vendettaSettled: 66, aceDuel: 60, vendetta: 58,
     planSwitch: 55, successor: 52, rescue: 52, planWorked: 50, convoySaved: 50, convoyLost: 50, ace: 48,
+    fleetPanic: 60, breakCover: 43, panicJump: 38, lifeboats: 32,
     stationTaken: 46, pods: 46, shock: 45, rescueStart: 44, raid: 44, rally: 40, vendettaFailed: 40,
     escape: 38, podsLost: 34, contact: 34, wreckStrike: 30, podsSaved: 30, warPlan: 0
   };
   // Seconds an event stays newsworthy (score halves at half this time).
   const SHELF = {ionCharge: 6, capitalDanger: 5, heroDuel: 8, reinforcements: 9, arrival: 8,
+    fleetPanic: 8, breakCover: 6, panicJump: 5, lifeboats: 7,
     rout: 10, vendetta: 20, rescueStart: 16, lastStand: 12, aceDuel: 12, pods: 10, raid: 8};
 
   function scoreEvent(ev, now) {
@@ -279,7 +281,7 @@
     const first = E.find(e => /kill|Kill/.test(e.type) && e.byName);
     if (first && !plans) lines.push(`First blood at ${fmt(first.t)}: ${first.name} destroyed by ${first.byName}.`);
     // The war's biggest named moment, told from the log.
-    const moment = E.filter(e => ['flagshipDown', 'ram', 'rout', 'rescue', 'vendettaSettled', 'lastStand'].includes(e.type) && e.text).sort((a, b) => (WEIGHTS[b.type] || 0) - (WEIGHTS[a.type] || 0) || a.t - b.t)[0];
+    const moment = E.filter(e => ['flagshipDown', 'ram', 'rout', 'fleetPanic', 'breakCover', 'rescue', 'vendettaSettled', 'lastStand'].includes(e.type) && e.text).sort((a, b) => (WEIGHTS[b.type] || 0) - (WEIGHTS[a.type] || 0) || a.t - b.t)[0];
     if (moment) lines.push(`At ${fmt(moment.t)}: ${moment.text}`);
     const tp = momentum && momentum.turningPoint();
     if (tp) {

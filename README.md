@@ -106,6 +106,18 @@ follows incoming ships and switches to the fighting as contact develops.
 **Rematch** rolls another battle between the same opponents. **Replay this start**
 and copied battle links preserve the original draw.
 
+[Follow a Drift fighter over Yavin 4](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=12,24,3,6,-1,-1).
+In **Action** view, watch for a larger ship coming into view above the
+fighter around 16 seconds. The camera can jump into the cockpit when a
+shot is heading straight for the pilot. A miss takes you back outside too.
+
+[Watch the Rebels face the First Ones](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=42,48,6,17,-1,-1).
+A heavy loss can split a formation. Some crews jump out while escorts
+cover them. Others regroup or turn on their pursuers. Watch the wrecks
+for lifeboats and engine sections still under thrust. Reinforcements can
+change course around the wreckage, and a ship that loses thrust near a
+planet may have only seconds to restart its engines.
+
 [Watch the First Ones over Coruscant](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=1101,20,17,5,-1,-1).
 At 1× the first iris opens around six seconds. Look for the Servitor's
 fracture, the Vorlon's lightning and First Light between 15 and 22 seconds.

@@ -37,6 +37,16 @@
   /* Each existing fleet has its own prior, rather than a universal mood with
      a different paint colour. Columns: traits, sensor range / angle, capital
      style, and weapons / armour / engines. Individual pilots overlap. */
+  // Navigation and target choice after contact. The same tactical family can
+  // have very different ships, weapons, preferred formations and nerve.
+  const TACTICS = {
+    Yard:'battery', Shoal:'envelop', Lattice:'predict', Drift:'raid', Choir:'shield',
+    Empire:'battery', Rebels:'raid', Minbari:'predict', Shadows:'ambush', EarthForce:'battery',
+    Federation:'shield', Klingons:'breach', Borg:'predict', Mondoshawan:'shield',
+    USCM:'battery', Engineers:'predict', Yautja:'ambush', 'First Ones':'ancient',
+    Romulans:'ambush', Dominion:'breach', 'Space Marines':'battery', Tyranids:'envelop',
+    Tesla:'raid', 'The Culture':'predict', 'Idiran Empire':'battery', 'The Affront':'ambush'
+  };
   const PROFILES = [
     ['Yard',       [.60,.48,.60,.80,.78,.45], 1050,250,'broadside', [34,35,31]],
     ['Shoal',      [.43,.80,.53,.28,.88,.72],  760,310,'swarm',     [32,23,45]],
@@ -64,7 +74,7 @@
     ['The Culture',[.98,.45,.84,.95,.96,.96], 2200,360,'flank', [36,16,48]],
     ['Idiran Empire',[.79,.85,.98,.96,.88,.36], 1500,285,'pounce', [40,43,17]],
     ['The Affront',[.72,.88,.64,.35,.78,.83], 1350,315,'ambush', [38,21,41]]
-  ].map((p, race) => ({ race, name:p[0], traits:p[1], range:p[2], fov:p[3], style:p[4], budget:p[5] }));
+  ].map((p, race) => ({ race, name:p[0], traits:p[1], range:p[2], fov:p[3], style:p[4], budget:p[5], tactic:TACTICS[p[0]] }));
   const alive = s => !s.dead && s.arr !== false && !s.grace;
   const radius = s => Math.max(8, s.rad || 0, s.exL || (s.slen || 30) * .5);
   const capital = s => !!(s.steadyCapital || s.hulls || (!s.hero && ((s.slen || 0) >= 300 || (s.race === 8 && s.slen > 180))));
@@ -77,11 +87,11 @@
   }
   const MOODS={RETREAT:'FLEE',ROUT:'FLEE',PANIC:'FLEE',EVADE:'EVADE',ESCORT:'DEFEND',RESCUE:'DEFEND',RECOVER:'DEFEND',TOW:'DEFEND',FLANK:'FLANK',MANEUVER:'FLANK',REGROUP:'REGROUP',HIDE:'REGROUP',HOLD:'REGROUP',DRIFT:'REGROUP',SEARCH:'SEARCH',CONVOY:'SEARCH'};
   // Story orders override a pilot's own choice while they last.
-  const ORDER_ACTION={ROUT:'ROUT',PANIC:'PANIC',BERSERK:'ATTACK',RAM:'RAM',RESCUE:'RESCUE',HIDE:'HIDE',MANEUVER:'MANEUVER',
+  const ORDER_ACTION={ROUT:'ROUT',PANIC:'PANIC',COVER:'ESCORT',BERSERK:'ATTACK',RAM:'RAM',RESCUE:'RESCUE',HIDE:'HIDE',MANEUVER:'MANEUVER',
     HOLD:'HOLD',GUARD:'ESCORT',STRIKE:'STRIKE',CONVOY:'CONVOY',RECOVER:'RECOVER',TOW:'TOW',DRIFT:'DRIFT'};
   // Posture orders a pilot drops once the killing starts. Nobody holds a parade line under fire.
   const SOFT_ORDERS=new Set(['HOLD','HIDE','MANEUVER','GUARD']);
-  const ORDER_REASON={ROUT:'Squadron broken. Running for the edge',PANIC:'Command is gone. Scattering',BERSERK:'Command is gone. Charging',
+  const ORDER_REASON={ROUT:'Squadron broken. Running for the edge',PANIC:'Breaking formation and scattering',COVER:'Screening the retreat',BERSERK:'Command is gone. Charging',
     RAM:'Doomed. Turning to ram',RESCUE:'Screening a crippled capital',HIDE:'Holding in cover for the ambush',MANEUVER:'Swinging wide on the plan',
     HOLD:'Holding the line',GUARD:'Screening the capitals',STRIKE:'Striking for their flagship',CONVOY:'Running the convoy lane',
     RECOVER:'Recovering escape pods',TOW:'Towing a disabled hull clear',DRIFT:'Abandoned. Adrift'};
@@ -241,6 +251,7 @@
     scan(s,now) {
       const a=this.seedShip(s);if(now<a.nextScan)return;
       const sensor=this.senses(s);a.nextScan=now+sensor.interval*(.9+a.rng()*.2);
+      const previousScan=a.lastScan;
       a.lastScan=now;a.scanCount++;this.stats.scans++;
       const nearby=this.nearby(s,sensor.range,true);a.friends=[];
       for(const c of a.contacts.values())c.direct=false;
@@ -260,7 +271,18 @@
       }
       spotted.sort((l,r)=>l.gap-r.gap);
       const capacity=Math.round(12+a.traits.skill*16-a.fear*5);
-      for(const {t} of spotted.slice(0,capacity))a.contacts.set(t.id,this.snapshot(t,now));
+      for(const {t} of spotted.slice(0,capacity)){
+        const c=this.snapshot(t,now);
+        // Two local observations give a short estimate of a changing course.
+        // A radio report or gap in sight cannot supply a turn rate.
+        if(a.profile.tactic==='predict'){
+          const last=a.contacts.get(t.id),dt=last&&now-last.seen;
+          if(last&&last.seen===previousScan&&last.reported===last.seen&&!last.casualtyReport&&dt>.1&&dt<1.4){
+            c.ax=(c.vx-last.vx)/dt;c.ay=(c.vy-last.vy)/dt;c.az=(c.vz-last.vz)/dt;
+          }
+        }
+        a.contacts.set(t.id,c);
+      }
       // One-hop reports retain the original observation time. Reports cannot
       // endlessly refresh one another or disclose fresh coordinates off-screen.
       allies.sort((l,r)=>l.d-r.d);a.friends=allies.slice(0,20).map(o=>o.t);
@@ -327,6 +349,17 @@
       a.lastHp=s.hp;a.pressure=pressure;
       const known=contacts.filter(c=>c.confidence>.12);
       let target=null,best=-Infinity;
+      // Votes are local. The pilot still has to know the target independently.
+      // Orders, lone emergencies and vendettas keep their own priorities.
+      const tactic=fresh.length&&!warning&&!s.routing&&!s.vendetta&&!a.response&&!(a.order?.until>now)&&a.profile.tactic;
+      const pack=tactic==='envelop'||tactic==='battery',votes=(pack||tactic==='shield')&&new Map();
+      if(votes)for(const f of a.friends){
+        if(!alive(f)||f.routing)continue;
+        if(pack&&f.ai?.profile?.tactic===tactic&&f.ai.target>=0&&now-f.ai.lastThink<1.5)
+          votes.set(f.ai.target,(votes.get(f.ai.target)||0)+1);
+        if(tactic==='shield'&&now-f.hurtT<4&&f.lastHit!=null)
+          votes.set(f.lastHit,f.hp<f.hpMax*.6?1.5:.95);
+      }
       for(const c of known){
         let score=2.2/(1+surface(s,c)/650)+(1-c.hp/Math.max(1,c.hpMax))*.48+c.confidence*.35;
         if(c.hulls)score+=s.hulls?.52:-.25;
@@ -339,6 +372,18 @@
         }
         score+=((Math.imul(s.seed^c.id,2654435761)>>>0)%100)/500;
         if(c.id===a.target)score+=.18;
+        if(tactic&&c.direct&&now-c.seen<1.3){
+          if(pack)score+=Math.min(.95,(votes.get(c.id)||0)*.32)+(tactic==='envelop'&&c.hulls?.65:0);
+          else if(tactic==='shield')score+=votes.get(c.id)||0;
+          else if(tactic==='breach')score+=c.hulls?.95:clamp(c.slen/800)*.55;
+          else if(tactic==='ambush'||tactic==='raid'){
+            // Is the mark beyond its screen? Only observed escorts count.
+            const alone=fresh.length>1&&!fresh.some(t=>t!==c&&t.direct&&distance(c,t)<radius(c)+radius(t)+380);
+            if(alone)score+=.72;
+            if(tactic==='raid')score+=.65*(1-c.hp/Math.max(1,c.hpMax));
+            else if(s.race===16)score+=clamp(c.hpMax/80)*.7;
+          }
+        }
         if(st)score+=st.targetBonus(s,a,c);
         if(score>best){best=score;target=c;}
       }
@@ -354,7 +399,7 @@
       if(order&&!(warning&&!['RAM','ROUT','PANIC'].includes(order.kind))){
         const action=ORDER_ACTION[order.kind]||order.kind;
         if(a.action!==action||a.orderKind!==order.kind){this.stats.decisions++;this.stats.actions[action]=(this.stats.actions[action]||0)+1;}
-        if(a.action!==action){this.logGoal(s,a,a.action,action,'order: '+order.kind,now);a.since=now;}a.action=action;a.orderKind=order.kind;a.reason=ORDER_REASON[order.kind]||a.reason;a.weak=weak;a.until=0;
+        if(a.action!==action){this.logGoal(s,a,a.action,action,'order: '+order.kind,now);a.since=now;}a.action=action;a.orderKind=order.kind;a.reason=order.reason||ORDER_REASON[order.kind]||a.reason;a.weak=weak;a.until=0;
         if(order.kind==='RAM'||order.kind==='STRIKE')a.target=order.target!=null?order.target:a.target;
         return a;
       }
@@ -461,7 +506,23 @@
       if(order&&a.orderKind===order.kind&&!warning){
         const kind=order.kind,dir=s.side?-1:1;
         if(kind==='ROUT'){goal=order.point?order.point.slice():[s.x-dir*600,s.y,s.z];boost=1.3;mode='ROUT';}
-        else if(kind==='PANIC'){const t=order.dir||0;goal=[s.x+Math.cos(t)*900,s.y+a.vertical*300,s.z+Math.sin(t)*900];boost=1.3;mode='PANIC';}
+        else if(kind==='PANIC'){
+          const t=order.dir||0;
+          goal=[s.x+Math.cos(t)*1050,s.y+(order.lift??a.vertical*300),s.z+Math.sin(t)*1050];
+          boost=1.4;mode='PANIC';
+        }else if(kind==='COVER'){
+          // Keep moving between a particular withdrawing ship and its pursuer.
+          // An unconfirmed distress bearing guides the helm, never the guns.
+          const runner=this.byId.get(order.anchor);
+          if(runner&&alive(runner)){
+            const threat=c||order.threat;
+            const gap=distance(runner,threat)||1;
+            const standOff=Math.min(gap*.55,radius(runner)+radius(s)+Math.max(230,speed*1.6));
+            const k=standOff/gap;
+            goal=[runner.x+(threat.x-runner.x)*k,runner.y+(threat.y-runner.y)*k+a.vertical*75,runner.z+(threat.z-runner.z)*k];
+            boost=1.28;mode='ESCORT';
+          }
+        }
         else if(kind==='DRIFT'){goal=[s.x+Math.cos(s.yaw)*200,s.y,s.z+Math.sin(s.yaw)*200];boost=.1;mode='DRIFT';}
         else if(kind==='RAM'){const t=this.byId.get(order.target);if(t&&alive(t)){const lead=Math.min(8,distance(s,t)/Math.max(20,speed*1.3));goal=[t.x+(t.vx??Math.cos(t.yaw)*(t.v||0))*lead,t.y+(t.vy||0)*lead,t.z+(t.vz??Math.sin(t.yaw)*(t.v||0))*lead];}else goal=[s.x+Math.cos(s.yaw)*500,s.y,s.z+Math.sin(s.yaw)*500];boost=1.6;mode='RAM';}
         else if(kind==='RESCUE'||kind==='GUARD'){
@@ -484,7 +545,7 @@
         // A squadron keeps its shape on a posture order: the leader takes the point, the wingmen their slots.
         let slot=null;
         if(goal&&(!capital||sq)&&FORMATION_ORDERS.has(kind)&&this.formed(s,now)){slot=this.slotFor(s,sq,now);if(slot)goal=slot.goal;}
-        if(goal){a.plan={goal:slot?this.slotAround(s,slot,goal):this.avoidField(s,goal),boost,mode,target:a.target,reason:a.reason,slot,orbit:slot?null:orbit,station:!slot&&kind!=='ROUT'&&kind!=='PANIC'&&kind!=='RAM'&&kind!=='STRIKE'&&kind!=='BERSERK'};return a.plan;}
+        if(goal){a.plan={goal:slot?this.slotAround(s,slot,goal):this.avoidField(s,goal),boost,mode,target:a.target,reason:a.reason,slot,orbit:slot?null:orbit,station:!slot&&kind!=='COVER'&&kind!=='ROUT'&&kind!=='PANIC'&&kind!=='RAM'&&kind!=='STRIKE'&&kind!=='BERSERK'};return a.plan;}
       }
       // After a long gap without a hostile hit, uncommitted pilots close
       // the occupied sector. Orders, emergency responses, and firing locks still apply normally.
@@ -566,6 +627,15 @@
         &&!(mode==='RETREAT'&&(s.hp/Math.max(1,s.hpMax)<.45||a.fear>.7))){
         slot=this.slotFor(s,sq,now);if(slot){goal=slot.goal;boost=1;orbit=null;}
       }
+      // Only independent combat passes may depart from the standard attack.
+      // The original collision, formation, terrain and firing rules still apply.
+      let pass=null;
+      if(!slot&&!order&&!warning&&!a.response&&!s.vendetta&&!s.routing&&!s.reliefGoal&&
+         (mode==='ATTACK'||mode==='FLANK')&&c?.direct&&now-c.seen<1.3&&!c.casualtyReport&&
+         s.weaponRole!=='artillery'&&now>=(s.passUntil||0)){
+        pass=this.combatPass(s,c,now,capital);
+        if(pass){goal=pass.goal;boost=pass.boost;orbit=null;}
+      }
       // Command holds a squadron together; without it they spread.
       if(!slot&&st&&!capital&&sq&&sq.cx!=null&&['ATTACK','FLANK','SEARCH','EVADE'].includes(mode)){
         const side=st.sides[s.side],flag=side.flag>=0&&this.byId.get(side.flag);
@@ -574,9 +644,101 @@
           if(d>260){const k=Math.min(.35,(d-260)/1400);goal=[goal[0]+(sq.cx-goal[0])*k,goal[1]+(sq.cy-goal[1])*k,goal[2]+(sq.cz-goal[2])*k];}
         }
       }
-      a.plan={goal:slot?this.slotAround(s,slot,goal):this.avoidField(s,goal),boost,mode,target:a.target,reason:a.reason,slot,orbit,
+      a.plan={goal:slot?this.slotAround(s,slot,goal):this.avoidField(s,goal),boost,mode,target:a.target,reason:pass?.reason||a.reason,slot,orbit,
+        tactic:pass?.tactic,wide:!!pass,breakSide:pass?.side,
         station:!slot&&!orbit&&(mode==='REGROUP'||mode==='ESCORT'||mode==='SEARCH')};
       return a.plan;
+    }
+    // A pass changes the waypoint only. Body aim, engine authority, collision
+    // avoidance and the final fixed-gun run all remain with the normal helm.
+    combatPass(s,c,now,big){
+      const a=s.ai,kind=a.profile.tactic;
+      if(kind==='ancient'||kind==='battery')return null;
+      const age=now-c.seen,vx=c.vx||0,vy=c.vy||0,vz=c.vz||0;
+      const x=c.x+vx*age,y=c.y+vy*age,z=c.z+vz*age;
+      const dx=x-s.x,dy=y-s.y,dz=z-s.z,d=length(dx,dy,dz)||1;
+      const gap=d-radius(c)-(big?radius(s):0),speed=s.spd||40;
+      // Give fixed guns their straight final approach and close-pass break.
+      if(gap<(big?250:kind==='envelop'?310:440))return null;
+      const n=Math.hypot(dx,dz),ux=n>1?dx/n:Math.cos(s.yaw),uz=n>1?dz/n:Math.sin(s.yaw);
+      const side=a.orbit,span=clamp(gap*.43,100,big?700:460);
+      const offset=(lateral,up,forward=0)=>[x-uz*lateral+ux*forward,y+up,z+ux*lateral+uz*forward];
+      if(kind==='envelop'){
+        // Broodmates take unclaimed bearings around the approach axis. Keep
+        // each bearing through the turn, even if a neighbour switches prey.
+        let lane=a.envelopment;
+        if(!lane||lane.target!==c.id||now-lane.last>2){
+          const used=new Uint8Array(8);
+          for(const f of a.friends){
+            const other=f.ai?.envelopment;
+            if(alive(f)&&other?.target===c.id&&now-other.last<1.5)used[other.index]++;
+          }
+          let index=(s.id*3+c.id)&7;
+          for(let i=1;i<8;i++){
+            const j=(s.id*3+c.id+i*3)&7;
+            if(used[j]<used[index])index=j;
+          }
+          const angle=(index+.5)*Math.PI/4;
+          lane=a.envelopment={target:c.id,index,across:Math.cos(angle),up:Math.sin(angle)};
+        }
+        lane.last=now;
+        const reach=Math.min(span*1.45,(gap-240)*.95);
+        return {tactic:kind,goal:offset(reach*lane.across,reach*lane.up),side:Math.sign(lane.across),boost:1.28,
+          reason:lane.up>0?'Encircling the target from above':'Encircling the target from below'};
+      }
+      if(kind==='predict'){
+        // Extrapolate only a bounded part of the observed arc. A hard turn
+        // outside the field of view cannot redirect this pilot.
+        const approach=-(dx*vx+dy*vy+dz*vz)/d;
+        const horizon=Math.min(s.race===23?4:2.8, gap/Math.max(60,speed+approach)*.72);
+        const curve=Math.min(.5*horizon*horizon,120/(length(c.ax||0,c.ay||0,c.az||0)||1));
+        const lead=[vx*horizon+(c.ax||0)*curve,vy*horizon+(c.ay||0)*curve,vz*horizon+(c.az||0)*curve];
+        const scale=Math.min(1,gap*.60/(length(...lead)||1));
+        // An incoming opponent that can follow the first move is offered
+        // one flank. Once it closes, cut across its course. The Borg hold
+        // their intercept and never bluff. Re-arm only on a new approach.
+        let feint=a.feint;
+        if(feint&&(feint.target!==c.id||now-feint.last>2))feint=a.feint=null;
+        if(!feint&&s.race!==12&&gap>720&&approach>24&&approach>length(vx,vy,vz)*.62)
+          feint=a.feint={target:c.id,start:now,gap,side,ux,uz};
+        if(feint)feint.last=now;
+        if(feint&&(now-feint.start>=1.9||gap<=feint.gap*.74))feint.committed=true;
+        const showing=feint&&!feint.committed;
+        const crossing=feint?.committed&&now-feint.start<4.8;
+        const swing=showing||crossing?span*feint.side*(showing?.94:-1.25):0;
+        const goal=[x+lead[0]*scale-(feint?.uz??uz)*swing,y+lead[1]*scale,z+lead[2]*scale+(feint?.ux??ux)*swing];
+        return {tactic:showing?'feint':crossing?'cross':kind,goal,boost:showing?.86:1.21,
+          reason:showing?'Drawing their pursuit to one flank':crossing?'Reversing across their approach':'Intercepting their projected course'};
+      }
+      if(kind==='shield'){
+        const ally=a.friends.find(f=>alive(f)&&now-f.hurtT<4&&f.lastHit===c.id);
+        if(!ally)return null;
+        const k=clamp((radius(ally)+radius(s)+160)/Math.max(1,distance(ally,c)),.25,.7);
+        return {tactic:kind,goal:[ally.x+(x-ally.x)*k-uz*side*95,ally.y+(y-ally.y)*k,ally.z+(z-ally.z)*k+ux*side*95],
+          boost:1.25,reason:'Crossing the line of fire to cover an ally'};
+      }
+      if(kind==='breach'){
+        // Carry momentum past one shoulder of a heavy hull without a ram order.
+        if(!capital(c))return null;
+        return {tactic:kind,goal:offset(side*Math.min(span*1.6,radius(c)+radius(s)+90),a.vertical*75,span),boost:1.3,
+          reason:'Breaking through the capital screen at full thrust'};
+      }
+      if(kind==='raid'){
+        // A fresh discharge is the signal to peel away. Other pilots continue
+        // their own attack until their weapons cycle.
+        if(gap>1050)return null;
+        if(now-s.lastFire<.35&&now>=(a.raidReady||0)){a.peelUntil=now+2.25;a.raidReady=now+8;}
+        if(!(now<a.peelUntil))return null;
+        return {tactic:kind,goal:offset(side*span*1.8,a.vertical*span,-n*.85),boost:1.3,
+          reason:'Peeling away to reload after the strike'};
+      }
+      if(kind==='ambush'){
+        const dive=s.race===8;
+        const goal=offset(side*span,dive?span:span*a.vertical*.4);
+        goal[0]-=Math.cos(c.yaw)*span*.72;goal[2]-=Math.sin(c.yaw)*span*.72;
+        return {tactic:kind,goal,boost:1.17,reason:dive?'Climbing for a dive behind the target':'Slipping behind the target on its blind side'};
+      }
+      return null;
     }
     // A wingman's slot goal: a point ahead of the slot along the squadron's heading, so a pilot in
     // station flies parallel to the leader instead of chasing a dot, plus what the throttle needs.
@@ -779,15 +941,26 @@
       if(t.hero)amount*=.88;
       // A hull committed to a ram has diverted everything to its forward shields.
       if(t.ramming!=null)amount*=.4;
-      if(amount>0&&source&&source.side!==t.side&&this.story.ready)this.story.exchange(source,t,now);
+      if(amount>0&&source&&source.side!==t.side&&this.story.ready){
+        this.story.exchange(source,t,now);
+        // Even a surviving capital can report a devastating ancient strike.
+        if(source.race===17&&amount>=t.hpMax*.2&&amount<t.hp)this.story.raiseAlarm(t,source,now,'firstOne');
+      }
       if(source&&source.ai){const a=source.ai;a.confidence=clamp(a.confidence+.009);}
       const ai=t.ai;if(ai)ai.fear=clamp(ai.fear+Math.min(.18,amount/Math.max(1,t.hpMax)*.6));
       return amount;
     }
+    intentReason(s,now=this.now){
+      const a=s.ai;
+      if(s.wreckRun||s.breakaway||now<s.debrisUntil||now<s.trafficUntil)return a.reason;
+      if(a.plan?.manoeuvre)return a.plan.reason;
+      if(a.salvo?.release>now&&!a.response&&!s.routing&&!(a.order?.until>now)&&['ATTACK','FLANK'].includes(a.action))return 'Holding for a coordinated '+a.salvo.role+' salvo';
+      return a.plan?.tactic?a.plan.reason:a.reason;
+    }
     describe(s) {
       const a=this.seedShip(s);
       return {traits:{...a.traits},budget:a.budget.slice(),fear:a.fear,confidence:a.confidence,
-        action:a.plan?.manoeuvre?a.plan.mode:a.action,reason:a.plan?.manoeuvre?a.plan.reason:a.reason,contacts:a.contacts.size,visible:[...a.contacts.values()].filter(c=>c.direct).length,sensors:this.senses(s)};
+        action:a.plan?.manoeuvre?a.plan.mode:a.action,reason:this.intentReason(s),contacts:a.contacts.size,visible:[...a.contacts.values()].filter(c=>c.direct).length,sensors:this.senses(s)};
     }
   }
   /* ------------------------------- doctrine -------------------------------
@@ -944,7 +1117,7 @@
       if(!first)w[1]=w[3]=0; // ambushes and raids are set before the fight, not mid-war
       if(w.every(x=>x<=0))w[hunter?0:2]=1;
       const env2=env||this.env,all=env2.ships,forced=first&&env2.force?.plans?.[side];
-      const wings=squads.filter(q=>q.mem.some(id=>all[id]?.band===0&&(first||this.live(all[id]))));
+      const wings=squads.filter(q=>!q.command&&q.mem.some(id=>all[id]?.band===0&&(first||this.live(all[id]))));
       const regular=wings.filter(q=>!q.hero);
       // Keep a viable opening draw intact. If a small force lacks the two
       // wings for a pincer, redistribute only that roll over eligible plans.
@@ -1020,7 +1193,14 @@
       let v=0;const t=this.ship(c.id);if(!t)return 0;
       if(s.vendetta&&s.vendetta.target===c.id)v+=2.4;
       if((s.ace||s.hero)&&(t.ace||t.hero))v+=.45;
-      if(t.routing){const d=this.doctrine(s);v+=d.pursue*.55-(1-d.pursue)*.45;}
+      if(a.order?.kind==='COVER'){
+        const protectedShip=this.ship(a.order.anchor);
+        if(this.live(protectedShip)){
+          if(t.mark===protectedShip.id||t.ai?.target===protectedShip.id||t.id===protectedShip.lastHit)v+=2.5;
+          v+=1.2/(1+surface(protectedShip,c)/650);
+        }
+      }
+      if(t.routing||t.ai?.order?.kind==='PANIC'){const d=this.doctrine(s);v+=d.pursue*.55-(1-d.pursue)*.45;}
       const sq=this.minds.squads[s.squad],st=this.sides[s.side],foe=this.sides[1-s.side];
       if(sq&&sq.role==='strike'&&c.id===foe.flag)v+=2;
       const o=this.objective;
@@ -1045,6 +1225,8 @@
       const frame=Math.round(now*30);
       // Side centres every half second: cheap and good enough for "away from them".
       if(frame%15===0)for(const side of [0,1]){let x=0,y=0,z=0,n=0;for(const s of ships)if(s.side===side&&this.live(s)){x+=s.x;y+=s.y;z+=s.z;n++;}this.sides[side].center=n?{x:x/n,y:y/n,z:z/n,n}:null;}
+      // Wait until the whole salvo has resolved before assigning survivors.
+      if(frame%6===0)for(const st of this.sides)this.distressStep(st,now);
       // Squadron morale, bucketed by squadron id: each one thinks twice a second.
       for(const sq of squads)if((frame+sq.id)%15===0)this.squadMorale(sq,now);
       // Capital crises, bucketed by ship id.
@@ -1068,7 +1250,7 @@
       const lost=Math.max(0,(sq.size0||n)-sq.mem.filter(id=>{const s=this.ship(id);return s&&!s.dead;}).length);
       sq.lost=lost;
       if(sq.state==='steady'){
-        if(d.rout==null||sq.hero||now<(sq.rallyUntil||0)||sq.role==='ambush'&&st.plan&&st.plan.state==='forming')return;
+        if(sq.breakUntil>now||d.rout==null||!d.retreat||sq.hero||now<(sq.rallyUntil||0)||sq.role==='ambush'&&st.plan&&st.plan.state==='forming')return;
         // A squadron remembers. Each loss adds stress at once, sustained fear adds
         // more, calm and a living flagship bleed it off. It breaks on stress, so
         // it breaks on losses actually taken, not on first sight of the enemy.
@@ -1078,7 +1260,7 @@
         sq.stress=Math.max(0,(sq.stress||0)+fresh/Math.max(1,sq.size0||n)*2.2+(sq.fear-.35)*.12-(flagNear?.01:0));
         const threshold=d.rout*1.9-(st.leaderless?.2:0);
         if(sq.stress>threshold&&n>=1){
-          sq.state='routing';sq.routAt=now;sq.escapeAt=now+8+this.rng()*6;
+          sq.state='routing';sq.rallyTried=false;sq.routAt=now;sq.escapeAt=now+8+this.rng()*6;
           const foe=this.sides[1-sq.side].center;
           let dx=foe?sq.cx-foe.x:(sq.side?1:-1),dz=foe?sq.cz-foe.z:0;const distance=Math.hypot(dx,dz)||1;dx/=distance;dz/=distance;
           for(const s of members){this.setOrder(s,'ROUT',{point:[sq.cx+dx*650-dz*s.ai.lane*180,s.y,sq.cz+dz*650+dx*s.ai.lane*180],until:sq.escapeAt+1});s.routing=true;}
@@ -1092,18 +1274,15 @@
         const foe=this.sides[1-sq.side].center;
         const clear=!foe||length(sq.cx-foe.x,sq.cy-foe.y,sq.cz-foe.z)>2600;
         const flagAlive=st.flag>=0&&this.live(this.ship(st.flag));
+        let early=false;
         if(clear&&flagAlive&&sq.fear<.34&&now-sq.routAt>7&&!sq.rallyTried){
           sq.rallyTried=true;
-          if(this.rng()<d.rally){
-            sq.state='steady';sq.stress=0;sq.rallyUntil=now+18;for(const s of members){if(s.ai.order&&s.ai.order.kind==='ROUT')s.ai.order=null;s.routing=false;s.ai.fear*=.5;}
-            this.emit({type:'rally',side:sq.side,squad:sq.id,ship:lead.id,name:sq.name,anchor:st.flag,n,x:sq.cx,y:sq.cy,z:sq.cz,size:lead.slen});
-            return;
-          }
+          early=this.rng()<d.rally;
         }
-        if(now>=sq.escapeAt){
-          // A broken wing falls back, catches its breath and returns. It never
-          // removes the losing fleet from the battle through a timed jump.
-          sq.state='steady';sq.stress=0;sq.rallyUntil=now+18;sq.rallyTried=false;
+        if(early||now>=sq.escapeAt){
+          // A routine rout always ends in a rally. Both paths release the
+          // helm immediately and leave superseding orders intact.
+          sq.state='steady';sq.stress=0;sq.rallyUntil=now+18;
           for(const s of members){if(s.ai.order?.kind==='ROUT')s.ai.order=null;s.routing=false;s.ai.fear*=.5;s.ai.until=0;s.ai.nextThink=0;}
           this.emit({type:'rally',side:sq.side,squad:sq.id,ship:lead.id,name:sq.name,anchor:st.flag,n,x:sq.cx,y:sq.cy,z:sq.cz,size:lead.slen});
         }
@@ -1166,7 +1345,7 @@
       // A crippled capital under fire calls for a screen.
       if(frac<.38&&frac>0&&now-(s.hurtT||-99)<3&&!s.rescue&&!s.stand){
         const d=this.doctrine(s);if(d.rescue<=0)return;
-        const pool=this.minds.squads.filter(q=>q.side===s.side&&q.state==='steady'&&!q.rescue&&!['strike','ambush','raid'].includes(q.role)&&q.cx!=null&&length(q.cx-s.x,q.cy-s.y,q.cz-s.z)<Math.max(3500,s.slen*2));
+        const pool=this.minds.squads.filter(q=>q.side===s.side&&q.state==='steady'&&!(q.breakUntil>now)&&!q.rescue&&!['strike','ambush','raid'].includes(q.role)&&q.cx!=null&&length(q.cx-s.x,q.cy-s.y,q.cz-s.z)<Math.max(3500,s.slen*2));
         if(!pool.length||this.rng()>d.rescue)return;
         pool.sort((l,r)=>length(l.cx-s.x,l.cy-s.y,l.cz-s.z)-length(r.cx-s.x,r.cy-s.y,r.cz-s.z));
         const q=pool[0];q.rescue={cap:s.id,until:now+22,t0:now};s.rescue={squad:q.id,t0:now};
@@ -1191,10 +1370,136 @@
       const st=this.sides[side];st.leaderless=false;
       const pool=this.ships().filter(s=>s.side===side&&this.live(s)&&s.arr&&!s.routing);
       pool.sort((a,b)=>((b.hulls||0)*1e6+(b.hpMax||0)*(b.hp/Math.max(1,b.hpMax)))-((a.hulls||0)*1e6+(a.hpMax||0)*(a.hp/Math.max(1,a.hpMax)))||a.id-b.id);
-      const next=pool[0];if(!next){st.flag=-1;return;}
+      const next=pool.find(s=>!s.ai?.order?.jump)||pool[0];if(!next){st.flag=-1;return;}
       st.flag=next.id;st.flagHistory.push(next.id);
-      for(const s of pool)if(s.ai){s.ai.fear*=.75;if(s.ai.order&&['PANIC','BERSERK'].includes(s.ai.order.kind))s.ai.order=null;}
+      for(const s of pool)if(s.ai){s.ai.fear*=.75;if(s.ai.order&&(s.ai.order.distress==null||s===next)&&['PANIC','BERSERK'].includes(s.ai.order.kind)){
+        s.ai.order=null;s.ai.response=null;s.ai.nextThink=0;
+      }}
       this.emit({type:'successor',side,ship:next.id,x:next.x,y:next.y,z:next.z,size:next.slen});
+    }
+    // One distress call per salvo. Keep the original fix so a relayed
+    // warning cannot track a cloaked killer or produce a firing solution.
+    raiseAlarm(t,killer,now,cause){
+      const st=this.sides[t.side];
+      if(this.objective?.done||this.host?.finished?.()||t.race===17)return;
+      if(cause!=='flagship'&&(st.distress||now<(st.calmUntil||0)))return;
+      const threat=killer?{...this.minds.snapshot(killer,now,false),confidence:.65,casualtyReport:true}:null;
+      st.distress={cause,at:now,x:t.x,y:t.y,z:t.z,threat};
+      st.calmUntil=now+16;
+    }
+    freeToBreak(s,now){
+      if(!this.live(s)||!s.arr||!s.ai||s.race===17||s.convoy||s.abandoned||s.ramming!=null||
+        s.volleyUntil>now||s.routing||s.reliefGoal||s.deckRun||s.embarked!=null||this.host?.atHelm?.(s))return false;
+      const o=s.ai.order;
+      return !o||now>=o.until||(!o.distress&&['GUARD','HOLD','HIDE','MANEUVER','STRIKE'].includes(o.kind));
+    }
+    distressStep(st,now){
+      // Charging takes place in the fight. A hull may die, be recalled,
+      // lose its drive to a stun, or fail to turn into the escape lane.
+      if(st.jumps?.length)st.jumps=st.jumps.filter(({s,order})=>{
+        const jump=order.jump;
+        let outcome='aborted';
+        if(s.dead)outcome='lost';
+        else if(s.ai.order===order&&this.live(s)&&!s.deckRun&&!s.abandoned&&s.ramming==null&&
+          !this.host?.finished?.()&&!this.host?.atHelm?.(s)&&now<jump.deadline){
+          const aligned=Math.cos(s.yaw-order.dir)>.42;
+          if(now<jump.ready||s.stunT>now||now-s.hurtT<1||!aligned||s.breakaway?.until>now)return true;
+          if(this.host.leave(s,now,'jump'))outcome='escaped';
+        }
+        order.jump=null;order.reason='Jump interrupted. Breaking away';
+        this.emit({type:'panicJump',outcome,ship:s.id,side:s.side,partner:jump.escort,x:s.x,y:s.y,z:s.z,size:s.slen});
+        return false;
+      });
+      const call=st.distress;if(!call)return;
+      if(this.objective?.done||this.host?.finished?.()){st.distress=null;return;}
+      if(!call.pending)this.distressRoster(st,call,now);
+      const {threat,pending}=call;
+      for(let i=pending.length-1;i>=0;i--){
+        const m=pending[i],s=m.ship,a=s.ai;
+        // Seeing a wingman peel away can beat the command relay.
+        if(now<m.at&&(m.runner||!a.friends.some(f=>this.live(f)&&f.ai?.order?.distress===call.at&&
+          f.ai.order.relayAt<=now&&distance(f,s)<900)))continue;
+        pending.splice(i,1);
+        if(!this.freeToBreak(s,now))continue;
+        const sq=this.minds.squads[s.squad],until=now+8+Math.abs(a.depth)*4;
+        a.breakUntil=until;a.nextThink=0;a.until=0;s.lurk=false;
+        if(sq){sq.breakUntil=Math.max(sq.breakUntil||0,until);sq.recovery=null;sq.approach=null;}
+        if(threat){
+          a.dread=threat.id;
+          const seen=a.contacts.get(threat.id);
+          if(this.live(this.ship(threat.id))&&(!seen||seen.seen<threat.seen-.5))a.contacts.set(threat.id,{...threat});
+        }
+        a.responseUntil=until;a.shock=Math.max(a.shock||0,1.6);
+        if(m.flee){
+          const from=threat||this.sides[1-s.side].center||call;
+          // Peel off on either beam, above and below the stricken flight.
+          const bearing=Math.atan2(s.z-from.z,s.x-from.x);
+          const dir=bearing+(a.lane<0?-1:1)*(.25+Math.abs(a.lane)*1.04);
+          a.response='FLEE';a.fear=Math.max(a.fear,.68);
+          const order=this.setOrder(s,'PANIC',{dir,lift:(a.vertical<0?-1:1)*(200+Math.abs(a.vertical)*510),until,distress:call.at,relayAt:now+.18});
+          if(m.jump){
+            order.jump={ready:now+2.6+Math.min(2,s.slen/200)+Math.abs(a.depth),deadline:until-.25,escort:m.escort};
+            order.reason='Charging the drive for an emergency jump';
+            (st.jumps??=[]).push({s,order});
+            this.emit({type:'panicJump',outcome:'charging',side:s.side,ship:s.id,partner:m.escort,x:s.x,y:s.y,z:s.z,size:s.slen});
+          }
+        }else if(m.runner&&this.live(m.runner)&&m.runner.ai.order?.kind==='PANIC'){
+          a.response=null;
+          this.setOrder(s,'COVER',{anchor:m.runner.id,until,distress:call.at,threat:threat||this.sides[1-s.side].center||{x:call.x,y:call.y,z:call.z}});
+          if(m.featured)this.emit({type:'breakCover',side:s.side,ship:s.id,partner:m.runner.id,by:threat?.id,x:s.x,y:s.y,z:s.z,size:s.slen});
+        }else{
+          a.order=null;a.response='CHARGE';
+        }
+      }
+      if(!pending.length)st.distress=null;
+    }
+    distressRoster(st,call,now){
+      const {cause,threat}=call,side=st.side,run=[],fight=[];
+      const severe=cause==='firstOne'||cause==='flagship'||st.recentLosses?.length>=Math.max(4,st.alive0*.2);
+      // Nerve belongs to the captain, including when allies share a side.
+      for(const s of this.ships()){
+        if(s.side!==side||!this.freeToBreak(s,now))continue;
+        const d=this.doctrine(s);if(!d.retreat||d.rout==null)continue;
+        const a=s.ai,tr=a.traits,range=distance(s,call),local=clamp(1-range/2200);
+        const risk=(severe?.67:.44)+local*.2+d.panic*.55+d.spread*.15+(1-s.hp/Math.max(1,s.hpMax))*.42+
+          a.fear*.28-tr.courage*.65-tr.discipline*.14-d.berserk*.5+(.65-d.rout)*.55;
+        const flee=s.id!==st.flag&&!s.hero&&!s.ace&&tr.luck*.85+a.depth*.2<risk;
+        const at=call.at+Math.min(1.65,range/2700)+Math.abs(a.vertical)*.32;
+        (flee?run:fight).push({ship:s,flee,at,risk});
+      }
+      // A captain with no free lane must turn under fire. Do not drain
+      // a fleet with a series of timed jumps or jump the last combatant.
+      const limit=severe?Math.min(3,Math.floor((run.length+fight.length)/6)+1):0;
+      run.sort((a,b)=>b.risk-a.risk||a.ship.id-b.ship.id);
+      let jumps=0,covering=0;
+      for(const m of run){
+        const s=m.ship;
+        if(jumps<limit&&this.host?.leave&&this.host.canJump?.(s)&&this.doctrine(s).escape==='jump'){
+          m.jump=true;jumps++;
+        }
+      }
+      // Rescue-minded pilots volunteer first. Pair each with a nearby
+      // runner, favouring those trying to get a jump drive online.
+      fight.sort((a,b)=>b.ship.ai.traits.courage-a.ship.ai.traits.courage||a.ship.id-b.ship.id);
+      for(const m of fight){
+        const s=m.ship,d=this.doctrine(s);
+        if(!d.rescue||covering>=Math.ceil(run.length*.55)||s.ai.traits.courage<.53)continue;
+        let best=null,cost=Infinity;
+        for(const r of run){
+          if(r.escort!=null)continue;
+          const gap=distance(s,r.ship),score=gap-(r.jump?850:0)-(s.squad>=0&&s.squad===r.ship.squad?400:0);
+          if(gap<1500+2300*d.rescue&&score<cost){cost=score;best=r;}
+        }
+        if(!best)continue;
+        best.escort=s.id;m.runner=best.ship;m.at=Math.max(m.at,best.at);
+        m.featured=covering++===0;
+      }
+      call.pending=fight.concat(run);
+      if(run.length){
+        const lead=run.find(m=>m.jump)?.ship||run[0].ship;
+        this.emit({type:'fleetPanic',side,ship:lead.id,by:threat?.id,cause,n:call.pending.length,
+          fleeing:run.length,charging:fight.length-covering,covering,jumps,x:lead.x,y:lead.y,z:lead.z,size:lead.slen});
+      }
     }
     // ---- deaths, from kill() ----
     onDeath(t,killer,now){
@@ -1209,9 +1514,10 @@
         s.ai.witness=Math.min(4,(s.ai.witness||0)+weight);
         s.ai.shock=Math.min(5,(s.ai.shock||0)+weight);
         // The shot that killed a wingman shows where it came from: a report, not a firing lock.
-        if(hostile){s.ai.dread=killer.id;const c=s.ai.contacts.get(killer.id);if(!c||now-c.seen>.5)s.ai.contacts.set(killer.id,{...this.minds.snapshot(killer,now,false),confidence:.8});s.ai.nextThink=0;}
+        if(hostile){s.ai.dread=killer.id;const c=s.ai.contacts.get(killer.id);if(!c||now-c.seen>.5)s.ai.contacts.set(killer.id,{...this.minds.snapshot(killer,now,false),confidence:.8,casualtyReport:true});s.ai.nextThink=0;}
       }
-      if(hostile){
+      if(hostile&&killer.race===17&&t.embarked==null)this.raiseAlarm(t,killer,now,'firstOne');
+      if(hostile&&t.embarked==null){
         // A volley can erase every nearby witness while the flank flights
         // survive kilometres away. A burst of casualty reports reaches those
         // pilots through command; isolated distant losses remain local.
@@ -1219,6 +1525,7 @@
         while(losses.length&&losses[0]<now-3)losses.shift();
         if(losses.length>=Math.max(3,Math.ceil(st.alive0*.1))&&now-(st.shockBroadcastAt??-Infinity)>=4){
           st.shockBroadcastAt=now;
+          this.raiseAlarm(t,killer,now,'losses');
           for(const s of this.ships())if(s.side===t.side&&this.live(s)&&s.ai){
             const a=s.ai;a.shock=Math.max(a.shock||0,2.2);a.witness=Math.max(a.witness||0,1.4);a.dread=killer.id;a.nextThink=0;
             const c=a.contacts.get(killer.id);if(!c||now-c.seen>.5)a.contacts.set(killer.id,{...this.minds.snapshot(killer,now,false),confidence:.6,casualtyReport:true});
@@ -1232,13 +1539,18 @@
         if(this.objective&&this.objective.kind==='FLAGSHIP'&&!this.objective.done){this.objective.done=true;this.declare(1-t.side,'flagship',now);}
         else{
           const d=DOCTRINE[st.race]||DOCTRINE[0];st.leaderless=true;st.successorAt=now+d.succession*(.8+this.rng()*.4);
+          this.raiseAlarm(t,hostile?killer:null,now,'flagship');
           let panic=0,berserk=0;
           for(const s of this.ships()){
             if(s.side!==t.side||!this.live(s)||!s.ai||!s.arr||s.hulls>=10)continue;
+            // Fleets that can break answer through the distress network.
+            // Others retain their own synapse loss and last-charge reactions.
+            const own=this.doctrine(s);
+            if((own.retreat&&own.rout!=null)||!this.freeToBreak(s,now))continue;
             const a=s.ai,u=a.rng();
-            if(u<d.panic*(1.15-a.traits.courage)){this.setOrder(s,'PANIC',{until:now+4+a.rng()*5,dir:a.rng()*6.283});panic++;}
-            else if(u<d.panic*(1.15-a.traits.courage)+d.berserk*(.4+a.traits.aggression)){this.setOrder(s,'BERSERK',{until:now+8+a.rng()*6});berserk++;}
-            a.fear=clamp(a.fear+.25*(d.spread>0?1:.3));
+            if(s.race===21&&u<own.panic*(1.15-a.traits.courage)){this.setOrder(s,'PANIC',{until:now+4+a.rng()*5,dir:a.rng()*6.283});panic++;}
+            else if(u<own.panic*(1.15-a.traits.courage)+own.berserk*(.4+a.traits.aggression)){this.setOrder(s,'BERSERK',{until:now+8+a.rng()*6});berserk++;}
+            a.fear=clamp(a.fear+.25*(own.spread>0?1:.3));
           }
           for(const q of this.minds.squads)if(q.side===t.side&&q.state==='steady')q.stress=(q.stress||0)+.3*Math.max(.3,d.spread);
           if(panic||berserk)this.emit({type:'shock',side:t.side,ship:t.id,panic,berserk,x:t.x,y:t.y,z:t.z,size:t.slen});
@@ -1311,10 +1623,15 @@
         if(p.kind==='PINCER'){
           if(p.state==='forming'){
             // A wing has closed when it sits on the enemy's flank, off their centre line and in range.
-            let closed=0,wings=0;
-            for(const q of mine){if(q.role!=='left'&&q.role!=='right'||q.cx==null)continue;wings++;
-              const lat=(q.cz-foe.z)*(q.role==='left'?-1:1);if(lat>1100&&length(q.cx-foe.x,q.cz-foe.z)<3800)closed++;}
-            if(wings&&closed>=Math.min(2,wings))win('closed');
+            let left=false,right=false;
+            for(const q of mine){
+              if((q.role!=='left'&&q.role!=='right')||q.cx==null||q.state==='routing')continue;
+              const lat=(q.cz-foe.z)*(q.role==='left'?-1:1);
+              if(lat>1100&&length(q.cx-foe.x,q.cz-foe.z)<3800){
+                if(q.role==='left')left=true;else right=true;
+              }
+            }
+            if(left&&right)win('closed');
             else if(roleLoss('left')>.5||roleLoss('right')>.5)fail('a wing was cut off');
             else if(age>70)fail('the wings never met');
           }
@@ -1388,7 +1705,7 @@
         const holdLine=(p.kind==='HOLD')&&p.state!=='done'&&!p.released;
         if(holdLine&&!p.line)p.line=[own.x+dir*900,own.y,own.z];
         for(const c of this.ships()){
-          if(c.side!==side||!this.live(c)||!c.arr||!c.ai||c.reliefGoal||!(c.hulls||c.slen>=180)||(c.ai.order&&['RAM','DRIFT'].includes(c.ai.order.kind))||this.doctrine(c).hunts)continue;
+          if(c.side!==side||!this.live(c)||!c.arr||!c.ai||c.reliefGoal||c.ai.breakUntil>now||!(c.hulls||c.slen>=180)||(c.ai.order&&['RAM','DRIFT'].includes(c.ai.order.kind))||this.doctrine(c).hunts)continue;
           if(o&&o.kind==='STATION'&&!o.done&&(c.hulls||0)<50)this.setOrder(c,'HOLD',{point:o.point,until,spread:400});
           else if(holdLine&&(c.hulls||0)<50)this.setOrder(c,'HOLD',{point:p.line,until,spread:500,posture:true});
         }
@@ -1425,7 +1742,7 @@
         if(q.raidT!=null&&now-q.raidT>16&&(q.raids||0)<2){
           q.raids=(q.raids||0)+1;q.raidT=null;p.cycles=Math.max(p.cycles,q.raids);
           const dir=side?-1:1,z=(this.rng()-.5)*4000;
-          let n=0;for(const id of q.mem){const s=this.ship(id);if(this.live(s)&&this.host.rejump(s,now,[foe.x+dir*3200,foe.y+(this.rng()-.5)*300,foe.z+z],9+this.rng()*3))n++;}
+          let n=0;for(const id of q.mem){const s=this.ship(id);if(this.live(s)&&!(s.ai?.breakUntil>now)&&this.host.rejump(s,now,[foe.x+dir*3200,foe.y+(this.rng()-.5)*300,foe.z+z],9+this.rng()*3))n++;}
           if(n)this.emit({type:'raid',side,squad:q.id,name:q.name,n,x:q.cx,y:q.cy,z:q.cz});
         }
       }
@@ -1581,7 +1898,7 @@
     return Math.max(lo/r1,Math.min(d,hi/r1));
   }
   // Orders a pilot carries out alone: they free that pilot from the formation, not the squadron.
-  const SOLO_ORDERS=new Set(['ROUT','PANIC','BERSERK','RAM','TOW','RECOVER','DRIFT','CONVOY']);
+  const SOLO_ORDERS=new Set(['ROUT','PANIC','COVER','BERSERK','RAM','TOW','RECOVER','DRIFT','CONVOY']);
   // Orders a squadron carries out together: the leader flies the order, the wingmen hold their slots.
   const FORMATION_ORDERS=new Set(['HOLD','HIDE','MANEUVER','GUARD','RESCUE','STRIKE']);
   Object.assign(FleetMinds.prototype,{

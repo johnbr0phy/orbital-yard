@@ -20,3 +20,19 @@ test('a plan assigns actual wings on both sides of a pincer and never silently d
     }
   }
 });
+
+test('oversized flagships cannot stretch a fighter screen or count as a second fighter wing',()=>{
+  const w=loadBattle();
+  for(const pair of [[23,0],[24,25],[18,20]]){
+    w.run(`pickMain=[${pair}];pickAlly=[-1,-1];perFleet=22;warSeed=9230;startWar(false);`);
+    const commands=w.run(`ships.filter(s=>s.hero&&s.race!==0).map(s=>{
+      const q=squads[s.squad],screen=squads.filter(f=>f.side===s.side&&!f.command&&f.mem.some(id=>ships[id].band===0));
+      return {race:s.race,solo:q.command&&q.mem.length===1,flights:screen.length,plan:battleAI.story.sides[s.side].plan.kind};
+    })`);
+    assert.equal(commands.length,pair.includes(0)?1:2);
+    for(const q of commands){
+      assert.equal(q.solo,true,JSON.stringify(q));
+      if(q.flights<2)assert.notEqual(q.plan,'PINCER',JSON.stringify(q));
+    }
+  }
+});
