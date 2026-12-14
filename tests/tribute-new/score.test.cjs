@@ -80,14 +80,16 @@ test('phrases, overlap and contrast during a sustained engagement, then one coda
   const {score,tick,requests,sources}=setup(null,()=>.47);
   score.begin([5,6]);
   const first=await tick(0);
-  const peaks=[],phases=[];
+  const peaks=[],phases=[],breaks=[];
   let last=first;
   for(let i=1;i<800;i++){
     const t=i*.25,state=await tick(t,{combat:1});
     if(t<10)assert.equal(state.cue,first.cue);
     if(state.tracks>last.tracks){
       assert.notEqual(state.cue,last.cue);
-      assert.ok(sources.at(-2).end>sources.at(-1).startAt,'fades overlap');
+      const gap=sources.at(-1).startAt-sources.at(-2).end;
+      if(gap>0)breaks.push(gap);
+      else assert.ok(gap<0,'fades overlap');
       if(state.phase==='peak')peaks.push(state.cue);
       phases.push(state.phase);
     }
@@ -95,6 +97,7 @@ test('phrases, overlap and contrast during a sustained engagement, then one coda
     last=state;
   }
   assert.ok(phases.includes('pursuit'));
+  assert.ok(breaks.length>0&&breaks.every(n=>n>=4&&n<=9.25),'leave room for effects alone');
   assert.deepEqual(new Set(peaks.slice(0,4)),new Set(['assault','stand','peak','battle']));
   for(let i=200;i<205;i++)await tick(i,{ended:'defeat'});
   assert.equal(score.stats().cue,'defeat');

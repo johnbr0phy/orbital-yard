@@ -1,8 +1,27 @@
 # Tribute War audio: current release and historical measurements
 
-## Current release, 1 December 2026
+## Tribute New, 14 December 2026
 
-The current native and Three builds play battle sound without music, score stems,
+[Two wars, one minute of gameplay audio](assets/tribute/two-wars.mp3) captures
+two openings in the same Imperial and Rebel matchup. The second excerpt starts
+at 18 seconds. These are the WebKit phone mix after the game limiter, with
+short fades at the edits. The first excerpt starts during fleet arrival and
+uses an earlier pass on the impacts. The second includes the revised impacts.
+
+The native Tribute New page plays an original adaptive score on the existing
+Web Audio clock. Music starts at 50% after the player enables sound. The Music
+slider in Options goes all the way to silence. A zero saved by this slider
+persists across sessions. The separate effects and engine sliders stay independent.
+
+A 44-second capture of a 184-ship battle in WebKit measured −14.7 LUFS integrated
+and −1.5 dBTP. This exercised the simulation, camera, local media decoding and
+live audio graph with the phone output selected. Rendering after the audio
+update was skipped. Physical handset playback has not been measured. See
+[SOUND-DESIGN-NEW.md](SOUND-DESIGN-NEW.md) for the arrangements and controls.
+
+## Earlier release, 1 December 2026
+
+At this point the native and Three builds played battle sound without music, score stems,
 stingers or victory/defeat codas. Old saved music levels cannot turn the score back
 on. Recorded effects remain available, with procedural fallback where needed.
 
@@ -17,7 +36,7 @@ recorded variants avoid playing the same take twice in succession.
 See [SOUND-DESIGN-NEW.md](SOUND-DESIGN-NEW.md) for the current sound behaviour and
 [CURATED-WAR.md](CURATED-WAR.md) for the complete release summary.
 
-### Current bounded capture
+### Bounded capture for the earlier release
 
 A 24-second comparison rendered actual audio through native Rust WebAudio's
 `OfflineAudioContext`. Music was forced to zero in both builds. This capture used

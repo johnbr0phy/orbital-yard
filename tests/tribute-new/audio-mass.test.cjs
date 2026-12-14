@@ -321,3 +321,16 @@ test('mass discharges and branches leave room for battle sounds and respect mute
  a.setVolume('master',1);assert.ok(a.ancient(0,0,'charge',0,0,0));
  a.beginBattle([0,1]);assert.equal(a.stats().voices,0);
 });
+
+test('a continuous barrage eases off and the next isolated hit regains its attack',()=>{
+ const {a,context}=scene();
+ function hit(after){
+  context.currentTime+=after;
+  assert.ok(a.impact('shield-crackle',0,0,-100,240));
+  return [...a._debug.EM.values()].at(-1).gain;
+ }
+ const first=hit(0);
+ for(let i=0;i<12;i++)hit(.06);
+ assert.ok(hit(.06)<first*.72);
+ assert.ok(hit(1.8)>first*.83);
+});

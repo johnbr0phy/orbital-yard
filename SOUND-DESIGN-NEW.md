@@ -5,7 +5,53 @@ design and asset-generation record. Current and historical measurements are
 labelled separately in [AUDIO.md](AUDIO.md). The complete release is described in
 [CURATED-WAR.md](CURATED-WAR.md).
 
-## Fleet sounds, 14 December 2026
+## Adaptive score and battle mix, 14 December 2026
+
+[Listen to two wars](assets/tribute/two-wars.mp3). The first excerpt opens
+with **Meridian**. The second starts at 18 seconds with **Eclipse** and moves
+into **Stand**. The game never downloads the preview during play.
+
+The native Tribute New page uses its existing audio context and master limiter
+for both the score and the battle. Set **Options → Music** to zero to hear the
+effects alone. The setting lives in `tributeScoreVolume` because older builds
+stored a mandatory zero for music on every volume change.
+
+| Moment | New recordings | Other available cues |
+|---|---|---|
+| First sight of the fleets | Meridian, Signal, Eclipse | |
+| Pursuit | Passage, Pursuit | Tension |
+| Major engagement | Assault, Stand, Peak | Battle |
+| Lull | Ash | Calm |
+| War ends | | Victory, Defeat |
+
+[The score director](assets/tribute/score.js) saves the remaining openings
+after playback starts. Each opening plays once before the choices refill.
+The electronic suite gets extra weight for some alien fleets. The next
+movement depends on combat intensity, a change of momentum and slow motion.
+An early change waits for a phrase boundary. Long battles have short breaks
+where the effects take the foreground. The score comes forward in panoramas
+and recedes inside a cockpit. Nearby capital breaks and ion strikes lower it
+briefly. Pausing holds the playhead while menu controls remain audible.
+
+All nine new movements are original arrangements. **Meridian**, **Signal**,
+**Passage**, **Assault**, **Stand** and **Ash** use CC0 instrument recordings
+from [VS Chamber Orchestra Community Edition](https://github.com/sgossner/VSCO-2-CE),
+recorded by Sam Gossner and Simon Dalzell with sample cutting by Elan Hickler.
+The **Eclipse** suite uses original synthesis. Its F♯–G–C♯ figure moves between
+bowed metal, reed and brass. Stereo MP3s are 32 kHz at 128 kbps. The first
+music request is under 500 kB. The director loads one successor at a time and
+drops completed sources. The five earlier pieces come from this game's own
+audio bank. No film audio, external player, credentials or runtime generation
+service is involved.
+
+A separate 22-second stereo field of distant engines and small exchanges
+is assembled from the game's effects library. It starts at a random offset,
+runs on the audio clock between frames and follows the amount and distance of
+live fire. Close volleys use less overlapping sound. Sustained hits ease back
+after the initial contact. The charge uses two moving noise bands and recorded
+intake sound. The hull joint now slips in several short buckles before venting.
+
+## Earlier fleet sounds, 14 December 2026
 
 [Listen to the short sound check](assets/tribute/fleet-sound-check.mp3)
 or [hear 42 seconds of battle](assets/tribute/imperial-rebel-battle.mp3).

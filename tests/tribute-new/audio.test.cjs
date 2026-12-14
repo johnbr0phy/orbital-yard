@@ -302,3 +302,29 @@ test('planetary charge uses a sub-audible gate and cancellable intake layers',()
  h.cancel();assert.ok(ctx.stops>=before+sources.length+oscs.length);
  assert.equal(h.active,false);
 });
+
+test('the adaptive score shares master and pause, remembers an explicit zero and migrates old saves',()=>{
+ const store={tributeAudio:JSON.stringify({master:.7,music:0,sfx:.4})};
+ global.localStorage={getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=v;}};
+ try{
+  let listener,scene,mix;
+  const score={create({context,destination}){
+   listener=context;scene=destination;
+   return {begin(races){assert.deepEqual(races,[5,6]);},update(m){mix=m;}};
+  }};
+  const {a,ctx}=setup({score});
+  assert.deepEqual(a.volumes(),{master:.7,music:.5,sfx:.4});
+  a.unlock();a.beginBattle([5,6]);a.setIntensity(.9,-.4,true);a.update(.1);
+  assert.equal(listener,ctx);assert.equal(scene,a._debug.graph().scene);
+  assert.equal(mix.panorama,true);assert.equal(mix.momentum,-.4);
+  a.setVolume('sfx',0);a.setVolume('engines',0);a.update(.1);
+  assert.equal(mix.level,.5);assert.equal(mix.master,.7);
+  a.freeze(true);assert.equal(mix.paused,true);a.freeze(false);a.update(.1);
+  assert.equal(mix.paused,false);
+  a.setVolume('music',0);assert.equal(mix.level,0);
+  assert.equal(setup({score}).a.volumes().music,0);
+  a.setVolume('music',.63);a.setVolume('master',0);
+  assert.equal(mix.master,0);assert.equal(mix.level,.63);
+  assert.equal(setup({score}).a.volumes().music,.63);
+ }finally{delete global.localStorage;}
+});

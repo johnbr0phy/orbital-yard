@@ -665,6 +665,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
     <div class="soundCheck"><button type="button" id="soundTest">Test sound</button><span id="soundStatus" role="status"></span></div>
     <label class="bcSetting" for="qualitySel">Quality<select id="qualitySel"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
     <label class="bcSetting" for="vol_master">Volume<input id="vol_master" type="range" min="0" max="100" value="80"></label>
+    <label class="bcSetting" for="vol_music">Music<input id="vol_music" type="range" min="0" max="100" value="50"></label>
     <label class="bcSetting" for="vol_sfx">Weapons &amp; impacts<input id="vol_sfx" type="range" min="0" max="100" value="80"></label>
     <label class="bcSetting" for="vol_engines">Engines &amp; ambience<input id="vol_engines" type="range" min="0" max="100" value="80"></label>
     <label class="bcSetting" for="audioSpace">Sound mix<select id="audioSpace"><option value="phone">Phone speaker</option><option value="headphones">Headphones</option><option value="speakers">Speakers</option></select></label>
@@ -810,7 +811,8 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="armada-post-new.js?v=drive-heat-1"></script>
 <script src="armada-broadcast-new.js?v=relief-cut-1"></script>
 <script src="armada-replay-new.js?v=inertial-replay-1"></script>
-<script src="armada-audio-new.js?v=airlock-1"></script>
+<script src="assets/tribute/score.js?v=meridian-1"></script>
+<script src="armada-audio-new.js?v=meridian-1"></script>
 <script src="armada-cosmos-new.js?v=orbit-2"></script>
 <script>
 "use strict";
@@ -30903,7 +30905,7 @@ const SHIELD_SOUND={5:"shield-crackle",6:"shield-ring",10:"shield-ring",19:"shie
 let audioFocusId=null;// scripted captures may name the subject a wide shot frames
 function audio(){
   if(bc.audio!==null)return bc.audio;
-  bc.audio=typeof ArmadaAudio!=="undefined"?ArmadaAudio.create({maxVoices:quality.name==="Low"?12:24,quality:quality.name}):false;
+  bc.audio=typeof ArmadaAudio!=="undefined"?ArmadaAudio.create({score:window.ArmadaScore,battleBed:true,maxVoices:quality.name==="Low"?12:24,quality:quality.name}):false;
   return bc.audio;
 }
 const audioOn=()=>{const A=bc.audio;return A&&A.unlocked?A:null;};
@@ -31104,8 +31106,14 @@ function updateAudio(wall,dt){
   A.setListener(mic.x,mic.y,mic.z,f[0],f[1],f[2],u[0],u[1],u[2]);
   A.setSlowMo(warClock.slowing||(!!replayState&&replayState.slowAt!=null&&Math.abs(replayState.t-replayState.slowAt)<1.8));
   const S=bc.momentum?.samples,mom=S&&S.length>10?(S[S.length-1].share-S[S.length-11].share)*6:0;
-  A.setIntensity(winner!=null||warT0===Infinity?.08:Math.min(1,bc.combat/3),mom);
-  A.setDistant?.(bc.earRemote||winner!=null||warT0===Infinity?0:(bc.far||0)*Math.min(1,bc.combat/1.5));
+  const panorama=watchMode==="all"||watchMode==="top"||(watchMode==="action"&&!!actionCamera?.panorama);
+  const result=winner==null?false:boardingSide<0?true:winner===boardingSide?"victory":"defeat";
+  A.setIntensity(winner!=null||warT0===Infinity?.08:Math.min(1,bc.combat/3),mom,panorama,result);
+  // Sustained detail between rendered frames, even as a huge fleet slows
+  // the simulation. Silence the field in empty space and before first fire.
+  const fire=Math.min(1,Math.max(bc.combat/1.7,(tracers.length+beams.length)/120));
+  const spread=.33+.43*(bc.far||0)+(panorama?.24:0);
+  A.setDistant?.(bc.earRemote||winner!=null||warT0===Infinity?0:fire*spread);
   if(!(bc.audioRacesAt>wall)){bc.audioRacesAt=wall+2;const rs=[...new Set(ships.filter(s=>!s.dead).map(s=>s.race))].sort((a,b)=>a-b).join();if(rs!==bc.audioRaces){bc.audioRaces=rs;A.prepare?.(rs.split(",").filter(Boolean).map(Number));}}
   if(A.ships){
     const inside=audioEmitters(A,battleTime);
@@ -31168,7 +31176,7 @@ function unlockAudio(e){
   if(first&&A.unlocked){
     bc.audioRaces=null;
     A.loadSamples?.("audio/manifest.json?v=cinema-combat-3");
-    if(ships.length)A.prepare?.(warRaces);
+    if(ships.length||Number.isFinite(warT0))A.beginBattle?.(warRaces);
   }
   refreshSound();
 }
@@ -31201,7 +31209,7 @@ function syncAudioSliders(){
   const A=audio();if(!A)return;
   refreshSound();
   const v=A.volumes(true);
-  for(const k of ["master","sfx","engines"]){
+  for(const k of ["master","music","sfx","engines"]){
     const el=document.getElementById("vol_"+k);
     if(el&&v[k]!=null)el.value=String(Math.round(v[k]*100));
   }
@@ -32151,7 +32159,7 @@ document.getElementById("quickMute").addEventListener("click",toggleSound);
 document.getElementById("showBattleDetails").addEventListener("change",e=>document.body.classList.toggle("battle-details",e.target.checked));
 document.getElementById("qualitySel").value=requestedTier;
 document.getElementById("qualitySel").addEventListener("change",e=>{setQuality(e.target.value);toast("QUALITY · "+(automaticQuality?"AUTO":quality.name.toUpperCase()));});
-for(const k of ["master","sfx","engines"])document.getElementById("vol_"+k)?.addEventListener("input",e=>{const A=audio();if(A){A.setVolume(k,+e.target.value/100);if(k==="master"){if(+e.target.value)unlockAudio();else playbackSession(false);}syncAudioSliders();}});
+for(const k of ["master","music","sfx","engines"])document.getElementById("vol_"+k)?.addEventListener("input",e=>{const A=audio();if(A){A.setVolume(k,+e.target.value/100);if(k==="master"){if(+e.target.value)unlockAudio();else playbackSession(false);}syncAudioSliders();}});
 document.getElementById("audioSpace")?.addEventListener("change",e=>{const A=audio();if(A)A.output=e.target.value;});
 document.addEventListener?.("click",e=>{
   const b=e.target.closest?.("button,summary");

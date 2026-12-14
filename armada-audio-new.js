@@ -3,7 +3,7 @@
 // Drives follow delivered thrust, spool under load and settle to idle while the hull coasts.
 // The event director protects close attacks, admits fewer distant details, and leaves room
 // for a blast's body and delayed debris. Every asset has a bounded procedural fallback.
-// Samples are local files. No provider calls, credentials or music exist in this runtime.
+// Samples are local files. The page may supply its local score director.
 (function(root){
  'use strict';
  const KEY='tributeAudio',KEY_MIX='tributeAudioMix',DEFAULTS={master:.8,music:0,sfx:.8},MIX_DEFAULTS={engines:.8};
@@ -106,7 +106,8 @@
   let ctx=opt.context||null,unlocked=false,graph=null,noise=null,slow=false,paused=false;
   const vol={...DEFAULTS},mixVol={...MIX_DEFAULTS},voices=[],recent={},stats={dropped:0,culled:0,played:0,peak:0,handoffs:0,modelSwaps:0,whizz:0,hits:0,shields:0,arrivals:0,beams:0,dips:0,directed:0,transients:0};
   const L={x:0,y:0,z:0,fx:0,fy:0,fz:-1,ux:0,uy:1,uz:0,vx:0,vy:0,vz:0,px:null,py:0,pz:0};
-  const M={level:0,target:0};
+  const M={level:0,target:0,momentum:0,panorama:false,ended:false};
+  let score=null;
   let budget=opt.budgets||BUDGETS[opt.quality]||BUDGETS.High,drone=null;
   // Keep both choices made by older players. Only a first visit on a touch
   // device selects the compact mix automatically. A headset is still stereo.
@@ -119,8 +120,13 @@
   try{const s=storage(),saved=s&&JSON.parse(s.getItem(KEY)||'null');if(saved)for(const k in DEFAULTS)if(Number.isFinite(saved[k]))vol[k]=clamp(saved[k],0,1);}catch(e){}
   try{const s=storage(),saved=s&&JSON.parse(s.getItem(KEY_MIX)||'null');if(saved)for(const k in MIX_DEFAULTS)if(Number.isFinite(saved[k]))mixVol[k]=clamp(saved[k],0,1);}catch(e){}
 
-  // Old saved preferences cannot re-enable the removed score. Keep the public volume key for older callers.
-  vol.music=0;
+  // The previous mixer forced music to zero on every save. Only a setting
+  // made with the new control counts, including an explicit zero.
+  vol.music=opt.score?.create ? .5 : 0;
+  if(opt.score?.create)try{
+   const saved=storage()?.getItem('tributeScoreVolume');
+   if(saved!=null&&saved!=='')vol.music=clamp(num(saved,.5),0,1);
+  }catch(e){}
 
   // ---- guarded node / param helpers: a missing node type or param never throws ----
   const now=()=>ctx?num(ctx.currentTime,0):0,clock=()=>opt.now?num(opt.now(),now()):now();
@@ -211,6 +217,9 @@
    const meters={};if(opt.meters)for(const [k,n] of [['weapons',D.weapons],['engines',D.engines],['impacts',D.impacts],['explosions',B.explosions],['ambience',D.ambience],['master',pre]]){
     const sp=mk('createChannelSplitter',2);if(!sp)continue;link(n,sp);for(const c of [0,1]){const a=mk('createAnalyser');if(a){a.fftSize=2048;try{sp.connect(a,c);}catch(e){}meters[k+(c?'R':'L')]=a;}}}
    graph={F,exVol,wAuto,meters,master,comp,hp,presence,air,trim,scene,sfx:sfxVol,wetSfx,sfxLP,sfxIn:B.weapons,verb,B,D,pre,out,clip,outsideLP,outsideG,inside,insideSfx,insideEng,engVol,farIn:far&&perf.farHall?farIn:null,sends,limiter:null};
+   // Music shares the game clock, pause fade, device EQ, master and limiter.
+   // Keep it clear of in-cockpit filters and independent of effects faders.
+   if(opt.score?.create)score=opt.score.create({context:ctx,destination:scene,storage:storage()});
    tuneOutput(true);
    const sr=num(ctx.sampleRate,44100);
    try{const n=Math.floor(sr*1.5);noise=ctx.createBuffer(1,n,sr);const d=noise.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;}catch(e){noise=null;}
@@ -289,7 +298,12 @@
   function setVolume(bus,v){
    if(bus==='engines'){mixVol.engines=clamp(num(v,mixVol.engines),0,1);if(graph){glide(graph.engVol.gain,mixVol.engines,.05);glide(graph.insideEng.gain,mixVol.engines,.05);}
     try{const s=storage();if(s)s.setItem(KEY_MIX,JSON.stringify(mixVol));}catch(e){}return true;}
-   if(!(bus in vol))return false;vol[bus]=bus==='music'?0:clamp(num(v,vol[bus]),0,1);
+   if(!(bus in vol))return false;
+   vol[bus]=bus==='music'&&!opt.score?.create ? 0 : clamp(num(v,vol[bus]),0,1);
+   if(bus==='music'&&opt.score?.create){
+    try{storage()?.setItem('tributeScoreVolume',String(vol.music));}catch(e){}
+   }
+   if(bus==='master'||bus==='music')updateScore();
    if(graph&&graph[bus])glide(graph[bus].gain,vol[bus],.05);
    if(!vol[bus]&&(bus==='master'||bus==='sfx'))for(const v of voices)if(!v.killed&&(v.cue||v.style.startsWith('ancient-')))kill(v);
    if(graph&&bus==='sfx'){glide(graph.insideSfx.gain,vol.sfx,.05);glide(graph.exVol.gain,vol.sfx,.05);glide(graph.wetSfx.gain,vol.sfx,.05);}
@@ -728,6 +742,9 @@
   // Limit simultaneous fetches and decodes on phones. Publish each take as
   // soon as it arrives, preferring roles with the fewest recordings so far.
   function pump(){
+   // WebKit may finish a decode after pagehide. Do not start the next
+   // request in a discarded document. A cached page can resume this queue.
+   if(paused)return;
    while(busy<4){
     let job=null;
     for(const j of bank.values()){
@@ -754,6 +771,13 @@
    try{
     const r=await fetch(url);if(!r.ok)return[];
     const man=await r.json();manifest=man;base=url.replace(/[^/]*$/,'');loadedAt=now();
+    // Only this game substitutes the distant battle for the old low drone.
+    // Use the existing sample budget and request queue for both.
+    if(opt.battleBed&&man.roles?.ambience){
+     const file='../assets/tribute/distant-battle.mp3';
+     man.roles.ambience=[file];
+     (man.loops??={})[file]=[.25,22.25];
+    }
     const groups=man.groups,core=groups?new Set(groups.core||[]):null;
     for(const [role,files] of Object.entries(man.roles||{})){
      if(isScore(role))continue;
@@ -795,7 +819,7 @@
   // Only environmental sound loops. Music, score stems and stingers never load or start.
   function startBeds(){
    if(!graph||!running())return;const t=now();
-   if(SMP.ambience&&!B.amb){const r=sample('ambience',t+.05,graph.B.ambience,1,0,true);if(r){B.amb=r.src;B.ambG=r.g;B.ambTarget=.1*Math.pow(distant,1.7);aim(P(r.g,'gain'),B.ambTarget,t,.6);}}
+   if(SMP.ambience&&!B.amb){const r=sample('ambience',t+.05,graph.B.ambience,1,0,true,null,opt.battleBed?Math.random()*22:0);if(r){B.amb=r.src;B.ambG=r.g;B.ambTarget=distantLevel();aim(P(r.g,'gain'),B.ambTarget,t,.6);}}
   }
   function coda(){return false;}
   function stinger(){return false;}
@@ -1424,6 +1448,10 @@
    if(pk>0)for(let i=0;i<len;i++)d[i]*=.78/pk;
    return rememberBuffer(CONTACT_CACHE,key,b);
   }
+  // A stream of hits on one capital can span many frames. The 90 ms
+  // burst cap alone repeatedly resets the first hit to full level.
+  // Let the first two contacts through, then ease off until a real gap.
+  let contacts=0,lastContact=-Infinity;
   function impact(kind,x,y,z,size=20,g=1){
    if(!running()||!Object.prototype.hasOwnProperty.call(IMPACT_ROLE,kind))return false;
    const role=IMPACT_ROLE[kind],recorded=has(role),mass=Math.max(1,num(size,20)),heavy=kind==='heavy';
@@ -1440,6 +1468,11 @@
    const buf=contactBuffer(kind,scale,take,physical);
    if(!buf)return false;
    const cluster=detail?1:1+.38*(DIRECT.impacts.length-1);
+   if(!detail){
+    const t=now();
+    contacts=1+contacts*Math.exp(-Math.max(0,t-lastContact)/.30);lastContact=t;
+    g*=1-(heavy?.16:.40)*smooth(2,5.6,contacts);
+   }
    const level=detail?.3:heavy?.76:kind==='shield-ring'?.36:kind==='shield-hum'?.42:.52;
    const rate=jit(1,detail?.12:.07),gain=clamp(num(g,1),0,2)*level/cluster;
    emitter('i'+(++seq),{bus:'impacts',role,freshRole:physical?freshRole:null,buf,x,y,z,vx:0,vy:0,vz:0,R,ref:36+.18*mass,level:detail?.48:heavy?1.6:1.1,prio:detail?0:heavy?.8:.35,gain:gain*jit(1,.07),rate,dur:(buf.duration||.4)/rate,release:.024});
@@ -1517,7 +1550,7 @@
     const r=b&&sample(null,t,o,jit(1,.025),1,false,b);return r?{src:[r.src],dur:r.dur}:R[style](t,o);};
    const v=voice(style,prio,pos,clamp(num(g,1),0,2)*(big?1:.66)*pos.gain,pos.cutoff,build);
    if(!v)return false;
-   if(big&&pos.u<.6)duck(['weapons','engines'],.35+.4*pos.u,.9,.8);// an ion strike clears the air
+   if(big&&pos.u<.6){score?.duck(.48,.55);duck(['weapons','engines'],.35+.4*pos.u,.9,.8);}// an ion strike clears the air
    if(style!=='ion-charge')return true;
    return {cancel(){if(!v.killed&&v.end>now())kill(v);},get active(){return !v.killed&&v.end>now();}};
   }
@@ -1912,6 +1945,7 @@
    const depth=.24+.29*smooth(0,.4,u),hold=tier===3?.43:.31;
    duck(['weapons','impacts'],depth,hold*.72,.16,t+.017);
    duck(['engines','ambience'],depth,hold,.24,t+.017);
+   score?.duck(.42,Math.min(.95,hold+Math.max(0,t-now())));
    dipFrom=t;dipUntil=t+hold+.73;
    return true;
   }
@@ -1980,12 +2014,14 @@
      sweep(at+.08,.21,.86,740*h,468*h,190*h,6,.39);
     }
    }else if(kind==='sever'){
-    // The loaded joint slips twice, tears open, then vents in two
-    // whistling streams. Leave the surviving hull's engine audible.
-    sweep(0,.19,.19,362,694,288,23,.86,.08);
-    strike(0,.59,349);strike(.083,.43,478);strike(.263,1.17,239);
+    // The joint sticks and slips. Short, overlapping buckles give the
+    // tear a rough edge without the old exposed rising whistle.
+    sweep(0,.079,.26,231,275,163,4,.68);
+    sweep(.058,.047,.17,902,931,614,7,.36);
+    sweep(.133,.06,.15,425,398,312,6,.52);
+    strike(0,.52,318);strike(.083,.38,478);strike(.263,1.17,239);
     sweep(.29,.065,1.57,520,2140,590,3,.72);
-    sweep(.38,.19,1.17,1320,867,610,44,.48);
+    sweep(.38,.19,1.17,1320,867,610,14,.31);
     sweep(.86,.03,.85,730,1270,339,6,.36);
    }else if(kind==='collision'){
     // Impact, crumple, and a running line of smaller contacts. The
@@ -2334,6 +2370,7 @@
   function freeze(on){
    if(!graph||frozen===!!on)return;
    frozen=!!on;glide(graph.scene.gain,frozen?0:1,frozen?.045:.075);
+   if(frozen)updateScore();
   }
   function beginBattle(fleets){
    if(!graph)return;
@@ -2345,8 +2382,10 @@
    for(const v of voices)if(!v.killed)kill(v);
    for(const n of Object.values(graph.D))glide(n.gain,1,.06);
    focus.w=1;glide(graph.wAuto.gain,1,.05);
-   dipFrom=0;dipUntil=-1;lastDip=-1e9;
-   M.level=M.target=0;
+   dipFrom=0;dipUntil=-1;lastDip=-1e9;contacts=0;lastContact=-Infinity;
+   M.level=M.target=M.momentum=0;
+   M.ended=M.panorama=false;
+   score?.begin(fleets);
    prepare(fleets);
   }
 
@@ -2392,8 +2431,16 @@
 
   // Distant fire fills the space between nearby events without covering their transients.
   let distant=0;
-  function setDistant(v){distant=clamp(num(v,0),0,1);const target=.1*Math.pow(distant,1.7);if(B.ambG&&Math.abs(target-(B.ambTarget??-1))>.0005){B.ambTarget=target;aim(P(B.ambG,'gain'),target,now(),distant>.1?.5:.2);}}
-  function setIntensity(v){M.target=clamp(num(v,0),0,1);}
+  const distantLevel=()=>opt.battleBed ? .36*Math.pow(distant,1.35) : .1*Math.pow(distant,1.7);
+  function setDistant(v){distant=clamp(num(v,0),0,1);const target=distantLevel();if(B.ambG&&Math.abs(target-(B.ambTarget??-1))>.0005){B.ambTarget=target;aim(P(B.ambG,'gain'),target,now(),distant>.1?.5:.2);}}
+  function setIntensity(v,momentum=0,panorama=false,ended=false){
+   M.target=clamp(num(v,0),0,1);M.momentum=momentum;M.panorama=panorama;M.ended=ended;
+  }
+  function updateScore(){
+   if(!score)return;
+   score.update({combat:M.level,momentum:M.momentum,panorama:M.panorama,cockpit:CK.on,
+    slow,ended:M.ended,paused:frozen||!running(),master:vol.master,level:vol.music});
+  }
   // The page calls this every frame; only a change moves anything (each glide cancels what is scheduled).
   function setSlowMo(on){on=!!on;if(on===slow)return;slow=on;if(!graph)return;glide(P(graph.sfxLP,'frequency'),slow?900:20000,.2);}
 
@@ -2403,6 +2450,7 @@
    // Stream cockpit beds as the battle heats up. Musical roles are rejected by want().
    if(!laterAsked&&manifest&&manifest.groups&&loadedAt!=null&&(t-loadedAt>20||M.target>.3)){laterAsked=true;for(const r of manifest.groups.later||[])want(r);}
    const k=1-Math.exp(-Math.max(0,num(dt,0))/2);M.level+=(M.target-M.level)*k;
+   updateScore();
 
   }
   // List emitters (ships(), beams(), damage()) are declared each frame before update(); one that is
@@ -2415,6 +2463,7 @@
    get running(){return running();},
    get state(){return audioState();},
    onStateChange(listener){stateListeners.add(listener);return ()=>stateListeners.delete(listener);},
+   get scoreState(){return score?.stats()||null;},
    get hasSamples(){return Object.keys(SMP).length>0;},
    set quality(q){budget=BUDGETS[q]||BUDGETS.High;},
    resetListenerMotion(){L.px=null;L.vx=L.vy=L.vz=0;},
@@ -2427,7 +2476,7 @@
    stats(){prune();const g=groupStats();return{voices:voices.filter(v=>!v.killed).length,maxVoices,dropped:stats.dropped,culled:stats.culled,played:stats.played,peak:stats.peak,
     engines:g.engines,weapons:g.weapons,impacts:g.impacts,hrtf:g.hrtf,fading:g.fading,emitters:EM.size,handoffs:stats.handoffs,modelSwaps:stats.modelSwaps,bytes:bytes.loaded,decodedBytes:bytes.decoded,sampleBudget,preparedBytes,limiter:!!(graph&&graph.limiter),whizz:stats.whizz,hits:stats.hits,shields:stats.shields,arrivals:stats.arrivals,beams:stats.beams,dips:stats.dips,directed:stats.directed,transients:stats.transients,cockpit:CK.on,focus:+(focus.v||1).toFixed(2)};},
    suspend(){paused=true;publishState();try{ctx?.suspend?.()?.catch(()=>{});}catch(e){}},
-   resume(){paused=false;if(unlocked)resumeContext();publishState();},
+   resume(){paused=false;if(unlocked)resumeContext();publishState();pump();},
    styles:WEAPONS.slice(),
    _debug:{EM,L,graph:()=>graph,meters(){const o={},buf=new Float32Array(2048);if(!graph)return o;const e={};for(const k in graph.meters){graph.meters[k].getFloatTimeDomainData(buf);let s2=0;for(let i=0;i<buf.length;i++)s2+=buf[i]*buf[i];e[k]=s2/buf.length;}
     for(const k in e)if(k.endsWith('L')){const b=k.slice(0,-1),l=e[k],r=e[b+'R'];o[b]=+(10*Math.log10((l+r)/2+1e-12)).toFixed(1);o[b+'Pan']=l+r>1e-12?+((r-l)/(r+l)).toFixed(2):0;}return o;}}

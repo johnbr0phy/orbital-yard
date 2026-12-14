@@ -14,7 +14,7 @@ test('startup offers Curate War without forging a background battle',()=>{
  for(const [id,start] of [['pickA',1],['pickB',1],['allyA',2],['allyB',2]]){
    assert.deepEqual(Array.from(b.elements.get(id).children).slice(start).map(o=>o.textContent),fleets,id);
  }
- assert.equal((html.match(/id="bCurate"/g)||[]).length,1);assert.ok(!html.includes('id="vol_music"'));
+ assert.equal((html.match(/id="bCurate"/g)||[]).length,1);assert.equal((html.match(/id="vol_music"/g)||[]).length,1);
  assert.doesNotMatch(html,/mission(?:Pick|Kind|Dock|Toggle|Panel|Plot)|bcObjective|bcPlan|menuCosmos|assets\/tribute\/map\.js|Explore galaxy|First fleet opening|Second fleet opening/);
  assert.deepEqual(b.elements.get('pick').querySelectorAll('select').map(e=>e.id),['pickA','pickB','allyA','allyB']);
 });

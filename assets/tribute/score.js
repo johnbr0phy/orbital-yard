@@ -32,6 +32,7 @@
     const bags={},last={},bad=new Map();
     let bus,dip,gain=0,dipUntil=0,started=false,muted=true,ending=null;
     let current=null,tail=null,pending=null,decoding=null,lastTime=0,heat=0,mood='rest';
+    let otherworldly=false,breathUntil=0;
     let tracks=0,phase=null,consecutive=0,failures=0,misses=0,retryAt=0;
     const now=()=>ctx?.currentTime||0;
     const running=()=>ctx&&(!ctx.state||ctx.state==='running'||ctx.startRendering);
@@ -55,6 +56,10 @@
       }
       let bag=bags[group];
       if(!bag?.some(usable))bag=bags[group]=shuffle(pools[group]);
+      if(otherworldly&&Math.random()<.75){
+        const preferred=bag.find(id=>electronic[id]&&usable(id));
+        if(preferred)return preferred;
+      }
       return bag.find(usable);
     }
     function remember(group,id){
@@ -105,7 +110,10 @@
       silence();
       current=null;
       started=true;
-      heat=tracks=consecutive=misses=retryAt=dipUntil=0;
+      // Give stranger fleets first claim on the electronic suite, without
+      // allowing any piece to bypass its place in the no-repeat rotation.
+      otherworldly=!!fleets?.some(id=>[1,2,4,8,12,15,17,18].includes(id));
+      heat=tracks=consecutive=misses=retryAt=dipUntil=breathUntil=0;
       mood='rest';phase=ending=null;
       bad.clear();
       try{dip?.gain.cancelScheduledValues(now());dip?.gain.setValueAtTime(1,now());}catch(_){}
@@ -251,6 +259,14 @@
           }else launch(pending);
           return;
         }
+        // In a long battle, let a finished phrase give the field a few
+        // seconds alone. A new result can cut directly to the coda.
+        if(!ending&&current&&tracks>=2&&!current.breathe&&
+           (cockpit||mood==='rest'||consecutive>=2)&&t>=current.until-7){
+          current.breathe=true;
+          breathUntil=current.until+4+Math.random()*5;
+        }
+        if(!ending&&t<breathUntil)return;
         const at=handoff();
         if(t<at-3)return;
         let group=ending?'ending':nextMood();

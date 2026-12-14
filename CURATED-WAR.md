@@ -41,8 +41,9 @@ battle changes integrated in its Three port.
    breakup impulses suited to the hull. Existing flash, fragment and draw-buffer
    limits remain in place.
 
-6. **Reworked sound without music.** Music, score stems, stingers and codas no
-   longer load or play. New ordnance and failure modes have distinct sound
+6. **Battle sound and music.** Native Tribute New now rotates three opening
+   themes and selects later movements as the fighting changes. Music has a
+   separate control in Options. Ordnance and failure modes have distinct sound
    profiles. Engines and ambience stay dry, capital rumble and hall levels are
    lower, and close blasts use a shorter dip. Speakers mode uses equal-power
    panning throughout. Effects muting includes wet returns, and recorded
