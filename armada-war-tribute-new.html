@@ -14359,6 +14359,12 @@ vec3 battleSpill(vec3 p,vec3 n,vec3 view,vec3 paint,float gloss,float plate){
   return spill/(1.+.65*spill);
 }
 vec3 hullDepth(vec3 col,vec3 sky,float d){
+  // Small shaded facets lose their rim to the sky when the image is
+  // downsampled. Recover a little reflected light on both mesh levels.
+  // Leave sunlit paint, weapon flashes and light paper palettes alone.
+  float dusk=smoothstep(.026,.11,d)*(1.-smoothstep(.16,.36,max(sky.r,max(sky.g,sky.b))));
+  float shadow=1.-smoothstep(.10,.41,max(col.r,max(col.g,col.b)));
+  col+=(vec3(.026,.031,.038)+.32*col)*dusk*shadow;
   float veil=1.0-exp(-d);
   return mix(col,sky,veil*.85);
 }`;
@@ -19757,6 +19763,19 @@ function postForgeJobs(jobs){
     if(mine.length)workers[w].postMessage({kind:"batch",genId,jobs:mine,chunk:ships.length>400?12:6});
   }
 }
+// fractureMesh and lineBreaks emit one vertex per index in draw order.
+// Share that read-only sequence only after the worker transfers its buffers.
+// Each upload uses the exact view length. Clipped keels create new indices,
+// and live hulls keep their own writable buffers for shearing panels.
+let sharedFragmentIndices;
+function fragmentDrawIndices(indices){
+  if(Object.prototype.toString.call(indices)!=="[object Uint32Array]")return indices;
+  const limit=8192*3; // fractureMesh triangle budget
+  if(!indices.length||indices.length>limit)return indices;
+  for(let j=0;j<indices.length;j++)if(indices[j]!==j)return indices;
+  sharedFragmentIndices??=Uint32Array.from({length:limit},(_,j)=>j);
+  return sharedFragmentIndices.subarray(0,indices.length);
+}
 function fitForgedHull(s,rec){
     const m=rec.mesh;
     const vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();
@@ -19782,6 +19801,7 @@ function fitForgedHull(s,rec){
     s.damagePods=rec.damagePods||[];s.damageIndices=m.i;
     s.shearSkin=rec.panels?.length?{panels:rec.panels,v:m.v}:null;
     s.fragData=rec.frags||null;s.fragReady=!!rec.fragReady;
+    if(s.fragReady&&s.fragData)for(const f of s.fragData)f.i=fragmentDrawIndices(f.i);
     s.hullMesh=s.slen>=180?{v:m.v,i:m.i}:null;
     s.rad=Math.max(s.slen*0.32,(rec.meta.beam||0)*0.38,(rec.meta.height||0)*0.38);
     /* her true half-extents, for the wall test: a cube is wall at the
@@ -23253,7 +23273,7 @@ function capitalJets(out,at,now,planes,pixelScale){
 // Exhaust leaves along the local axis, then bends into the older flight path.
 // Only the contiguous, receding part of that path can still feed this jet.
 const wakePath=new Float64Array((TRAIL.points+2)*5);
-function buildWakePath(t,j,now,p,f,neck,intensity,escort){
+function buildWakePath(t,j,now,p,f,neck,intensity,escort,compact=false){
   const path=wakePath,data=t.data;
   path[0]=p[0];path[1]=p[1];path[2]=p[2];path[3]=0;path[4]=intensity;
   let n=5,depth=0,prev=now,x=p[0],y=p[1],z=p[2];
@@ -23267,6 +23287,9 @@ function buildWakePath(t,j,now,p,f,neck,intensity,escort){
     if(aft<depth-.01)break;
     if(aft<depth+.01)continue;
     const age=Math.min(1,(now-prev)*(escort?1.8:1));
+    // A distant strip only needs its endpoint. Still check every step
+    // for a discontinuity or reversal before accepting that position.
+    if(compact&&age<.55&&k+1<t.count){depth=aft;continue;}
     const lx=rx+aft*f[0],ly=ry+aft*f[1],lz=rz+aft*f[2];
     const side=Math.sqrt(lx*lx+ly*ly+lz*lz);
     if(n===5&&aft>neck&&side>.001){
@@ -23280,11 +23303,11 @@ function buildWakePath(t,j,now,p,f,neck,intensity,escort){
     path[n++]=p[0]-aft*f[0]+lx*bend;path[n++]=p[1]-aft*f[1]+ly*bend;path[n++]=p[2]-aft*f[2]+lz*bend;
     path[n++]=age;path[n]=Math.min(path[n-5],data[slot+1]);n++;
     depth=aft;
-    if(age>=1)break;
+    if(compact||age>=1)break;
   }
   // Give braking and hovering ships a short, attached burn even when
   // the entire sampled track is now in front of the engine.
-  if(depth<neck){
+  if(depth<neck||n===5){
     path[n++]=p[0]-neck*f[0];path[n++]=p[1]-neck*f[1];path[n++]=p[2]-neck*f[2];
     path[n++]=1;path[n++]=0;
   }
@@ -23502,20 +23525,52 @@ function atmosphericTrails(out,at,now,pixelScale){
   }
   return at;
 }
+// Beyond the range of a detailed wake the individual bells merge. Retain
+// one short, tapered strip along the actual exhaust path. Nearby ships and
+// capital jets have first claim on the shared buffer. Sample the remaining
+// flights evenly if the two fleets together exceed the vertex budget.
+const distantWakes=[],wakeDetailRange=4200,wakeRange=18000;
+function drawDistantWakes(out,at,now,pixelScale){
+  const n=distantWakes.length,slots=Math.min(n,Math.floor((trailLimit-at)/48));
+  if(!slots)return at;
+  const head=[0,0,0],tail=[0,0,0];
+  for(let i=0;i<slots;i++){
+    const s=distantWakes[Math.floor((i+.5)*n/slots)],t=s.trail,port=t.ports[0];
+    const pose=drivePose(s,now),d=Math.hypot(pose.x-cam.ex,pose.y-cam.ey,pose.z-cam.ez);
+    const escort=s.hulls||s.slen>TRAIL.maxLen,intensity=driveIntensity(s);
+    writeDrivePoint(head,0,pose,port);
+    const neck=Math.max(s.slen*.1,port[3]*3)*(1+.4*intensity);
+    const end=buildWakePath(t,0,now,head,pose.axes[0],neck,intensity,escort,true)-5;
+    for(let k=0;k<3;k++)tail[k]=wakePath[end+k];
+    const u=(wakeRange-d)/(wakeRange-wakeDetailRange);
+    const light=.21*u*u*Math.min(1.2,intensity)*wakeGain(s,escort)*outletPower(s,port,now);
+    const col=wakeColor(s);
+    at=lightStreak(out,at,tail,head,0,1,d*pixelScale*2.45,col,col,light);
+  }
+  return at;
+}
+function wakeGain(s,escort){
+  return (escort?.53:s.exhaust?.length?1:.8)*(reducedMotion?.42:1)*(s.race===21?.18:1);
+}
+function wakeColor(s){
+  return s.race===21||s.race===13||s.race>=23?RACE_DEFS[s.race].beam:s.race===6&&!s.hero?wakeRed:s.race===9?wakeGold:wakeBlue;
+}
 function drawTrails(now,planes){
   let at=0;
-  const out=trailVertices,p=[0,0,0],reach=4200,pixelScale=2*Math.tan(.44)/Math.max(1,rtH);
+  const out=trailVertices,p=[0,0,0],pixelScale=2*Math.tan(.44)/Math.max(1,rtH);
+  distantWakes.length=0;
   // A fixed-step sample may still be in front of the interpolated hull.
   now=flightRenderTime(now);
   if(!replayState)for(const s of ships){
     if(at+trailStride>trailLimit)break;
     const t=s.trail;if(!t?.count||!driveVisible(s,now)||s.id===pilotId)continue;
     const center=driveCenter(s,now),d=Math.hypot(center.x-cam.ex,center.y-cam.ey,center.z-cam.ez);
-    if(d>reach||!sphereVis(planes,center.x,center.y,center.z,Math.max(220,(s.v||0)+80)))continue;
+    if(d>=wakeRange||!sphereVis(planes,center.x,center.y,center.z,Math.max(220,(s.v||0)+80)))continue;
+    if(d>=wakeDetailRange){distantWakes.push(s);continue;}
     const escort=s.hulls||s.slen>TRAIL.maxLen;
-    const col=s.race===21||s.race===13||s.race>=23?RACE_DEFS[s.race].beam:s.race===6&&!s.hero?wakeRed:s.race===9?wakeGold:wakeBlue;
+    const col=wakeColor(s);
     const pixel=d*pixelScale;
-    const fade=(1-d/reach)*(escort?.53:s.exhaust?.length?1:.8)*(reducedMotion?.42:1);
+    const fade=(1-.79*d/wakeDetailRange)*wakeGain(s,escort);
     const intensity=driveIntensity(s),pose=drivePose(s,now,center);
     if(t.arc){at=freighterWake(out,at,t,pose,p,intensity,fade*outletPower(s,t.ports[0],now));continue;}
     for(let j=0;j<t.ports.length;j++){
@@ -23524,7 +23579,7 @@ function drawTrails(now,planes){
       if(at+trailStride>trailLimit)break;
       writeDrivePoint(p,0,pose,port);
       const start=at,width=Math.min(pixel*24,Math.max(port[3]*(s.exhaust?.length?3.25:4.6),pixel*3.65));
-      const gain=fade*outletPower(s,port,now)*(s.race===21?.18:1)*(j?Math.min(1,port[3]/pixel*(j===1?1.1:.55)):.9);
+      const gain=fade*outletPower(s,port,now)*(j?Math.min(1,port[3]/pixel*(j===1?1.1:.55)):.9);
       const neck=Math.max(s.slen*.1,port[3]*3)*(1+.4*intensity);
       const path=wakePath,count=buildWakePath(t,j,now,p,pose.axes[0],neck,intensity,escort);
       let sx=0,sy=0,sz=0;
@@ -23550,6 +23605,7 @@ function drawTrails(now,planes){
     }
   }
   at=capitalJets(out,at,now,planes,pixelScale);
+  at=drawDistantWakes(out,at,now,pixelScale);
   at=fieldContour(out,at,now,planes,pixelScale);
   for(const q of streaks){
     const u=(now-q.t0)/q.life;if(u<0||u>=1)continue;
@@ -27462,7 +27518,7 @@ function cinemaStart(a,shot,live,now){
     (other===id||ships[id]?.squad>=0&&ships[id].squad===ships[other]?.squad));
   a.thread=carry(shot.subject)||carry(shot.partner)?(a.thread||0)+1:0;
   a.history.push({id:old,at:a.clock});a.history=a.history.filter(h=>a.clock-h.at<32);
-  a.battleShot=null;a.feature=null;a.lens=null;a.run=a.threat=null;a.changedAt=-Infinity;a.through=false;
+  a.panorama=null;a.battleShot=null;a.feature=null;a.lens=null;a.run=a.threat=null;a.changedAt=-Infinity;a.through=false;
   Object.assign(a,shot);a.index++;a.started=a.clock;a.payoff=null;a.blocked=0;a.crewSenses=null;
   const s=ships[a.subject];a.lastSide=s.side;a.heading=s.yaw||0;
   // Ride with a subject long enough to see what it is doing.
@@ -27473,12 +27529,16 @@ function cinemaStart(a,shot,live,now){
   }
   if(shot.hold)a.duration=shot.hold;
   a.until=a.clock+a.duration;a.kindAt[a.kind]=a.clock;
-  if(['arrival','all','top'].includes(a.kind))a.lastWide=a.clock;
+  if(a.panorama){
+    a.lastWide=a.clock;a.lastFleetSide=s.side;a.members=[];a.exchange=false;
+    return cinemaFleetLayout(a.panorama,now,0);
+  }
   a.alone=live.length===1;
   const other=ships[a.partner];
   a.exchange=!!other&&(a.kind==='duel'||a.kind==='capital');
   a.liftSign=other&&s.y-other.y>Math.hypot(s.x-other.x,s.z-other.z)*.24?-1:1;
   a.members=cinemaMembers(a.kind,s,ships[a.partner],live,now);cinemaGroup(a,now);
+  if(a.members.length&&['arrival','all','top'].includes(a.kind))a.lastWide=a.clock;
   // Keep opposing forces moving in opposite screen directions across cuts.
   const side=warLight.sunDir[2]>=0?1:-1;
   a.travel=s.side===0?side:-side;
@@ -27543,6 +27603,7 @@ function cinemaObstructed(a,eye,focus,live,now){
 }
 function cinemaCaption(){
   const a=actionCamera,s=ships[a?.subject];if(!a?.kind||!s)return 'Battle director';
+  if(a.panorama)return 'Fleet action';
   if(a.battleShot)return ({relief:'Relief inbound',counter:'Counterattack',strafe:'Attack run',stand:'Last stand',collision:'Impact',sever:'Hull breach'}[a.battleShot.kind]||'Pursuit')+' · '+(s.meta?.desig||raceShort(s.race));
   if(a.threat)return 'Incoming · '+(s.meta?.desig||raceShort(s.race));
   if(a.run)return (a.run.phase==='cover'?'Low pass':'Flyby')+' · '+(s.meta?.desig||raceShort(s.race));
@@ -28227,6 +28288,159 @@ function cinemaAncientCover(a,layout,live,now,hunter,target,hit){
   }
   return cost;
 }
+// Establish the two lines after the vanguard, then revisit them between close
+// engagements. A distant scout must not set the zoom for the entire battle.
+function cinemaFleetPlan(a,live,now){
+  const sides=[[],[]],centres=[[0,0,0],[0,0,0]],velocity=[0,0,0];
+  for(const s of live){
+    if(!s.arr||s.grace||s.reliefPending||s.cloaked||s.dead)continue;
+    const side=s.side,p=cinemaPosition(s,now);
+    sides[side].push({s,p});
+    for(let i=0;i<3;i++)centres[side][i]+=p[i];
+  }
+  const total=sides[0].length+sides[1].length;
+  if(total<32||sides.some(side=>side.length<5))return;
+  const wings=[];
+  for(const [side,group] of sides.entries()){
+    const mean=V.mul(centres[side],1/group.length);
+    for(const entry of group)entry.d=V.len(V.sub(entry.p,mean));
+    group.sort((x,y)=>x.d-y.d);
+    // Fit the body of each armada, giving both sides equal weight even if
+    // one navy has six times as many fighters as its opponent.
+    const n=Math.ceil(.78*group.length),mid=[0,0,0];
+    for(let i=0;i<n;i++){
+      const entry=group[i],v=trafficVelocity(entry.s);
+      for(let k=0;k<3;k++){mid[k]+=entry.p[k]/n;velocity[k]+=v[k]/(2*n);}
+    }
+    wings.push({mid,radius:group[n-1].d,anchor:group[0].s});
+  }
+  const near=ships[a.subject]?.side??0,own=wings[near],other=wings[1-near];
+  const from=V.sub(own.mid,other.mid),centre=V.lerp(own.mid,other.mid,.48);
+  const aspect=cvs.width/Math.max(1,cvs.height),portrait=aspect<1;
+  const span=V.len(from),radius=Math.max(450,(own.radius+other.radius)*.5);
+  const axis=span>350?Math.atan2(from[2],from[0]):near?0:Math.PI;
+  const extent=Math.max(1250,span*(portrait?1.06:.94),radius*(portrait?2.38:1.88));
+  const sign=a.lastFleetSide===near?-1:1;
+  const ty=Math.tan(.44),tx=ty*aspect;
+  let best=null,high=-Infinity;
+  // Score real hulls on screen at the cut, once. On a phone aim along the
+  // opposing lines so that the battle fills the long axis of the display.
+  for(const flank of (portrait?[.13,-.21,.45]:[1.27,-1.13,.62])){
+    for(const scale of [.84,1.23,1.64]){
+      const angle=axis+flank*sign,height=scale===1.23?.63:.39;
+      const plan={centre,velocity,angle,height,distance:extent*scale,sign,at:now,aspect};
+      const {eye}=cinemaFleetLayout(plan,now,0);
+      const f=V.norm(V.sub(centre,eye)),r=V.norm([-f[2],0,f[0]]),u=V.cross(r,f);
+      if(cinemaBlocked(eye,V.lerp(eye,centre,.32),null,null,live)||fieldHit(eye,centre)<1)continue;
+      const weight=[0,0],bins=new Float32Array(15);
+      let foreground=0;
+      for(const side of sides)for(const {s,p} of side){
+        const dx=p[0]-eye[0],dy=p[1]-eye[1],dz=p[2]-eye[2];
+        const z=dx*f[0]+dy*f[1]+dz*f[2];
+        if(z<=0)continue;
+        const x=(dx*r[0]+dz*r[2])/(z*tx),y=(dx*u[0]+dy*u[1]+dz*u[2])/(z*ty);
+        if(Math.abs(x)>.96||Math.abs(y)>.80)continue;
+        const size=s.slen/z,detail=Math.min(1,size*155);
+        weight[s.side]+=detail;
+        const bin=Math.floor((x+1)*1.5)+3*Math.floor((y+1)*2.5);
+        bins[bin]=Math.max(bins[bin],Math.min(1,size*40));
+        foreground=Math.max(foreground,size);
+      }
+      if(Math.min(...weight)<2)continue;
+      const score=Math.sqrt(weight[0]*weight[1])+Math.min(...weight)+
+        Math.sqrt(total)*(.35*bins.reduce((sum,x)=>sum+x,0)+Math.min(1,foreground*4)-Math.max(0,foreground-.42)*3);
+      if(score>high){high=score;best=plan;}
+    }
+  }
+  if(!best)return;
+  return {kind:'all',subject:own.anchor.id,partner:null,panorama:best,hold:3.65};
+}
+function cinemaFleetLayout(plan,now,progress){
+  const t=reducedMotion?0:progress*progress*(3-2*progress);
+  const angle=plan.angle+plan.sign*.13*t,h=plan.height+.055*t;
+  const range=plan.distance*(1-.11*t);
+  const focus=V.add(plan.centre,V.mul(plan.velocity,now-plan.at));
+  const out=[Math.cos(angle)*Math.cos(h),Math.sin(h),Math.sin(angle)*Math.cos(h)];
+  return {focus,eye:V.add(focus,V.mul(out,range)),far:range+sceneR*2};
+}
+// Prefer a pursuit looking into the battle, including a moment after the
+// cut. A head-on crossing can point into empty sky as soon as the ships pass.
+function cinemaBackdrop(s,t,live){
+  const v=trafficVelocity(s),w=trafficVelocity(t),ty=Math.tan(.44),tx=ty*cvs.width/cvs.height;
+  let score=0;
+  for(const seconds of [0,1.6]){
+    const p=V.add([s.x,s.y,s.z],V.mul(v,seconds)),q=V.add([t.x,t.y,t.z],V.mul(w,seconds));
+    const f=V.norm(V.sub(q,p)),r=V.norm([-f[2],0,f[0]]),u=V.cross(r,f);
+    let weight=0;
+    for(const ship of live){
+      if(ship===s||ship===t||!ship.arr||ship.grace)continue;
+      const dx=ship.x-p[0]+seconds*(ship.vx||0),dy=ship.y-p[1]+seconds*(ship.vy||0),dz=ship.z-p[2]+seconds*(ship.vz||0);
+      const z=dx*f[0]+dy*f[1]+dz*f[2];
+      if(z<40||Math.abs(dx*r[0]+dz*r[2])>z*tx||Math.abs(dx*u[0]+dy*u[1]+dz*u[2])>z*ty)continue;
+      weight+=Math.min(1,ship.slen*130/z);
+    }
+    score+=Math.log1p(weight);
+  }
+  return score;
+}
+// Carry a visible exchange out of the wide view. Prefer a ship on the
+// near side firing back into the formations, so the background survives
+// the cut and the eye has a hull to follow.
+function cinemaFleetExit(a,now){
+  const live=ships.filter(cinemaReady),links=cinemaExchanges(live,now);
+  const [f,r,u]=camBasis(),eye=[cam.ex,cam.ey,cam.ez],ty=Math.tan(.44),tx=ty*cvs.width/cvs.height;
+  const choices=[];
+  for(const [id,{other:t,weight}] of links){
+    const s=ships[id];
+    if(s.slen>350||s.grace||s.routing||s.wreckRun)continue;
+    const p=cinemaPosition(s,now),ray=V.sub(p,eye),z=V.dot(ray,f);
+    if(z<=0||z>a.panorama.distance*1.12)continue;
+    const x=V.dot(ray,r)/(z*tx),y=V.dot(ray,u)/(z*ty);
+    if(Math.abs(x)>.85||Math.abs(y)>.72)continue;
+    const course=V.norm(V.sub(cinemaPosition(t,now),p)),forward=V.dot(course,f);
+    if(forward<.34)continue;
+    const size=Math.min(1,65*s.slen/z);
+    const score=forward*4+size*2.5+V.dot(course,battleAI.bodyDirection(s,[1,0,0]))+
+      weight*.22-Math.abs(x)-Math.abs(y+.15)+(s.slen<100?1:0);
+    choices.push({score,s,t});
+  }
+  const shortlist=choices.sort((a,b)=>b.score-a.score).slice(0,10);
+  if(!shortlist.length)return;
+  for(const c of shortlist)c.score+=cinemaBackdrop(c.s,c.t,live);
+  const {s,t}=shortlist.sort((a,b)=>b.score-a.score)[0];
+  return cinemaStart(a,{kind:'chase',subject:s.id,partner:t.id,hold:5.8},live,now);
+}
+function cinemaFleetView(a,now,cut=false){
+  if(watchMode!=='action'||sel!=null||pilotId!=null||a.visit||a.aboard||replayState||
+     a.ancient?.index===a.index||a.pending?.priority>=3||a.feature||a.threat||a.payoff||a.run||a.battleShot||
+     liveSurfaceEvent(now)){
+    if(a.panorama){a.panorama=null;a.until=a.clock;}
+    return;
+  }
+  if(a.panorama){
+    const elapsed=a.clock-a.started;
+    if(winner!=null||a.panorama.aspect!==cvs.width/Math.max(1,cvs.height)||
+       elapsed>2&&ships.some(q=>q.foCharge&&!q.dead)){
+      a.panorama=null;a.until=a.clock;return;
+    }
+    if(elapsed>=a.duration){
+      const exit=cinemaFleetExit(a,now);
+      if(exit)return exit;
+      a.panorama=null;a.until=a.clock;return;
+    }
+    return cinemaFleetLayout(a.panorama,now,elapsed/a.duration);
+  }
+  if(!a.kind||ships.length<48||winner!=null||cinemaInteriorKind(a.kind)||a.clock<(a.fleetCheck??0))return;
+  const first=a.lastFleetSide==null;
+  if(first?(now-warT0<3.35||a.clock<3.35):a.clock-a.lastWide<15)return;
+  if(!cut&&a.clock-a.started<(first?1.6:3.3)&&a.clock<a.until)return;
+  a.fleetCheck=a.clock+.55;
+  if(ships.some(q=>q.foCharge&&!q.dead))return;
+  const live=ships.filter(cinemaReady);
+  const shot=cinemaFleetPlan(a,live,now);
+  if(!shot)return;
+  return cinemaStart(a,shot,live,now);
+}
 function updateActionCamera(now,dt){
   if(!Number.isFinite(warT0))return;
   dt=Math.max(0,Math.min(.15,dt));
@@ -28234,6 +28448,8 @@ function updateActionCamera(now,dt){
   const a=actionCamera;a.clock+=dt;
   const inStrike=a.ancient&&a.ancient.index===a.index&&!a.visit&&!a.aboard&&
     (ships[a.subject]?.foCharge||ships[a.subject]?.foEvent?.until>now);
+  const fleetView=!inStrike&&cinemaFleetView(a,now);
+  if(fleetView){cinemaShow(fleetView);return;}
   const view=!inStrike&&cinemaBattleShot(a,now,dt);
   if(view){cinemaShow(view);return;}
   const feature=!inStrike&&cinemaFeature(a,now,dt);
@@ -28432,6 +28648,10 @@ function updateActionCamera(now,dt){
   let layout;
   if(cut){
     live??=ships.filter(q=>q&&!q.dead&&q.vao&&!q.reliefPending&&!q.cloaked);if(!live.length)return;
+    // An event, death or flyby can hand the director a natural cut before
+    // the normal hold expires. Use it when the fleet view is already due.
+    const wide=automatic&&!ancient&&cinemaFleetView(a,now,true);
+    if(wide){cinemaShow(wide);return;}
     let shot=vanguardShot(a,live,now);
     if(!shot&&a.aboard){
       shot=crewShot(a,s,live,now);
