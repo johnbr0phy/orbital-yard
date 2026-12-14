@@ -15,8 +15,8 @@
  // An optional second excitation [delay, strength] gives each family its own rhythm.
  const SHOT_SHAPES={
   laser:{duration:.145,body:343,sweep:[2260,730,.021],edge:3910,width:.0055,decay:.036,mix:[.18,.35,.15]},
-  pulse:{duration:.132,body:218,sweep:[810,470,.012],edge:2060,width:.006,decay:.028,mix:[.245,.33,.16],second:[.033,.76],gap:.72},
-  kinetic:{duration:.13,body:192,sweep:[780,740,.007],edge:3210,width:.0013,decay:.029,mix:[.29,.22,.24],second:[.047,.47],gap:.52},
+  pulse:{duration:.163,body:218,sweep:[810,470,.012],edge:2060,width:.006,decay:.028,mix:[.245,.33,.16],second:[.033,.76],gap:.72},
+  kinetic:{duration:.191,body:192,sweep:[780,740,.007],edge:3210,width:.0013,decay:.029,mix:[.29,.22,.24],second:[.047,.47],gap:.52},
   plasma:{duration:.34,body:238,sweep:[387,925,.051],edge:1490,width:.0038,decay:.084,mix:[.28,.29,.12],second:[.066,.43]},
   organic:{duration:.31,body:308,sweep:[1320,420,.043],edge:1820,width:.0015,decay:.062,mix:[.16,.38,.1],second:[.052,.57],gap:.38},
   phaser:{duration:.32,body:450,sweep:[575,1120,.048],edge:2320,width:.009,decay:.086,mix:[.18,.29,.1]},
@@ -454,46 +454,97 @@
    }catch(e){}
    const m={peak,onset,data};META.set(b,m);return m;
   }
-  // A strike travelling down a taut wire. The top partials arrive first
-  // and lose energy much more quickly than the lower, bent return. A second
-  // tap and a short, filtered reflection are baked into the same mono voice.
-  // Frequency in Hz, bend and decay in ms, return delay in ms.
+  // Two dispersive returns from a struck wire. A ragged, hot leading edge,
+  // then a much darker slap with a different travel time on each take.
+  // Initial and settled Hz, bend and damping ms, slap ms, amount, mode ratio.
   const WIRE={
-   interceptor:[1820,255,18,41,19,.58,1.57],
-   attack:     [2860,514,14,53,36,.24,2.07],
-   quad:       [2040,332,11,47,43,.77,1.86],
-   heavy:      [1280,141,29,73,56,.35,1.47],
-   broadside:  [1810,237,20,64,58,.61,2.13]
+   interceptor:[2030,237,15,36,23,.54,1.57],
+   attack:     [3090,475,12,38,34,.21,2.07],
+   quad:       [2180,304,11,41,43,.76,1.86],
+   heavy:      [1510,133,23,52,58,.33,1.47],
+   broadside:  [2010,215,17,49,62,.57,2.13]
   };
   function wireStrike(d,sr,model,scale,rand){
    const [high,low,bend,damp,delay,answer,ratio]=WIRE[model];
    const dt=1000/(sr*scale),tau=2*Math.PI/sr;
-   const pitch=tau*(1+.026*rand())/scale,base=low*pitch,fall=Math.exp(-dt/bend);
-   const release=Math.exp(-dt/damp),loss=Math.exp(-dt/(damp*.49)),sharp=Math.exp(-dt/6);
-   const ret=Math.round(delay*(1+.035*rand())/dt),bounce=Math.round((delay+31)/dt);
-   let sweep=(high-low)*pitch,body=0,wire=0,edge=0,air=0,env=1,top=1,bite=1;
+   const pitch=tau*(1+.045*rand())/scale,base=low*pitch,fall=Math.exp(-dt/(bend*(1+.12*rand())));
+   const release=Math.exp(-dt/damp),loss=Math.exp(-dt/(damp*.58)),sharp=Math.exp(-dt/7);
+   const ret=Math.round(delay*(1+.09*rand())/dt),speed=.86+.08*rand();
+   const rough=1-Math.exp(-dt*3.4),brightness=1-Math.exp(-dt*14);
+   let sweep=(high-low)*pitch,body=0,wire=0,edge=0,air=0,grain=0,env=1,top=1,bite=1;
    const ceiling=tau*sr*.42;
    for(let i=0;i<d.length;i++){
-    const f=base+sweep;
+    // Let the original transient modulate the wire. This roughens the
+    // pitch around the initial crack while the lower modes settle.
+    grain+=rough*(d[i]-grain);
+    const f=(base+sweep)*(1+.32*grain);
     body+=Math.min(ceiling,f);
     wire+=Math.min(ceiling,ratio*f+sweep*.32*bite);
     edge+=Math.min(ceiling,base*3.23+sweep*1.73);
     const zing=Math.sin(wire);
-    const buzz=Math.sin(body+zing*(.51*top+.9*bite))+.48*top*zing+.26*top*Math.sin(edge);
-    // Keep a little recorded grit under the pitch. The return travels
-    // through a darker path and spreads out in time.
-    air+=Math.min(1,14600/sr)*((i>=ret?d[i-ret]:0)-air);
-    const ring=air*answer*(i<ret*2?1:.38)+(i>=bounce?d[i-bounce]*.16:0);
-    const gate=Math.min(1,i*dt/1.2)*Math.min(1,(d.length-1-i)*dt/38);
-    d[i]=d[i]*(.27+.16*bite)+gate*(.69*env*buzz+ring);
+    const buzz=Math.sin(body+zing*(.66*top+1.23*bite)+.86*grain)+.57*top*zing+.39*top*Math.sin(edge);
+    // A separate read head stretches the reflection, avoiding a fixed
+    // comb tone. Limit feedback to the first return and a quiet scatter.
+    const at=(i-ret)*speed,j=Math.floor(at);
+    const reflected=j<0?0:d[j]+(d[j+1]-d[j])*(at-j);
+    air+=brightness*(reflected-air);
+    const ring=air*answer*(1-.76*smooth(-4,4,(j-ret)*dt));
+    const gate=Math.min(1,i*dt/.86)*Math.min(1,(d.length-1-i)*dt/38);
+    d[i]=d[i]*(.81+.18*bite)+gate*(.51*env*buzz+ring);
     sweep*=fall;env*=release;top*=loss;bite*=sharp;
    }
+  }
+  // Mechanical response of the mount. Two damped modes also carry the
+  // thump above the phone speaker's low cut. Keep the return in the same
+  // buffer as the transient so both cross the sound field together.
+  // [fundamental Hz, mode ratio, decay ms, drive, reflection delay ms]
+  const MOUNT={
+   laser:  [181,2.62,20,.215,10],
+   pulse:  [211,2.28,14,.25, 7],
+   kinetic:[131,3.84,27,.39,13],
+   rail:   [107,4.32,30,.48,18],
+   plasma: [166,2.19,38,.31,23],
+   organic:[162,2.63,26,.27,17],
+   arc:    [203,2.43,15,.31, 6]
+  };
+  function mountResponse(d,sr,style,shape,scale,second,rand){
+   const [hz,ratio,decay,level,delay]=MOUNT[style];
+   const dt=1000/(sr*scale),weight=scale>1.2?1.24:1;
+   const rate=2*Math.PI*hz*(.8+.2*shape.body/240)*(1+.08*rand())/(sr*scale);
+   const damp=Math.exp(-dt/(decay*weight)),bright=Math.exp(-dt/17),fall=Math.exp(-dt/6);
+   const early=Math.round(delay*(1+.18*rand())/dt),late=Math.round(early*(2.9+.42*rand()));
+   const cutoff=1-Math.exp(-dt*9),rise=1-Math.exp(-dt*.55);
+   let p=0,q=0,body=0,edge=0,bend=1,air=0,open=0,drive=1,peak=0;
+   for(let i=0;i<d.length;i++){
+    if(i===second){drive=shape.second[1]*.55;bend=.5;}
+    // Excite the return over the same short ramp as the first hit.
+    body+=rise*drive;edge+=rise*drive;drive*=1-rise;
+    p+=rate*(1+1.45*bend);
+    q+=rate*ratio*(1+.64*bend);
+    const thud=level*(Math.sin(p)*body*.74+Math.sin(q)*edge);
+    const reflection=(i>=early?d[i-early]*.23:0)-(i>=late?d[i-late]*.14:0);
+    air+=cutoff*(reflection-air);
+    const end=Math.min(1,(d.length-i-1)*dt/29);
+    d[i]=(d[i]+open*(thud+air))*end*end;
+    // Round a loud return against this take's first attack. A later
+    // burst of recorded material should never overwhelm the initial crack.
+    const mag=Math.abs(d[i]);
+    if(i<sr*.021)peak=Math.max(peak,mag);
+    else if(peak>0&&mag>peak*.7){
+     const over=mag/peak-.7;
+     d[i]*=peak*(.7+over/(1+over/.28))/mag;
+    }
+    open+=rise*(1-open);body*=damp;edge*=bright;bend*=fall;
+   }
+   return peak;
   }
   // The fleets that share a projectile family still have different
   // resonators, rhythms and tone contours when no recordings have loaded.
   const ARTICULATION={
    1:{plasma:{sweep:[510,1270,.067],second:[.089,.5]}},
+   2:{pulse:{body:282,sweep:[2480,815,.012],width:.004,second:[.027,.46]}},
    3:{kinetic:{body:138,sweep:[920,340,.019],second:[.062,.58]}},
+   4:{pulse:{body:178,sweep:[690,1030,.026],width:.012,second:[.058,.73]}},
    7:{pulse:{sweep:[1530,965,.023],width:.012,second:[.041,.53]}},
    8:{pulse:{sweep:[492,1670,.035],second:[.023,.9]}},
    9:{pulse:{body:164,sweep:[790,390,.011],second:[.049,.77]}},
@@ -530,15 +581,19 @@
    const recGain=m&&m.peak>1e-5?Math.min(2,.62/m.peak):0,hitGain=hit&&hit.peak>1e-5?Math.min(2,.47/hit.peak):0;
    let seed=(num(fleet,0)*733+take*7919+Math.round(recGain*31991+hitGain*15371)+style.split('').reduce((a,c)=>a+c.charCodeAt(0)*37,193))>>>0;
    const rand=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/2147483648-1;};
+   const mount=MOUNT[style];
+   // Let the fleet and contact recordings travel at independent speeds.
+   // Capitals slow both down. Shorten the shared high-frequency crack.
+   const recRate=mount?(.95+.096*rand())/weight:1,hitRate=mount?(.84+.13*rand())/weight:1;
    const pitch=(.91+(num(fleet,0)%9)*.022+.016*rand())/weight;
    // State-variable filters ring sympathetically with the attack. Normalise
    // their drive by bandwidth so changing the sample rate keeps the same body.
    const coeff=hz=>2*Math.sin(Math.PI*Math.min(.27,hz*pitch/sr));
    const decay=seconds=>Math.exp(-1/(seconds*weight*sr));
    const body=coeff(shape.body),mid=coeff(shape.sweep[1]),edge=coeff(shape.edge);
-   const lowD=decay(.005),midD=decay(shape.width),highD=decay(.00055);
+   const lowD=decay(mount?.0036:.005),midD=decay(mount?Math.min(.006,shape.width):shape.width),highD=decay(.00055);
    const lowIn=Math.sqrt(2*(1-lowD)),midIn=Math.sqrt(2*(1-midD)),highIn=Math.sqrt(2*(1-highD));
-   const bendD=decay(shape.sweep[2]),bodyD=decay(shape.decay),snapD=decay(.008),recordD=decay(shape.duration*.32);
+   const bendD=decay(shape.sweep[2]),bodyD=decay(shape.decay),snapD=decay(.008),recordD=decay(shape.duration*(mount?.37:.32));
    const second=shape.second?Math.round(sr*shape.second[0]*weight*(1+.055*rand())):-1;
    const gap=shape.gap||0,close=sr*.014*weight,open=sr*.002*weight;
    const rise=1-decay(.00038),snapGain=hitGain?.88:1,colour=1-Math.exp(-2*Math.PI*5750/sr);
@@ -551,8 +606,8 @@
     const snap=strike+echo;
     const t=i/sr,attack=Math.min(1,t/.00065),tail=Math.min(1,(d.length-1-i)/(.027*sr));
     let rec=0,contact=0;
-    if(recGain){const at=(m.onset+t)*rs,j=Math.floor(at),k=at-j;rec=((input[j]||0)*(1-k)+(input[j+1]||0)*k)*recGain;}
-    if(hitGain){const at=(hit.onset+t)*hs,j=Math.floor(at),k=at-j;contact=((hit.data[j]||0)*(1-k)+(hit.data[j+1]||0)*k)*hitGain;}
+    if(recGain){const at=(m.onset+t*recRate)*rs,j=Math.floor(at),k=at-j;rec=((input[j]||0)*(1-k)+(input[j+1]||0)*k)*recGain;}
+    if(hitGain){const at=(hit.onset+t*hitRate)*hs,j=Math.floor(at),k=at-j;contact=((hit.data[j]||0)*(1-k)+(hit.data[j+1]||0)*k)*hitGain;}
     // Retain the fleet voice, but give the shared physical layer and its
     // upper harmonics a shorter life. Only filtered texture reaches the mix.
     const grain=rand(),excite=grain*bodyEnv,point=mid+bend;
@@ -560,18 +615,18 @@
     centre+=point*cb;cb=midD*cb-point*centre+excite*midIn;
     hi+=edge*hb;hb=highD*hb-edge*hi+grain*highIn;
     const ring=(lb*bass+cb*voice)*(.68+.25*snap)+hb*bright*(snap*snapGain+.19*bodyEnv);
-    const texture=rec*recEnv+contact*(.68*recEnv+.32*snap);
+    const texture=mount?rec*recEnv*1.23+contact*(.35*recEnv+.92*snap):rec*recEnv+contact*(.68*recEnv+.32*snap);
     air+=colour*(texture-air);warm+=colour*(air-warm);
     // Pull the first pulse down just before a second strike, including
     // the recordings. Otherwise a full-level take fills that gap.
     const notch=gap&&i<second?gap*smooth(0,close,close+i-second)*smooth(0,open,second-i):0;
-    d[i]=(ring+warm)*attack*tail*tail*(1+.42*strike+.24*echo)*(1-notch);
-    pk=Math.max(pk,Math.abs(d[i]));
+    d[i]=(ring*(mount?.79:1)+warm)*attack*tail*tail*(1+.42*strike+.24*echo)*(1-notch);
+    if(!mount)pk=Math.max(pk,Math.abs(d[i]));
     bend*=bendD;bodyEnv*=bodyD;bounce*=snapD;strike*=snapD;recEnv*=recordD;
    }
-   if(model){
-    wireStrike(d,sr,model,weight,rand);
-    pk=0;for(let i=0;i<d.length;i++)pk=Math.max(pk,Math.abs(d[i]));
+   if(mount){
+    if(model)wireStrike(d,sr,model,weight,rand);
+    pk=mountResponse(d,sr,style,shape,weight,second,rand);
    }
    // Round only the crests. A little third harmonic keeps low notes present
    // on small speakers, while every take leaves the same headroom for the mix.
@@ -1090,9 +1145,24 @@
   }
 
   // ---- weapons ----
-  // A shot is a short-lived emitter at the muzzle. Near (inside 35% of its hearing radius) it
-  // plays the crisp recording; further out, the thumpier far one. Takes are picked at random with
-  // a little pitch and gain variation, so no two shots are identical.
+  // A simultaneous row of barrels reads as one volley. Close ships keep
+  // their individual rhythm. Group less distinct fire by fleet at distance.
+  // The pilot and close passes have separate keys from the distant volleys.
+  function admitShot(style,fleet,big,d,R,ref,o){
+   let key=null;
+   if(MOUNT[style]){
+    const far=d>=.38*R,group=!o.own&&!o.hero&&d>ref*1.45,t=clock();
+    if(group)key='salvo:'+fleet+':'+(far?'far':'middle');
+    else if(o.ship!=null)key=(o.own?'pilot:':'ship:')+o.ship+':'+style;
+    const last=BURST.get(key);
+    const gap=group?(far?.286:big?.135:.158):o.own?.038:big?.115:.073;
+    // Keep a distant voice out of the first few frames of a closer attack.
+    if(last!=null&&t-last<gap||group&&DIRECT.weapons.some(e=>e.near&&t-e.t<(far?.082:.024))){
+     stats.directed++;stats.dropped++;return false;
+    }
+   }else if(o.ship!=null)key='gun:'+o.ship+':'+(o.barrel??style);
+   return direct('weapons',{d,R},key,o.own?2:big?1:0);
+  }
   function shot(style,x,y,z,fleet,size,g=1,o={}){
    if(!running())return false;
    style=({bio:'organic',shell:'kinetic',flak:'kinetic',ion:'arc'})[o.category]||SHOT_SHAPES[o.category]&&o.category||style;
@@ -1102,17 +1172,18 @@
    const near=kind==='beam'?'beam-'+fleet:'shot-'+fleet,farR=kind==='beam'?'beamfar-'+fleet:'shotfar-'+fleet;
    const R=range(kind==='beam'?'beam':'gun',size),dx=x-L.x,dy=y-L.y,dz=z-L.z,d=Math.hypot(dx,dy,dz);
    if(!o.own&&d>=R){stats.culled++;return false;}
-   const big=num(size,20)>=180;
-   if(!direct('weapons',{d,R},o.ship==null?null:'gun:'+o.ship+':'+(o.barrel??style),o.own?2:big?1:0))return false;
+   const big=num(size,20)>=180,ref=38+5*Math.sqrt(Math.max(1,num(size,20)));
+   if(!admitShot(style,fleet,big,d,R,ref,o))return false;
    const u=d/R,special=['weapon-'+style+'-'+fleet,'weapon-'+style].find(has);
    const role=special||(kind==null?(has(style)?style:null):u>.38&&has(farR)?farR:has(near)?near:(has(style)?style:null));
    const freshRole=/^(kinetic|rail)$/.test(style)?'combat-cannon':'combat-pulse',physical=has(freshRole)?pick(SMP[freshRole]):null;
    const buf=dischargeBuffer(style,size,fleet,role?pick(SMP[role]):null,role?0:Math.floor(Math.random()*3),physical,o.hero);
    if(!buf)return weapon(style,x,y,z,g,fleet,size);
-   // The longer wire returns carry more energy than a single impact.
-   // Preserve the initial snap without burying nearby engines in a volley.
-   const trim=style==='laser'&&(fleet===5||fleet===6)?big?.69:o.hero?.82:.91:1;
-   emitter('w'+(++seq),{bus:'weapons',role:role||style,freshRole:physical?freshRole:null,buf,x,y,z,vx:0,vy:0,vz:0,R,ref:38+5*Math.sqrt(Math.max(1,num(size,20))),level:1+(big?.65:0),prio:o.own?1:big?.7:0,gain:trim*clamp(num(g,1),0,2)*(o.own?.83:1.12)*(big?1.13:1)*jit(1,.07),rate:jit(big?.94:1,.025),dur:buf.duration||.4,inside:!!o.own,cut:o.own?11000:18000,release:.025});
+   // The first attack carries the weight. Distant volleys lose their
+   // sharp edge before the general air filter closes in the final stretch.
+   const trim=style==='laser'&&(fleet===5||fleet===6)?big?.94:1.08:1;
+   const cut=o.own?11000:MOUNT[style]?18000-15700*smooth(.045,.49,u):18000;
+   emitter('w'+(++seq),{bus:'weapons',role:role||style,freshRole:physical?freshRole:null,buf,x,y,z,vx:0,vy:0,vz:0,R,ref,level:1+(big?.65:0),prio:o.own?1:big?.7:0,gain:trim*clamp(num(g,1),0,2)*(o.own?.83:1.12)*(big?1.13:1)*jit(1,.07),rate:jit(big?.94:1,MOUNT[style]?.055:.025),dur:buf.duration||.4,inside:!!o.own,cut,release:.025});
    stats.transients++;
    if(d<100||o.own)duck(['engines','ambience'],.78,.035,.085);
    return true;

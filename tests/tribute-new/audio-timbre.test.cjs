@@ -169,3 +169,36 @@ test('near misses peak at the predicted crossing, with or without a long recordi
   assert.ok(!a.whizz(0,0,-800,10,0,0,.25,false,6));
  }
 });
+
+test('fighter wire falls at least 20 dB by 100–150 ms with a silent recording',()=>{
+ for(const sampleRate of [32000,44100,48000]){
+  const context={sampleRate,currentTime:0,createBuffer:buffer},a=Audio.create({context,output:'phone'});
+  const silent=buffer(1,.2*sampleRate,sampleRate);
+  a.unlock();a.useSamples({'shot-5':silent,'shot-6':silent});
+  for(const fleet of [5,6]){
+   context.currentTime++;
+   assert.ok(a.shot('laser',0,0,-30,fleet,14));
+   const b=[...a._debug.EM.values()].at(-1).buf;
+   assert.ok(power(b,.005,.015)>100*power(b,.1,.15),'wire '+fleet+' at '+sampleRate);
+  }
+ }
+});
+
+test('simultaneous barrels share a discharge while a separate close ship and pilot stay audible',()=>{
+ const context={sampleRate:32000,currentTime:0,createBuffer:buffer,createGain:()=>({gain:{}})};
+ const a=Audio.create({context,quality:'Low',output:'phone'});a.unlock();
+ const fire=(ship,barrel,d,own=false)=>a.shot('laser',0,0,-d,5,14,.8,{ship,barrel,own});
+ assert.ok(fire(1,0,860));
+ assert.equal(fire(2,0,860),false,'distant ships from one fleet share a volley');
+ assert.ok(fire(1,0,30),'a close pass cuts through the distant volley');
+ assert.equal(fire(1,1,30),false,'a paired barrel shares the same attack');
+ assert.ok(fire(2,1,30));
+ assert.ok(fire(1,1,30,true));
+ assert.equal(a.stats().transients,4);
+ context.currentTime+=.1;
+ assert.ok(fire(1,1,30),'the next burst speaks again');
+ context.currentTime+=.22;
+ assert.ok(fire(3,0,860));
+ a.beginBattle([]);
+ assert.ok(fire(3,0,860),'restart releases the previous fleet’s volley');
+});
