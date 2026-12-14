@@ -641,8 +641,8 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <div id="menuBackdrop" hidden aria-hidden="true"></div>
 <div class="hud" id="brand">
   <div class="t">ORBITAL YARD — THE TRIBUTE WAR</div>
-  <div class="s"><a href="index.html">&larr; the yard</a> · every fleet we grew up with · <a href="tribute-new-models.html?v=navy-1">ship study</a> · <a href="tribute-new-crew.html">captains</a> · <a href="https://github.com/johnbr0phy/orbital-yard" target="_blank" rel="noopener">GitHub</a> · <a href="https://x.com/JohnBr0" target="_blank" rel="noopener">@JohnBr0</a></div>
-  <div class="s2"><a href="index.html">&larr; the yard</a> · <a href="tribute-new-models.html?v=navy-1">ship study</a> · ★ heroes</div>
+  <div class="s"><a href="index.html">&larr; the yard</a> · every fleet we grew up with · <a href="tribute-new-models.html?v=freighter-1">ship study</a> · <a href="tribute-new-crew.html">captains</a> · <a href="https://github.com/johnbr0phy/orbital-yard" target="_blank" rel="noopener">GitHub</a> · <a href="https://x.com/JohnBr0" target="_blank" rel="noopener">@JohnBr0</a></div>
+  <div class="s2"><a href="index.html">&larr; the yard</a> · <a href="tribute-new-models.html?v=freighter-1">ship study</a> · ★ heroes</div>
 </div>
 <div class="hud" id="stat"></div>
 <div class="hud" id="wasd"><b>W</b><b>A</b><b>S</b><b>D</b> fly &nbsp;·&nbsp; <b>Q</b><b>E</b> climb &amp; dive</div>
@@ -2801,12 +2801,13 @@ function shipMeshQ(ship,q){
     }
   }
   const mesh={t:new Float32Array(T),tris:T.length/9};
-  // Only a living mesh needs an anatomical label per vertex.
+  // Part finishes share a compact byte stream. Values 1–5 identify living
+  // tissues and 10–19 carry the freighter's materials, even after welding.
   // The triangle ranges already exist for damage, so no second tessellation.
   const cuts=ship.cutList;
-  if(cuts?.some(c=>c.part.bio)){
+  if(cuts?.some(c=>c.part.bio||c.part.finishId)){
     const bio=mesh.bio=new Uint8Array(T.length/3);
-    for(let j=0;j<cuts.length;j++)bio.fill(cuts[j].part.bio||0,cuts[j].start,cuts[j+1]?.start??bio.length);
+    for(let j=0;j<cuts.length;j++)bio.fill(cuts[j].part.bio||cuts[j].part.finishId||0,cuts[j].start,cuts[j+1]?.start??bio.length);
   }
   return mesh;
 }
@@ -11910,95 +11911,149 @@ var buildImperialHero=function(){
    Haynes YT-1300: 34.75 × 25.61 × 8.27. Two saucers, a rim of light,
    the cockpit a lie to starboard. */
 var buildRebelHero=function(){
-  const parts=[];
-  /* lower plate — a bowl, not a coin. Poles closed so the top isn't a well. */
-  parts.push({k:"lathe",c:[0,-1.88,0],axis:[0,1,0],prof:[
-    [-1.27,0.32],[-1.14,3.4],[-0.92,8.0],[-0.50,11.25],[-0.08,12.15],
-    [0.52,12.15],[1.02,11.95],[1.16,11.10]]});
-  /* upper plate, the twin */
-  parts.push({k:"lathe",c:[0,1.88,0],axis:[0,1,0],prof:[
-    [-1.16,11.10],[-1.02,11.95],[-0.52,12.15],[0.08,12.15],
-    [0.50,11.25],[0.92,8.0],[1.14,3.4],[1.27,0.32]]});
-  /* inset core — holds the plates; leaves the rim as a dark slot */
-  parts.push({k:"lathe",c:[0,0,0],axis:[0,1,0],prof:[
-    [-0.82,6.5],[-0.22,8.45],[0.22,8.45],[0.82,6.5]]});
-  /* freight mouth between the mandibles */
-  parts.push({k:"box",c:[10.35,0,0],u:[2.05,0,0],v:[0,0.70,0],w:[0,0,1.12]});
-  /* mandible shoulders — square the saucer off where the forks grow */
-  const sh={k:"box",c:[9.55,0,2.20],u:[2.55,0,0],v:[0,0.92,0],w:[0,0,1.38]};
-  parts.push(sh);parts.push(heroMir(sh));
-  /* mandibles: tapered forks, tips pin length at 34.75.
-     Vadim2020 77339bd / ILM: they thin to a blade, not a box. */
-  const manSec=(x,y,z,hw,hh)=>({pts:[
-    [x,y-hh,z+hw],[x,y-hh,z-hw],[x,y+hh,z-hw],[x,y+hh,z+hw]]});
-  const man={k:"loft",sec:[
-    manSec(8.4,0,2.22,1.28,0.98),
-    manSec(15.0,0,2.70,0.85,0.58),
-    manSec(22.35,0,3.15,0.50,0.32)]};
-  parts.push(man);parts.push(heroMir(man));
-  /* offset cockpit — tube along the starboard rim, globe pins the beam */
-  parts.push({k:"box",c:[5.2,0.52,11.15],u:[2.6,0,0],v:[0,0.58,0],w:[0,0,0.78]});
-  parts.push({k:"capsule",a:[2.4,0.56,10.75],b:[8.20,0.64,11.50],r:0.86});
-  parts.push({k:"sphere",c:[8.72,0.66,12.51],r:0.95});
-  parts.push({k:"tube",a:[1.2,0.40,9.4],b:[2.6,0.54,10.65],r1:1.15,r2:0.88});
-  /* B-29 wraparound greenhouse — faceted panes, not a disc. ILM cockpit set. */
-  parts.push({k:"panel",pts:[
-    [9.28,1.18,12.18],[9.42,0.28,12.18],[9.42,0.28,12.82],[9.28,1.18,12.82]
-  ],n:[1,0.08,0],th:0.035});
-  parts.push({k:"panel",pts:[
-    [9.10,1.12,12.78],[9.28,1.18,12.82],[9.42,0.28,12.82],[9.18,0.22,12.95]
-  ],n:[0.55,0.05,0.83],th:0.030});
-  parts.push({k:"panel",pts:[
-    [9.10,1.12,12.22],[9.18,0.22,12.08],[9.42,0.28,12.18],[9.28,1.18,12.18]
-  ],n:[0.55,0.05,-0.83],th:0.030});
-  parts.push({k:"box",c:[9.32,0.78,12.50],
-    u:[0.08,0.03,0],v:[0,0.36,0],w:[0,0,0.045]});
-  /* AG-2G quad dishes, dorsal and ventral — they wear the Haynes height */
-  const ag2g=(ySgn)=>{
-    const y0=3.58*ySgn, ax=ySgn>0?[0,1,0]:[0,-1,0];
-    parts.push({k:"tube",a:[1.70,2.85*ySgn,0],b:[1.70,3.42*ySgn,0],r1:0.58,r2:0.70});
-    parts.push({k:"lathe",c:[1.70,y0,0],axis:ax,prof:[
-      [0,0.55],[0.08,1.28],[0.22,1.42],[0.40,1.35],[0.555,0.40]]});
-    for(const d of [[0.46,0.46],[0.46,-0.46],[-0.46,0.46],[-0.46,-0.46]]){
-      const tip=[1.70+d[0]*1.18,y0+0.48*ySgn,d[1]*1.18];
-      parts.push({k:"tube",a:[1.70+d[0],y0+0.06*ySgn,d[1]],
-        b:tip,r1:0.060,r2:0.038});
+  const parts=[],mz=[],exhaust=[],up=[0,1,0],forward=[1,0,0];
+  const turn=(finishId,c,axis,prof)=>parts.push({k:"lathe",finishId,c,axis,prof});
+  const strut=(finishId,a,b,r1,r2=r1)=>parts.push({k:"tube",finishId,a,b,r1,r2});
+  const block=(finishId,c,x,y,z)=>parts.push({
+    k:"box",finishId,c,u:[x,0,0],v:[0,y,0],w:[0,0,z],structural:finishId===19});
+  const sweep=(finishId,sections,cap0=true,cap1=true)=>parts.push({
+    k:"loft",finishId,sec:sections.map(pts=>({pts})),cap0,cap1});
+  const plate=(finishId,pts,side=1,th=.09)=>parts.push({k:"panel",finishId,pts,n:[0,side,0],th});
+  const polar=(angle,r,h)=>[r*Math.cos(angle),h,r*Math.sin(angle)];
+
+  // The dark service deck sits between two shallow, stepped saucers.
+  turn(11,[0,0,0],up,[[-.68,11.91],[.68,11.91]]);
+  for(const side of [-1,1]){
+    const axis=[0,side,0];
+    turn(10,[0,0,0],axis,[[.54,12.25],[.92,12.35],[1.18,11.95],[2.26,3.3],[2.34,2.1]]);
+    // Radial armour follows the slope from the centre to the outer knuckle.
+    for(const [a,b,r,t,id] of [
+      [1.89,2.08,5.4,11.6,18],[2.1,2.27,7.3,10.9,15],[2.31,2.44,4.8,11.4,16],
+      [-2.36,-2.18,5.2,11.7,18],[-2.14,-1.94,8.6,11.7,16],[-1.25,-.97,5,10,18],
+      [-.94,-.78,7.5,11.5,15],[.85,1.04,4.4,10.8,16],[2.8,3,10.6,11.85,18],
+      [3.32,3.47,10.6,11.85,16]]){
+      const pt=(u,d)=>polar(u,d,side*(2.715-.125*d));
+      plate(id,[pt(a,r),pt(a,t),pt(b,t),pt(b,r)],side);
+    }
+    // Both access trunks swell into octagonal shoulders at the berthing ports.
+    const dock=(z,w,h)=>[[-w,-h*.52],[-w*.7,-h],[w*.7,-h],[w,-h*.52],
+      [w,h*.52],[w*.7,h],[-w*.7,h],[-w,h*.52]].map(([x,y])=>[x+.5,y,z*side]);
+    sweep(10,[dock(1.5,2.75,2.45),dock(8.8,2.05,1.95),dock(11.9,1.55,1.45)]);
+    const port=[.5,0,0],out=[0,0,side];
+    turn(16,port,out,[[11.55,1.32],[12.18,1.47],[12.805,1.29],[12.805,1.04],[12.56,1.01]]);
+    turn(11,port,out,[[12.5,1.05],[12.61,1.03]]);
+    turn(12,port,out,[[12.59,.79],[12.66,.72]]);
+    for(const x of [-.26,1.26])strut(16,[x,2.39,2*side],[x,1.86,9.45*side],.11);
+    // Recessed cargo rails span the complete fork, right up to the end caps.
+    const fork=(x,l,r,y,h)=>[[x,y-h,l*side],[x,y-h,r*side],[x,y+h,r*side],[x,y+h,l*side]];
+    sweep(11,[fork(4,1.38,11,0,.77),fork(22.23,1.38,4.64,0,.62)]);
+    for(const face of [-1,1]){
+      sweep(10,[fork(3.8,1.27,11.32,face*1.06,.58),fork(9.8,1.27,9.13,face*1.13,.66),
+        fork(20.95,1.27,5.27,face*.82,.4),fork(22.35,1.27,4.79,face*.65,.25)]);
+      const skin=(id,x,end,z,w)=>{
+        const p=(l,d)=>[l,face*(2.31-l*.051),d*side];
+        plate(id,[p(x,z),p(end,z),p(end,z+w),p(x,z+w+(end-x)*.3)],face,.115);
+      };
+      skin(18,10,13.6,1.47,2.88);
+      skin(18,16.45,20.6,1.49,1.48);
+      if(face<0)continue;
+      skin(side>0?15:16,13.85,16.1,1.52,1.6);
+      skin(side<0?15:16,17.6,19.8,3.52,1.46);
+      for(const [x,z,r] of [[12.5,6.08,1.09],[17.25,4.49,.79]]){
+        const c=[x,2.4-.051*x,side*z],n=V.norm([.051,1,0]);
+        turn(16,c,n,[[-.17,r],[.11,r],[.11,.84*r],[.01,.83*r]]);
+        turn(11,c,n,[[-.05,.83*r],[.034,.83*r]]);
+      }
+    }
+    for(let j=0;j<5;j++){
+      const x=11+j*2.42,z=12.4-.35*x;
+      block(j===2?15:16,[x,0,z*side],.26,.56,.26);
+      block(12,[x,0,1.4*side],.34,.6,.16);
+    }
+    strut(16,[10,.06,8.87*side],[22,.06,4.68*side],.1);
+    block(12,[22.22,0,3.02*side],.1,.37,1.54);
+    block(19,[22.30,0,3.92*side],.05,.14,.37);
+    // The paired centre housings retain the ship's eight original sockets.
+    const hub=[1.7,0,0];
+    turn(16,hub,axis,[[2.06,3.04],[2.46,2.9],[2.66,2.45]]);
+    turn(11,hub,axis,[[2.62,2.17],[2.81,2.17]]);
+    turn(18,hub,axis,[[2.76,1.99],[3.05,1.82],[3.28,1.13]]);
+    turn(11,hub,axis,[[3.26,.94],[3.37,.83]]);
+    block(16,[1.7,side*3.36,0],.32,.13,1.06);
+    block(18,[1.7,side*3.48,0],.21,.09,.68);
+    for(const dx of [-.46,.46])for(const dz of [-.46,.46]){
+      const tip=[1.7+dx*1.18,3.53*side,dz*1.18];
+      strut(16,[1.7+dx,3.19*side,dz],tip,.108,.065);
       mz.push(tip);
     }
-  };
-  const mz=[];
-  ag2g(1);ag2g(-1);
-  /* OT rectenna: a rectangle on a stalk, port-dorsal, under the guns */
-  parts.push({k:"tube",a:[0.65,2.70,-4.85],b:[0.95,3.38,-5.30],r1:0.12,r2:0.09});
-  parts.push({k:"box",c:[0.98,3.46,-5.32],
-    u:[0.10,0.05,0.06],v:[0.78,0.06,-0.12],w:[-0.10,0.02,-0.78]});
-  /* circumferential engine strip — a belt of bells in the rear slot, not three pipes */
-  const a0=Math.PI-1.28,a1=Math.PI+1.28,nE=14;
-  const eSec=[];
-  for(let i=0;i<nE;i++){
-    const a=a0+(a1-a0)*i/(nE-1),ca=Math.cos(a),sa=Math.sin(a);
-    const rI=11.00,rO=12.38;
-    eSec.push({pts:[[rI*ca,-0.58,rI*sa],[rO*ca,-0.58,rO*sa],
-                    [rO*ca, 0.58,rO*sa],[rI*ca, 0.58,rI*sa]]});
   }
-  parts.push({k:"loft",sec:eSec});
-  for(let i=0;i<nE;i++){
-    const a=a0+(a1-a0)*i/(nE-1),ca=Math.cos(a),sa=Math.sin(a);
-    parts.push({k:"tube",a:[12.00*ca,0,12.00*sa],b:[12.22*ca,0,12.22*sa],r1:0.28,r2:0.18});
+  for(const side of [-1,1]){
+    const spine=(x,h,w)=>[[x,side*.62,-w],[x,side*.62,w],[x,h*side,w],[x,h*side,-w]];
+    sweep(18,[spine(2.5,2.52,1.59),spine(9.6,2.02,1.51),spine(13.24,1.42,1.25)]);
+    plate(12,[[7.8,2.18*side,-.85],[7.8,2.18*side,.85],[9.3,2.075*side,.85],[9.3,2.075*side,-.85]],side);
   }
-  parts.push({k:"tube",a:[-12.05,0,0],b:[-12.32,0,0],r1:0.32,r2:0.08});
-  /* docking collar on the upper plate */
-  parts.push({k:"lathe",c:[-0.30,3.10,0.12],axis:[0,1,0],prof:[
-    [0,0.98],[0.07,1.12],[0.11,0.88]]});
-  /* concentric greeble rings — ILM 5-foot / KangaroOz d66ecaa panel lines.
-     Lathe hoops, not discs: disc AABB treats r as a sphere and blows height. */
-  const ring=(y,r,sgn)=>{
-    parts.push({k:"lathe",c:[0,y,0],axis:[0,sgn,0],prof:[
-      [0,r-0.28],[0.035,r],[0.035,r-0.50],[0,r-0.50]]});
+  block(11,[12.64,0,0],.68,.77,1.42);
+  for(let j=-2;j<=2;j++)block(16,[13.33,0,.48*j],.055,.61,.082);
+
+  // A cranked pressure passage enters the side of the flight deck. The
+  // continuous glass cone wraps around the front and under the brow.
+  strut(10,[1.64,.78,5.73],[7.49,.78,11.08],1.65,1.42);
+  const cab=[0,.78,11.08];
+  turn(10,cab,forward,[[5.75,.76],[6.81,1.55],[9.75,1.58],[11.32,1.43]]);
+  for(const x of [7.96,10.1])turn(16,cab,forward,[[x-.18,1.63],[x+.18,1.63]]);
+  turn(13,cab,forward,[[11,1.43],[12.28,1.46],[14.05,.94]]);
+  for(const [x,r] of [[11.14,1.51],[12.29,1.53],[14,.998]])
+    turn(18,cab,forward,[[x-.084,r],[x+.084,r]]);
+  turn(13,cab,forward,[[14.061,.81],[14.12,.77]]);
+  for(let j=0;j<8;j++){
+    const a=(j+.5)*Math.PI/4;
+    const p=(x,r)=>[x,.78+r*Math.cos(a),11.08+r*Math.sin(a)];
+    strut(16,p(11.12,1.45),p(12.31,1.47),.057);
+    strut(18,p(12.31,1.47),p(14,.968),.066);
+  }
+  block(16,[14.125,.78,11.08],.025,.78,.055);
+
+  // The reflector is a folded radial profile. Its front lip returns to
+  // the small centre boss, leaving the bowl open around the feed.
+  turn(16,[.28,0,-7.02],up,[[1.52,1.41],[2.25,1.22],[2.44,.79]]);
+  strut(12,[.28,2.35,-7.02],[.37,3.16,-7.18],.47,.29);
+  const dish=[.35,2.957,-7.14],aim=V.norm([.58,.82,-.2]);
+  turn(17,dish,aim,[[-.21,.31],[-.08,1.15],[.37,2.13],[.53,2.16],[.09,1.14],[-.018,.23]]);
+  turn(16,dish,aim,[[-.02,.26],[.28,.18],[1.16,.066],[1.26,.16]]);
+  for(let j=0;j<3;j++){
+    const [u,v]=basis(aim),a=j*2*Math.PI/3;
+    strut(16,V.add(dish,V.add(V.mul(aim,.5),V.add(V.mul(u,2.1*Math.cos(a)),V.mul(v,2.1*Math.sin(a))))),
+      V.add(dish,V.mul(aim,1.19)),.04);
+  }
+
+  // Six annular cooling wells share the local slope of the engine deck.
+  for(const r of [6.56,9.55])for(const offset of [-1,0,1]){
+    const a=Math.PI+offset*(r<7?.49:.362);
+    const c=polar(a,r,2.695-r*.125),n=V.norm(polar(a,.125,1));
+    turn(16,c,n,[[-.18,1.42],[.24,1.39],[.31,1.26],[.31,1.11],[.02,1.09]]);
+    turn(11,c,n,[[-.05,1.11],[.055,1.1]]);
+    for(let j=-1;j<=1;j++){
+      const z=j*.52,w=Math.sqrt(1-z*z);
+      const pt=x=>[c[0]+x,c[1]+.1-.125*(x*Math.cos(a)+z*Math.sin(a)),c[2]+z];
+      strut(12,pt(-w),pt(w),.064);
+    }
+  }
+  // One connected ion ribbon with separate upper and lower protective lips.
+  const arc=(id,ri,ro,y,h)=>{
+    const sec=[];
+    const steps=id===14?12:8;
+    for(let i=-steps;i<=steps;i++){
+      const a=Math.PI+i*Math.PI/(3*steps);
+      sec.push([polar(a,ri,y-h),polar(a,ro,y-h),polar(a,ro,y+h),polar(a,ri,y+h)]);
+    }
+    sweep(id,sec);
   };
-  ring(2.52,8.35,1);ring(2.78,5.55,1);ring(2.98,3.35,1);
-  ring(-2.52,8.35,-1);ring(-2.78,5.55,-1);
-  return heroShip(parts,"MILLENNIUM FALCON","YT-1300 LIGHT FREIGHTER",2,mz);
+  arc(14,11.42,12.4,0,.455);
+  for(const sign of [-1,1])arc(16,11.42,12.39,sign*.596,.141);
+  for(let i=-4;i<=4;i++)exhaust.push([...polar(Math.PI+i*Math.PI/12,12.4,0),.52]);
+  const ship=heroShip(parts,"MILLENNIUM FALCON","YT-1300 LIGHT FREIGHTER",2,mz);
+  ship.exhaust=exhaust;
+  return ship;
 };
 /* ---- 7 Minbari: DUKHAT'S BLADE — the Nial that outflew fleets ---- */
 var buildMinbariHero=function(seed){
@@ -14386,6 +14441,41 @@ vec2 armour(vec3 p,vec3 localNormal,inout vec3 N){
   plate.x=mix(.74,plate.x,.60+.33*capital);
   return plate;
 }
+// Hull-local radial plates, replacement panels, heat stains and the deep
+// shadow at each joint. Keep the paint on the original part through a roll.
+vec3 freighterPaint(vec3 p,vec3 normal,float material,float steel){
+  vec2 deck=p.xz+vec2(.1432,0.);
+  float r=length(deck);
+  float angle=atan(deck.y,deck.x+1e-6)*.15915494+.5;
+  float radial=r*28.;
+  float ring=floor(radial);
+  float sector=angle*mix(22.,42.,step(6.,ring))+.17*ring;
+  vec2 cell=vec2(ring,floor(sector));
+  float age=fract(sin(dot(cell,vec2(97.1,53.7)))*3818.217);
+  // Vary the width of the lapped plates. Average the joints at a distance.
+  vec2 d=abs(fract(vec2(radial,sector)+.5)-.5);
+  vec2 w=max(fwidth(vec2(radial,sector)),vec2(.002));
+  vec2 joint=1.-smoothstep(vec2(.0),vec2(.036,.024)+w*.54,d);
+  joint*=1.-smoothstep(vec2(.075),vec2(.43),w);
+  float seam=max(joint.x,joint.y);
+  float disk=(1.-smoothstep(.35,.36,r))*smoothstep(.4,.79,abs(normal.y));
+  float repair=step(.926,age)*step(5.,ring);
+  float wash=1.-.19*age-.16*step(.81,age)-.40*seam;
+  // Grime gathers behind the vents, fading into the outer engine fairing.
+  float streak=smoothstep(.103,.30,-deck.x)*(1.-smoothstep(.18,.28,abs(deck.y)));
+  float grime=.48+.27*sin(deck.y*127.+2.*sin(50.*deck.y))+.16*sin(deck.y*451.);
+  vec3 skin=mix(uInk,uTrim,repair*disk*.85);
+  skin*=mix(1.,wash,disk)*(1.-.46*streak*grime);
+  if(material==11.)return vec3(.10,.111,.12)*(.65+steel);
+  if(material==12.)return mix(vec3(.043,.049,.056),vec3(.18,.18,.185),smoothstep(.55,.86,steel));
+  if(material==13.)return vec3(.009,.022,.033);
+  if(material==14.)return vec3(.068,.18,.24);
+  if(material==15.)return mix(uTrim,uInk,.43*(1.-smoothstep(.48,.62,steel)));
+  if(material==16.)return vec3(.36,.381,.38)*(.74+.34*steel);
+  if(material==17.)return vec3(.72,.69,.59)*(.82+.27*steel);
+  if(material==18.)return mix(uInk,vec3(.87,.85,.79),.43)*(.87+.17*steel);
+  return skin;
+}
 void main(){
   vec3 N=normalize(cross(dFdx(vW),dFdy(vW)));
   vec3 Vd=normalize(uEye-vW);
@@ -14551,6 +14641,7 @@ void main(){
       if(vBio==5.)pigment=mix(uTrim,vec3(.61,.10,.115),.35+.25*seam*scale);
     }
     if(style>10.5&&style<11.5&&p.y>.075&&abs(p.z)<.135&&p.x<.04) pigment=vec3(.82,.85,.86);
+    if(style==20.)pigment=freighterPaint(p,localNormal,vBio,metal.x);
     float plate=.15+metal.x*1.09;
     if(mechanical&&style<9.5){
       // Small paired registration bars, broken up by the underlying joints.
@@ -14598,6 +14689,27 @@ void main(){
     // Light leaks from ports in small interrupted runs between armour belts.
     float lights=metal.y*smoothstep(45.,240.,uMaterial.y);
     col+=mix(uAccent,vec3(1.,.91,.72),.45)*lights*3.35*(1.-uMaterial.w);
+    if(style==20.){
+      float live=1.-uMaterial.w;
+      if(vBio==12.){
+        float rib=abs(fract(p.x*115.+p.z*16.)-.5);
+        float slat=(1.-smoothstep(.12,.25,rib))*(1.-smoothstep(.3,.77,fwidth(p.x)*115.));
+        col*=.28+.72*slat;
+      }
+      if(vBio==13.){
+        // Sky reflection across dark glazed panes. Silver ribs are geometry.
+        float shine=pow(1.-clamp(dot(N,Vd),0.,1.),3.);
+        col=vec3(.009,.028,.048)+vec3(.09,.235,.36)*(shine+.47*limb*limb)+spec*.42;
+      }
+      if(vBio==14.){
+        float beam=1.-smoothstep(.003,.015,abs(p.y+.01555));
+        float cell=abs(fract((p.z+.024)*72.)-.5);
+        float screen=smoothstep(.025,.093,cell);
+        vec3 plasma=mix(vec3(.025,.40,.95),vec3(.68,1.18,1.55),beam)*(.81+.19*screen);
+        col=mix(col,plasma,live);
+      }
+      if(vBio==19.)col+=vec3(1.4,.69,.11)*live;
+    }
     if(style==15.)col+=vec3(.10,.13,.18)*(.46+.54*relief);
     if(style==17.)col*=.64+.36*smoothstep(.0,.36,d);
     col+=uAccent*field*(1.-uMaterial.w)*(.58+.55*sunSeen);
@@ -14863,6 +14975,7 @@ void main(){
     vec3 drive=fleet==6.0?vec3(1.0,.19,.095):fleet==9.0?vec3(1.0,.46,.09):fleet==14.0?vec3(.25,.62,1.0):vec3(.065,.38,1.0);
     // Only the bell itself has an overexposed throat. The two downstream
     // samples are cooler, so even a bank of drives keeps its colour.
+    if(fleet==49.)drive=vec3(.06,.61,1.); // Continuous freighter arc
     if(fleet==13.)drive=vec3(.13,.82,.95);
     if(fleet==23.)drive=vec3(.08,.88,.83);
     if(fleet==24.)drive=vec3(1.,.24,.055);
@@ -18454,7 +18567,18 @@ function yardTrack(path,isEvent){
 })();
 // A battle link stores the initial deal, including any random slots. Resolving a
 // random slot again consumes exactly the same draws before ship generation.
-let currentDeal=null,boardingSide=-1;
+let currentDeal=null,boardingSide=-1,followRace=-1;
+// A shared battle can open on a featured ship. Wait until it clears the
+// jump, and give up the request as soon as the viewer takes control.
+function followWhenReady(){
+  if(winner!=null||sel!=null||pilotId!=null||watchMode!=="action"){followRace=-1;return;}
+  if(replayState||battleMenuOpen()||warT0===Infinity)return;
+  const target=ships.find(s=>s.race===followRace&&s.hero&&!s.dead&&s.vao);
+  if(!target){followRace=-1;return;}
+  if(!target.arr||target.grace)return;
+  followRace=-1;
+  select(target.id,false);
+}
 // Give the player a live ship as soon as their side clears the jump.
 // A manual selection, camera change or trip to another world cancels boarding.
 function boardWhenReady(){
@@ -18585,6 +18709,7 @@ function forgeProgress(reset=false){
 
 function startWar(fresh,seat=-1,rematch=null,orders=storyForce){
   boardingSide=seat;posting=null;crewPending=false;
+  followRace=seat<0&&Number.isInteger(rematch?.follow)?rematch.follow:-1;
   closeOptions();closeHelp();dismissWorldPanel();cancelBattleInput();
   document.getElementById("warMenu").hidden=true;document.body.classList.remove("menu-start");
   if(fresh)setNoUi(false);
@@ -19425,7 +19550,7 @@ function appendEngineBurns(now,planes,offset){
         if(j)for(let k=0;k<3;k++)flPool[i+k]=flPool[origin+k]-pose.axes[0][k]*j*step;
         flPool[i+3]=now;
         flPool[i+4]=size*(j===0?7.4:j===1?4.8:3.2);
-        flPool[i+5]=20+s.race*.01;flPool[i+6]=j/3;
+        flPool[i+5]=20+(s.hero&&s.race===6?49:s.race)*.01;flPool[i+6]=j/3;
       }
     }
   }
@@ -20302,6 +20427,11 @@ function driveHistory(s){
   const ports=s.exhaust;
   // A pair of separated bells describes a roll. Other hulls have a
   // single, much softer slipstream, with no extra engine flare.
+  // The freighter has one continuous drive. Store only its centre path,
+  // then sweep the live curved rim along that path at render time.
+  if(s.race===6&&s.hero&&ports?.length===9){
+    return {ports:[ports[4]],arc:ports,stride:5,data:new Float32Array(5*TRAIL.points),head:0,count:0};
+  }
   const first=ports?.[0]||s.wakePort;
   if(!first)return null;
   let second=null,gap=first[3]*2;
@@ -20349,8 +20479,8 @@ uniform mat4 uVP;
 out vec4 vLight;out float vSide;flat out float vWake;
 void main(){
   gl_Position=uVP*vec4(aP.xyz,1.);vLight=aLight;
-  // The side pair is (-1,1) for sparks and (2,4) for engine wakes.
-  vWake=step(1.5,aP.w);vSide=aP.w-3.*vWake;
+  // Sparks, narrow wakes and the continuous drive span -1..1, 2..4 and 5..7.
+  vWake=step(1.5,aP.w)+step(4.5,aP.w);vSide=aP.w-3.*vWake;
 }`,`#version 300 es
 precision highp float;
 in vec4 vLight;in float vSide;flat in float vWake;out vec4 o;
@@ -20362,6 +20492,13 @@ void main(){
     // On a fly-through the wake can cross the eye plane. Extinguish the
     // nearest two metres before perspective magnifies them across the view.
     float light=vLight.a*(1.-smoothstep(.15,.5,gl_FragCoord.w));
+    if(vWake>1.5){
+      // A short ice-blue lip cools into a transparent fan across the entire arc.
+      float u=vLight.r,edge=1.-smoothstep(.44,1.,abs(vSide));
+      vec3 tint=mix(vec3(.035,.32,1.),vec3(.54,.9,1.),exp(-u*18.));
+      o=vec4(tint*light*edge*exp(-u*4.6)*(1.-u),1.);
+      return;
+    }
     float heat=min(1.,light);
     float thread=exp(-x*68.),plume=exp(-x*15.),haze=exp(-x*4.);
     vec3 hot=mix(vLight.rgb,vec3(.93,.985,1.),.28+.56*heat);
@@ -20412,7 +20549,7 @@ function flightRenderTime(now){
   return interp.on?now-Math.max(0,1/30-battleAccumulator):now;
 }
 function driveTint(s){
-  return s.race===13||s.race>=23?RACE_DEFS[s.race].ion:s.race===6?driveRose:s.race===9?driveAmber:driveCool;
+  return s.race===13||s.race>=23?RACE_DEFS[s.race].ion:s.race===6&&!s.hero?driveRose:s.race===9?driveAmber:driveCool;
 }
 // A capital's engine bank has short, steady jets aligned with the outlets.
 // It does not lay a fighter's long curving trail across the formation.
@@ -20481,6 +20618,39 @@ function buildWakePath(t,j,now,p,f,neck,intensity,escort){
   }
   return n;
 }
+// One crosswise strip between each pair of centre samples. Both ends of
+// each join use the same rotated rim so even sharp banks leave no cracks.
+const driveRim=new Float64Array(9*3);
+function freighterWake(out,at,t,pose,p,intensity,fade){
+  const f=pose.axes[0],length=pose.s.slen*(.32+.46*intensity),path=wakePath;
+  writeDrivePoint(p,0,pose,t.ports[0]);
+  const count=buildWakePath(t,0,pose.now,p,f,length*.26,intensity,false);
+  for(let j=0;j<9;j++){
+    writeDrivePoint(driveRim,j*3,pose,t.arc[j]);
+    for(let k=0;k<3;k++)driveRim[j*3+k]-=p[k];
+  }
+  let u=0;
+  for(let i=5;i<count&&at+160<=trailLimit;i+=5){
+    const aft=(p[0]-path[i])*f[0]+(p[1]-path[i+1])*f[1]+(p[2]-path[i+2])*f[2];
+    const depth=Math.max(aft/length,path[i+3]*2.5);
+    if(depth>1){
+      const fraction=(1-u)/(depth-u);
+      for(let k=i;k<i+3;k++)path[k]=path[k-5]+(path[k]-path[k-5])*fraction;
+    }
+    const next=i+5===count?1:Math.min(1,depth),start=at;
+    if(start)at+=16;
+    for(let j=0;j<9;j++)for(let row=i-5;row<=i;row+=5){
+      const age=row===i?next:u,scale=1-.68*age;
+      for(let k=0;k<3;k++)out[at++]=path[row+k]+driveRim[j*3+k]*scale;
+      out[at++]=6+(j-4)*.25;
+      out[at++]=age;out[at++]=0;out[at++]=0;out[at++]=path[row+4]*fade;
+    }
+    if(start)stitchTrail(out,start);
+    if(next===1)break;
+    u=next;
+  }
+  return at;
+}
 function drawTrails(now,planes){
   let at=0;
   const out=trailVertices,p=[0,0,0],reach=4200,pixelScale=2*Math.tan(.44)/Math.max(1,rtH);
@@ -20492,10 +20662,11 @@ function drawTrails(now,planes){
     const center=driveCenter(s,now),d=Math.hypot(center.x-cam.ex,center.y-cam.ey,center.z-cam.ez);
     if(d>reach||!sphereVis(planes,center.x,center.y,center.z,Math.max(220,(s.v||0)+80)))continue;
     const escort=s.hulls||s.slen>TRAIL.maxLen;
-    const col=s.race===21||s.race===13||s.race>=23?RACE_DEFS[s.race].beam:s.race===6?wakeRed:s.race===9?wakeGold:wakeBlue;
+    const col=s.race===21||s.race===13||s.race>=23?RACE_DEFS[s.race].beam:s.race===6&&!s.hero?wakeRed:s.race===9?wakeGold:wakeBlue;
     const pixel=d*pixelScale;
     const fade=(1-d/reach)*(escort?.53:s.exhaust?.length?1:.8)*(reducedMotion?.42:1);
     const intensity=driveIntensity(s),pose=drivePose(s,now,center);
+    if(t.arc){at=freighterWake(out,at,t,pose,p,intensity,fade);continue;}
     for(let j=0;j<t.ports.length;j++){
       const port=t.ports[j];
       if(j&&port[3]<d*pixelScale*(j===1?.25:1.1))break;
@@ -22413,6 +22584,10 @@ function drawBattleSensors(s,now){
   }
 }
 function chaseCamInit(s){
+  // On the broad, shallow freighter the low fighter view only shows
+  // the engine strip. Look down across the dish and offset flight deck.
+  if(s.race===6&&s.hero)return {chase:true,dist:s.slen*2.36,h:1.36*s.slen,side:.88*s.slen,
+    ahead:.61*s.slen,yaw:(s.yaw||0)+Math.PI,pitch:.48};
   return {chase:true,dist:Math.max(36,s.slen*3.6),h:Math.max(10,s.slen*0.62),
     yaw:(s.yaw||0)+Math.PI,pitch:0.16};
 }
@@ -25570,6 +25745,10 @@ world=p+pose.xyz;color=vec3(detail.zw,finish.x);
 if(organ==3.)color=vec3(.34,.11,.36);
 if(organ==4.||organ==5.)color=vec3(.58,.12,.19);
 if(organ==1.)color=vec3(.8,1.,.12);
+if(organ>=11.&&organ<=13.)color=vec3(.086,.105,.126);
+if(organ==14.)color=vec3(.22,1.15,1.75);
+if(organ==15.)color=vec3(.50,.12,.083);
+if(organ==16.)color=vec3(.36,.38,.38);
 gl_Position=vp*vec4(world,1.);}`,
 `#version 300 es
 precision highp float;in vec3 color;in vec3 world;out vec4 result;
@@ -25666,7 +25845,10 @@ function hullFinish(s){
   let [color,trim,accent,pattern,surface,gloss]=row;
   if(r===17){const w=s.fo??s.meta?.fo??0;const ancientColors=[[.25,.30,.34],[.51,.43,.29],[.36,.32,.31],[.48,.35,.29],[.24,.27,.28],[.62,.61,.48],[.48,.42,.27],[.49,.55,.60]];color=ancientColors[w];trim=color.map(x=>x*.62);accent=FO_WEAPONS[w][1];pattern=2;surface=0;gloss=.48;}
   if(r===5&&/TIE/.test(klass)){color=[.61,.69,.77];trim=[.045,.07,.095];pattern=5;accent=[.85,.17,.13];}
-  if(r===6&&/X-WING|T-65|YT-1300/.test(klass)){pattern=6;trim=[.60,.17,.13];}
+  if(r===6&&/X-WING|T-65/.test(klass)){pattern=6;trim=[.60,.17,.13];}
+  if(r===6&&/YT-1300/.test(klass)){
+    color=[.705,.694,.63];trim=[.49,.103,.069];accent=[.095,.65,1];pattern=20;gloss=.30;
+  }
   if(r===6&&/Y-WING/.test(klass)){trim=[.82,.59,.16];pattern=1;}
   if(r===6&&/A-WING/.test(klass)){color=[.73,.24,.18];trim=[.85,.82,.69];pattern=6;}
   if(r===6&&/NEBULON-B/.test(klass)){color=[.64,.65,.63];trim=[.43,.45,.44];accent=[.38,.72,.86];pattern=3;gloss=.24;}
@@ -25744,6 +25926,7 @@ function frame(nowMs){
   if(stepped)noteSimCost(performance.now()-simulationStarted,stepped);
   if(stepped)broadcastTick(battleTime,stepped/30);
   if(stepped&&boardingSide>=0)boardWhenReady();
+  if(stepped&&followRace>=0)followWhenReady();
   if(stepped&&crewPending)followOnArrival();
   const now=replayState?replayState.t:battleTime,dt=stepped/30;
   try{
@@ -25774,9 +25957,10 @@ function frame(nowMs){
     if(orb.chase){
       const cy=Math.cos(s.yaw),sy=Math.sin(s.yaw);
       const dist=orb.dist,h=orb.h||Math.max(10,s.slen*0.55);
-      const want=[s.x-cy*dist,s.y+h,s.z-sy*dist];
+      const offset=orb.side||0;
+      const want=[s.x-cy*dist-sy*offset,s.y+h,s.z-sy*dist+cy*offset];
       cam.ex+=(want[0]-cam.ex)*k;cam.ey+=(want[1]-cam.ey)*k;cam.ez+=(want[2]-cam.ez)*k;
-      const ahead=(intro&&!intro.done)?Math.max(420,s.slen*10):s.slen*1.8;
+      const ahead=(intro&&!intro.done)?Math.max(420,s.slen*10):(orb.ahead??s.slen*1.8);
       const lx=s.x+cy*ahead,ly=s.y,lz=s.z+sy*ahead;
       const ty=Math.atan2(lz-cam.ez,lx-cam.ex);
       const tp=Math.atan2(ly-cam.ey,Math.hypot(lx-cam.ex,lz-cam.ez));
@@ -26422,8 +26606,12 @@ titleMenu.addEventListener("keydown",()=>titleMenu.classList.remove("initial-foc
 syncAudioSliders();
 // An explicit battle link or capture request bypasses the title.
 if(typeof navigator!=="undefined"&&navigator.userAgent&&!/[?&]bench=1/.test(location.search)){
-  const linked=readDeal(new URLSearchParams(location.search).get("battle"));
-  if(linked){linked.crew=readCrew(new URLSearchParams(location.search).get("crew"));storyForce=null;playDeal(linked);}
+  const params=new URLSearchParams(location.search),linked=readDeal(params.get("battle"));
+  if(linked){
+    const focus=params.get("follow");
+    if(/^\d{1,2}$/.test(focus)&&linked.main.includes(Number(focus)))linked.follow=Number(focus);
+    linked.crew=readCrew(params.get("crew"));storyForce=null;playDeal(linked);
+  }
   else if(/[?&]autostart=1/.test(location.search))spectacleWar(false);
 }
 requestAnimationFrame(frame);
