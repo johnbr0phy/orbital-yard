@@ -21329,39 +21329,277 @@ function drawBarrels(now,m,planes){
   }
   if(cull)gl.enable(gl.CULL_FACE);gl.bindVertexArray(null);gl.useProgram(shipProg);
 }
-// One shared, opaque mesh. The two marked shutters translate into their
-// housings in the vertex shader. Approach lights run in reverse on recovery.
+// The landing lane stays one unit wide. Hull family determines the shape
+// of the jambs and the class determines what retracts into them.
+function flightDeckDesign(c){
+  const name=c.meta?.klass||'';
+  switch(c.race){
+    case 5:return /QUASAR|VICTORY/.test(name)?'imperial/lift':'imperial/blast';
+    case 6:return /MC75|ASSAULT/.test(name)?'alliance/shell':'alliance/lift';
+    case 7:return /SHARLIN/.test(name)?'minbari/iris':'minbari/wave';
+    case 9:return /POSEIDON/.test(name)?'earth/lift':/WARLOCK/.test(name)?'earth/drop':'earth/blast';
+    case 10:return /AKIRA|GALAXY/.test(name)?'federation/telescope':'federation/shell';
+    case 14:return /CONESTOGA/.test(name)?'industrial/blast':'industrial/drop';
+    case 20:return 'imperial/telescope';
+    case 23:return 'federation/iris';
+    default:return /CARRIER/.test(name)?'industrial/lift':'industrial/telescope';
+  }
+}
+function flightDeckMesh(design){
+  const [family,door]=design.split('/'),vertices=[],indices=[];
+  const hull=0,trim=1,joint=2,amber=3,white=4,accent=5,red=6,signal=phase=>7+phase;
+  const fixed=[0,0,0,1],sides=[-1,1];
+  // Convex plates. One vertex per corner per face keeps the bevels sharp.
+  // The motion vector is (travel X, travel Y, start, finish) in door time.
+  function prism(poly,z,d,material,gain=1,slide=fixed,bevel=0){
+    const n=poly.length;
+    let x=0,y=0,area=0;
+    for(let i=0;i<n;i++){
+      const [a,b]=poly[i],[c,e]=poly[(i+1)%n];
+      x+=a/n;y+=b/n;area+=a*e-b*c;
+    }
+    const winding=Math.sign(area);
+    function ring(depth,inset){
+      return poly.map(([a,b])=>[a+(x-a)*inset,b+(y-b)*inset,z-depth]);
+    }
+    function face(points,nx,ny,nz){
+      const v=vertices.length/12,length=Math.hypot(nx,ny,nz);
+      for(const p of points)vertices.push(...p,material,nx/length,ny/length,nz/length,gain,...slide);
+      for(let i=1;i<points.length-1;i++)indices.push(v,v+i,v+i+1);
+    }
+    const front=ring(0,bevel?.13:0),back=ring(d,0),edge=bevel?ring(bevel,0):front;
+    face(front,0,0,1);face(back,0,0,-1);
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n;
+      const dx=(edge[j][1]-edge[i][1])*winding,dy=(edge[i][0]-edge[j][0])*winding;
+      face([back[i],back[j],edge[j],edge[i]],dx,dy,0);
+      if(bevel)face([edge[i],edge[j],front[j],front[i]],dx,dy,Math.hypot(dx,dy));
+    }
+  }
+  function box(x,y,w,h,...finish){
+    const a=w/2,b=h/2;
+    prism([[x-a,y-b],[x+a,y-b],[x+a,y+b],[x-a,y+b]],...finish);
+  }
+  function pill(x,y,w,h,...finish){
+    const r=Math.min(w,h)*.5,a=w*.5-r,b=h*.5-r,poly=[];
+    for(let k=0;k<4;k++)for(let i=0;i<=3;i++){
+      const t=(k+i/3)*Math.PI/2;
+      poly.push([x+(k===0||k===3?a:-a)+r*Math.cos(t),y+(k<2?b:-b)+r*Math.sin(t)]);
+    }
+    // The two semicircles share endpoints along the short axis.
+    prism(poly.filter((p,i)=>{const q=poly[(i+15)%16];return Math.hypot(p[0]-q[0],p[1]-q[1])>1e-6;}),...finish);
+  }
+  function stripe(x,y,dx,dy,w,z,material,gain=1,slide=fixed){
+    const k=w*.5/Math.hypot(dx,dy),a=dy*k,b=-dx*k;
+    prism([[x+a,y+b],[x+dx+a,y+dy+b],[x+dx-a,y+dy-b],[x-a,y-b]],z,slide===fixed?.024:.007,material,gain,slide);
+  }
+
+  // An inset pressure bulkhead and illuminated approach lane. The side
+  // pockets and overhead cassette are deep enough for all eight tracks.
+  box(0,0,1.23,.67,-.425,.79,hull,.82);
+  box(0,0,1.03,.52,-.421,.013,hull,.31);
+  const rounded=family==='alliance'||family==='federation',fin=family==='minbari';
+  const earth=family==='earth',avenger=earth&&door==='blast',warlock=earth&&door==='drop';
+  for(const k of sides){
+    box(0,k*.293,1.16,.068,-.10,.395,hull,.83);
+    box(k*.55,0,.074,.53,-.10,.395,trim,.46);
+    box(0,k*.329,1.15,.019,.037,.154,hull,1.12);
+    box(0,k*.282,1.1,.064,.042,.012,joint);
+    box(k*.54,0,.08,.515,.042,.012,joint);
+    box(k*.542,0,.063,.49,.047,.007,trim);
+    box(k*.54,0,.035,.45,.050,.007,joint);
+    for(let i=0;i<6;i++){
+      const z=-.37+i*.048;
+      box(k*.54,i*.073-.1825,.019,.044,.055,.007,signal(i/6));
+      box(k*.39,-.256,.038,.012,z,.027,signal(i/6));
+      box(k*.508,0,.016,.36,z,.010,fin?accent:white,.78);
+      box(k*.26,-.256,.089,.012,z,.017,white,.86);
+    }
+    // Fluted hatch and service galleries behind the aircraft. Keep even
+    // the front of the illuminated coaming at the old bulkhead depth.
+    box(k*.326,0,.112,.302,-.416,.008,trim,.69);
+    box(k*.326,0,.081,.25,-.413,.007,joint,1.47);
+    for(let i=0;i<3;i++)box(k*.326,i*.061-.061,.06,.022,-.409,.006,hull,.44);
+    box(k*.186,0,.237,.266,-.415,.01,hull,.23);
+    box(k*.064,0,.12,.266,-.412,.01,hull,.21);
+    box(k*.43,0,.01,.30,-.4075,.015,accent,.65);
+    box(0,k*.197,.762,.012,-.4075,.015,accent,.46);
+    for(const s of sides)stripe(k*.38,s*.197,k*.05,-s*.047,.012,-.4075,accent,.65);
+    box(k*.261,0,.011,.262,-.409,.012,accent,.32);
+    for(let i=0;i<5;i++)box(k*(.06+i*.064),.159,.038,.01,-.409,.014,white,.62);
+    box(k*.30,-.162,.083,.024,-.408,.015,signal(.85),.42);
+    box(0,k*.257,1,.014,.047,.006,fin?accent:white,.92);
+    box(0,k*.299,1.06,.029,.049,.009,hull,1.08);
+    if(rounded){
+      // Swept cheek blisters follow the curve of the cruiser's plating.
+      const cheek=[[.572,-.296]];
+      for(let i=0;i<=12;i++){
+        const t=(i/12-.5)*Math.PI;
+        cheek.push([.634+.305*Math.cos(t),.296*Math.sin(t)]);
+      }
+      cheek.push([.572,.296]);
+      prism(cheek.map(([a,b])=>[a*k,b]),.052,.50,hull,1.1,fixed,.048);
+      if(family==='alliance'){
+        pill(k*.704,0,.176,.408,.064,.036,trim,1.25,fixed,.012);
+        pill(k*.693,0,.121,.32,.069,.012,hull,1.15);
+        pill(k*.69,0,.088,.245,.073,.010,joint);
+        for(let i=-2;i<=2;i++)box(k*.69,i*.04,.05,.011,.078,.006,white,.87);
+        for(const s of sides){
+          pill(k*.844,s*.061,.046,.095,.057,.025,hull,1.35);
+          box(k*.349,s*.299,.30,.026,.053,.006,trim,1.45);
+        }
+      }else{
+        box(k*.728,0,.295,.041,.057,.02,red,.87);
+        for(const s of sides){
+          pill(k*.71,s*.116,.17,.05,.064,.028,trim);
+          for(let i=0;i<4;i++)box(k*(.657+i*.035),s*.116,.018,.012,.068,.006,white);
+          box(k*.245,s*.298,.24,.012,.054,.008,red);
+        }
+      }
+    }else if(fin){
+      // A blade-shaped recess with nested, swept vanes.
+      const blade=[[.567,-.308],[.785,-.30],[.989,0],[.785,.30],[.567,.308]];
+      prism(blade.map(([x,y])=>[k*x,y]),.043,.49,trim,1.22,fixed,.04);
+      for(let i=0;i<3;i++){
+        const x=.595+i*.092,y=.255-i*.071;
+        prism([[k*x,-y],[k*(x+.157),0],[k*x,y]],.067,.05,hull,1.3,fixed,.027);
+        for(const s of sides)stripe(k*x,s*y,k*.088,-s*y,.012,.073,accent,1.24);
+      }
+      for(const s of sides)stripe(0,s*.314,k*.51,-s*.034,.016,.056,accent);
+    }else{
+      const imperial=family==='imperial';
+      const end=imperial?.969:avenger?.931:earth?.879:.918,cut=imperial?.128:avenger?.104:earth?.043:.082;
+      const jamb=[[.573,-.312],[end-cut,-.312],[end,-.312+cut],[end,.312-cut],[end-cut,.312],[.573,.312]];
+      prism(jamb.map(([a,b])=>[k*a,b]),.049,.49,hull,.96,fixed,.041);
+      if(imperial||warlock){
+        for(let i=0;i<4;i++){
+          const h=.49-i*.068,x=k*(.625+i*(warlock?.064:.082));
+          box(x,0,.064,h,.057,.03,joint);
+          box(x,0,.046,h-.015,.078,.026,hull,1.24);
+        }
+        for(const s of sides){
+          stripe(k*.604,s*.258,k*(warlock?.193:.238),-s*.094,.019,.081,warlock?red:trim);
+          box(k*.394,s*.299,.18,.022,.055,.007,warlock?red:amber);
+        }
+      }else if(avenger){
+        box(k*.737,0,.242,.368,.061,.038,trim);
+        for(const s of sides){
+          box(k*.709,s*.208,.217,.074,.067,.033,hull,1.22);
+          box(k*.673,s*.208,.134,.027,.074,.009,red);
+          stripe(k*.641,0,k*.121,s*.154,.06,.074,hull,1.22);
+          stripe(k*.704,0,k*.121,s*.154,.024,.072,white,.9);
+          box(k*.399,s*.299,.19,.027,.053,.006,trim);
+        }
+      }else{
+        const x=k*(earth?.725:.748);
+        box(x,0,.211,.483,.055,.049,trim);
+        box(x,0,.159,.281,.059,.014,joint);
+        for(let j=-2;j<=2;j++)box(x,j*.05,.145,.025,.076,.023,hull,.88);
+        for(const s of sides){
+          box(x,s*.204,.225,.088,.073,.039,hull,1.18);
+          box(x,s*.204,.226,.027,.08,.012,earth?red:amber);
+          for(let j=0;j<4;j++)stripe(k*(.291+j*.053),s*.284,k*.024,s*.025,.023,.054,amber);
+        }
+      }
+    }
+  }
+
+  if(door==='shell'||door==='lift'||door==='drop'){
+    // Nested plates on separate tracks park in the sill or lintel.
+    // A split clamshell clears from the centre. A lift starts at the floor.
+    const split=door==='shell',count=split?4:8,step=.0625;
+    for(const k of split?sides:[door==='drop'?-1:1])for(let i=0;i<count;i++){
+      const y=k*((i+.5)*step-(split?0:.25)),z=.014-i*.014;
+      const move=[0,k*(.286-k*y),i*.037,1];
+      box(0,y,1.006,step+.004,z,.007,joint,1,move);
+      box(0,y,.987,step-.008,z+.004,.005,hull,i===0?1.34:1,move);
+      if(rounded){
+        const w=.195-i*.024;
+        for(const s of sides){
+          box(s*(.33-i*.042),y,w,.052,z+.006,.003,trim,1.48,move);
+          box(s*.437,y,.05,.011,z+.008,.005,white,.71,move);
+        }
+      }else{
+        for(const s of sides){
+          box(s*.398,y,.047,.054,z+.006,.003,trim,1.25,move);
+          box(s*.45,y,.034,.011,z+.007,.005,accent,.79,move);
+          if(i===0)for(let j=0;j<6;j++)stripe(s*(.024+j*.058),y-.021,s*.028,.042,.026,z+.007,amber,1,move);
+        }
+      }
+      if(i===0)box(0,y-k*.022,.978,.012,z+.009,.007,rounded?accent:amber,1,move);
+    }
+  }else{
+    // Blast leaves telescope behind their neighbours. On the Minbari
+    // carriers the paired vanes release in sequence, forming an iris.
+    const iris=door==='iris'||door==='wave',rows=iris?7:1,tracks=door==='telescope'?4:2;
+    const w=.5/tracks,h=.5/rows;
+    for(const k of sides)for(let j=0;j<rows;j++)for(let i=0;i<tracks;i++){
+      const x=k*(i+.5)*w,y=(j+.5)*h-.25,z=.013-i*.023;
+      const lead=iris?(door==='iris'?Math.abs(j-3):j*.5)*.103:0;
+      const move=[k*(.505-w*i),0,lead+i*.095,1];
+      box(x,y,w+.003,h+.003,z,.011,joint,1,move);
+      if(iris){
+        box(x,y,w-.005,h-.007,z+.005,.007,hull,1.18,move);
+        const rise=(3-j)*.007;
+        stripe(x-k*.117,y-rise,k*.234,2*rise,.011,z+.011,accent,.8,move);
+        if(!i)box(k*.014,y,.022,h-.011,z+.014,.009,white,1,move);
+      }else if(door==='telescope'){
+        box(x,0,w-.011,.487,z+.006,.009,hull,1.12,move);
+        box(x,0,w-.011,.038,z+.011,.007,trim,1,move);
+        box(x,0,.018,.018,z+.014,.005,accent,1,move);
+        if(!i)box(k*.013,0,.012,.471,z+.012,.008,white,1,move);
+      }else{
+        for(let n=-1;n<=1;n++){
+          box(x,n*.163,w-.009,.152,z+.006,.008,hull,n?1:1.22,move);
+          box(x,n*.163-.049,w-.058,.014,z+.01,.007,trim,1.28,move);
+        }
+        if(!i){
+          box(k*.022,0,.037,.48,z+.011,.007,joint,1,move);
+          for(let n=-3;n<=3;n++)box(k*.022,n*.065,.017,.042,z+.016,.006,amber,1,move);
+        }
+      }
+    }
+  }
+  return {vertices:new Float32Array(vertices),indices:new Uint16Array(indices)};
+}
+
 let deckRenderer=null;
 function makeDeckRenderer(){
   const program=compile(`#version 300 es
 layout(location=0) in vec4 aPos;
-layout(location=1) in vec4 aPaint;
+layout(location=1) in vec4 aFace;
+layout(location=2) in vec4 aSlide;
 uniform mat4 uVP;
 uniform mat3 uAxes;
 uniform vec3 uMouth;
 uniform vec4 uState;
-uniform vec3 uHull,uTrim,uSun,uFill;
+uniform vec3 uHull,uTrim,uAccent,uSun,uFill;
 out vec3 color;out vec3 panel;
 void main(){
-  vec3 local=aPos.xyz;local.x+=aPos.w*uState.y*.5;
+  vec3 local=aPos.xyz;
+  local.xy+=aSlide.xy*smoothstep(aSlide.z,aSlide.w,uState.y);
   gl_Position=uVP*vec4(uMouth+uAxes*local*uState.x,1.);
-  color=aPaint.rgb;panel=vec3(0.);
-  if(aPaint.a<0.){
-    // The moving shutters carry their own paint, so the seams travel
-    // with the armour. Sample the same mipmapped atlas as the host.
-    int face=int(-aPaint.a)-1;
-    int axis=face/2;
-    vec3 n=uAxes[axis]*float((face%2)*2-1);
-    vec2 p=axis==0?aPos.zy:(axis==1?aPos.xz:aPos.xy);
+  float kind=aPos.w;
+  panel=vec3(0.);
+  if(kind<2.){
+    // Use rest positions so seams in the host's plate atlas travel with the leaves.
+    vec3 axis=abs(aFace.xyz),n=uAxes*aFace.xyz;
+    vec2 p=axis.x>axis.y&&axis.x>axis.z?aPos.zy:(axis.y>axis.z?aPos.xz:aPos.xy);
     panel=vec3(p*.54+vec2(.57,.29),1.);
-    vec3 paint=mix(uHull,uTrim,step(.57,abs(aPos.x))*.45);
-    vec3 lit=mix(uFill,vec3(1.),max(0.,dot(n,uSun)))*(.68+.48*max(0.,dot(n,uSun)));
-    color=mix(aPaint.rgb,paint*aPaint.g*2.65,.8)*lit;
-  }else if(aPaint.a>0.){
-    float pulse=fract(uState.z*1.55-aPaint.a*uState.w);
+    float key=max(0.,dot(n,uSun));
+    vec3 lit=mix(uFill,vec3(1.),.13+.87*key)*(.66+.45*key);
+    color=mix(uHull,uTrim,kind)*lit;
+  }else if(kind<3.)color=vec3(.043,.065,.092);
+  else if(kind<4.)color=vec3(1.,.57,.095);
+  else if(kind<5.)color=mix(uAccent,vec3(.93,.97,1.),.58);
+  else if(kind<6.)color=uAccent;
+  else if(kind<7.)color=vec3(.82,.138,.08);
+  else{
+    float pulse=fract(uState.z*1.55-(kind-7.)*uState.w);
     vec3 lamp=uState.w>0.?vec3(.09,.97,.85):vec3(1.,.47,.085);
     color=mix(vec3(.86,.14,.035),lamp,uState.y)*(.4+.85*smoothstep(.55,.96,pulse));
   }
+  color*=aFace.w;
 }`,`#version 300 es
 precision highp float;
 in vec3 color;in vec3 panel;uniform sampler2D uPlates;out vec4 frag;
@@ -21371,72 +21609,36 @@ void main(){
   vec3 skin=color*(.22+1.22*plate.r+.36*(plate.g-plate.b));
   frag=vec4(skin,1.);
 }`);
-  const data=[];
-  function block(x,y,z,w,h,d,col,door=0,light=0){
-    for(let axis=0;axis<3;axis++)for(let sign of [-1,1]){
-      const gain=sign<0?.53:axis===1?1.22:axis===0?.78:1;
-      for(const k of [0,1,2,1,3,2]){
-        const p=[x,y,z],size=[w,h,d],i=(axis+1)%3,j=(axis+2)%3;
-        p[axis]+=size[axis]*sign*.5;p[i]+=size[i]*((k&1)-.5);p[j]+=size[j]*((k>>1)-.5);
-        const surface=col===lip||col===hull?-(axis*2+(sign>0?2:1)):light;
-        data.push(...p,door,...col.map(c=>c*gain),surface);
-      }
-    }
+  // One program and a bounded set of immutable meshes across all battles.
+  const meshes=new Map();
+  function meshFor(design){
+    if(meshes.has(design))return meshes.get(design);
+    const {vertices,indices}=flightDeckMesh(design);
+    const vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();
+    gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+    for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,48,i*16);}
+    gl.bindVertexArray(null);
+    const mesh={vao,count:indices.length};
+    meshes.set(design,mesh);return mesh;
   }
-  const hull=[.21,.25,.31],lip=[.44,.49,.53],shadow=[.043,.065,.092],amber=[1,.57,.095],ice=[.54,.87,1];
-  block(0,0,-.82,1.23,.67,.79,hull);
-  block(0,0,-.42,1.02,.51,.025,shadow);
-  for(const k of [-1,1]){
-    // Recessed launch tunnel with white threshold bars and runway lights.
-    block(0,k*.285,-.23,1.16,.07,.53,hull);
-    block(k*.535,0,-.23,.07,.52,.53,hull);
-    block(k*.505,0,-.235,.02,.49,.39,shadow);
-    block(0,k*.318,-.18,1.04,.012,.4,lip);
-    block(0,k*.254,.038,.99,.012,.008,ice);
-    block(k*.555,0,.037,.045,.43,.012,shadow);
-    for(let j=0;j<6;j++){
-      block(k*.555,j*.072-.18,.045,.024,.045,.01,ice,0,j*.16+.04);
-      block(k*.405,-.248,-.37+j*.068,.028,.008,.043,ice,0,j*.16+.04);
-      block(k*.492,0,-.37+j*.068,.012,.395,.011,ice);
-      block(k*.28,-.247,-.37+j*.068,.1,.012,.016,ice);
-    }
-    // Armour surrounding the opening and the split blast doors.
-    block(k*.77,0,-.19,.4,.61,.42,hull);
-    block(k*.795,0,.022,.38,.62,.054,shadow);
-    for(let j=0;j<4;j++)block(k*(.65+j*.087),0,.055,.064,.54,.05,hull);
-    for(const y of [-.28,.28]){
-      block(k*.73,y,.071,.37,.038,.04,lip);
-      block(k*.4,y,.046,.18,.025,.012,amber);
-    }
-    block(k*.25,0,-.005,.5,.51,.025,shadow,k);
-    for(let j=0;j<3;j++){
-      block(k*.267,j*.163-.163,.01,.443,.15,.008,hull,k);
-      block(k*.275,j*.163-.205,.016,.345,.012,.008,lip,k);
-    }
-    block(k*.025,0,.016,.016,.45,.014,amber,k);
-    for(let j=0;j<7;j++)block(k*.025,j*.065-.195,.027,.018,.024,.01,shadow,k);
-  }
-  const vao=gl.createVertexArray(),vbo=gl.createBuffer();
-  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
-  for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);}
-  gl.bindVertexArray(null);
   const u=k=>gl.getUniformLocation(program,"u"+k);
-  return {program,vao,vbo,count:data.length/8,vp:u("VP"),axes:u("Axes"),mouth:u("Mouth"),state:u("State"),
-    hull:u("Hull"),trim:u("Trim"),sun:u("Sun"),fill:u("Fill"),plates:u("Plates")};
+  return {program,meshFor,vp:u("VP"),axes:u("Axes"),mouth:u("Mouth"),state:u("State"),
+    hull:u("Hull"),trim:u("Trim"),accent:u("Accent"),sun:u("Sun"),fill:u("Fill"),plates:u("Plates")};
 }
 function drawFlightDecks(now,m,planes){
   for(const c of flightDecks){
     if(c.dead||!c.arr||c.grace||c.cloaked||c.id===pilotId)continue;
     const h=c.hangar,p=deckPoint(c,now),distance=Math.hypot(p[0]-cam.ex,p[1]-cam.ey,p[2]-cam.ez);
     if(!sphereVis(planes,...p,h.width*1.4)||distance>h.width*cvs.height/10)continue;
-    const r=deckRenderer??=makeDeckRenderer(),cull=gl.isEnabled(gl.CULL_FACE);
-    gl.disable(gl.CULL_FACE);gl.useProgram(r.program);gl.bindVertexArray(r.vao);
+    const r=deckRenderer??=makeDeckRenderer(),mesh=r.meshFor(flightDeckDesign(c)),cull=gl.isEnabled(gl.CULL_FACE);
+    gl.disable(gl.CULL_FACE);gl.useProgram(r.program);gl.bindVertexArray(mesh.vao);
     gl.uniformMatrix4fv(r.vp,false,m);gl.uniformMatrix3fv(r.axes,false,hullAxes(c,xPose(c,now)).flat());
     const paint=c.finish??=hullFinish(c);
-    gl.uniform3fv(r.hull,paint.color);gl.uniform3fv(r.trim,paint.trim);
+    gl.uniform3fv(r.hull,paint.color);gl.uniform3fv(r.trim,paint.trim);gl.uniform3fv(r.accent,paint.accent);
     gl.uniform3fv(r.sun,warLight.sunDir);gl.uniform3fv(r.fill,warLight.fillCol);gl.uniform1i(r.plates,3);
-    gl.uniform3fv(r.mouth,p);gl.uniform4f(r.state,h.width,h.door*h.door*(3-2*h.door),now,h.inbound?-1:1);
-    gl.drawArrays(gl.TRIANGLES,0,r.count);
+    gl.uniform3fv(r.mouth,p);gl.uniform4f(r.state,h.width,h.door,now,h.inbound?-1:1);
+    gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
     if(cull)gl.enable(gl.CULL_FACE);gl.bindVertexArray(null);gl.useProgram(shipProg);
   }
 }
@@ -23273,41 +23475,89 @@ function batteryFire(s,now,dt){
    from the muster. A berth is occupied until its fighter clears the doors.
    In particular, reinforcements never inflate either side's ship budget. */
 let flightDecks=[];
+function carrierBay(c,wing){
+  // The shutters and housings span two opening widths and .68 widths in
+  // height. Allow at most 18% of hull length and 25% of hull height.
+  // Reserve .65 widths of the launch trunk for the longest pilot.
+  const clearance=2*Math.max(...wing.map(s=>s.exL))+3;
+  const width=Math.max(Math.min(88,c.slen*.065),clearance/.65,
+    ...wing.map(s=>Math.max(s.exZ*3,s.exY*5)));
+  if(width>c.slen*.09||width*.68>c.exY*.5)return null;
+  const {v,i}=c.hullMesh;
+  if(!v?.length||!i?.length)return null;
+  let outer=c.exZ;
+  for(let j=2;j<v.length;j+=3)outer=Math.max(outer,v[j]);
+  // The longest pilot must start behind the bulkhead and outside the
+  // carrier's collision envelope. Include the lip in the beam allowance.
+  const mouthZ=outer+.435*width+clearance;
+  if(mouthZ+.10*width>1.6*c.exZ)return null;
+
+  // Project the actual starboard triangles once at muster. Only plating
+  // that reaches inside the launch trunk (back at -1.215 widths) counts.
+  // A high bridge or a distant wingtip cannot support the door on its own.
+  const root=mouthZ-1.15*width,step=.09*width;
+  const cx=Math.floor(c.exL/step),cy=Math.floor(c.exY/step),cols=2*cx+1,rows=2*cy+1;
+  const skin=new Uint8Array(cols*rows);
+  for(let j=0;j<i.length;j+=3){
+    const a=i[j]*3,b=i[j+1]*3,d=i[j+2]*3;
+    if(Math.max(v[a+2],v[b+2],v[d+2])<root)continue;
+    const ax=v[a]/step+cx,ay=v[a+1]/step+cy,bx=v[b]/step+cx,by=v[b+1]/step+cy,
+      dx=v[d]/step+cx,dy=v[d+1]/step+cy;
+    const det=(bx-ax)*(dy-ay)-(by-ay)*(dx-ax);
+    if(Math.abs(det)<1e-8)continue;
+    const x0=Math.max(0,Math.ceil(Math.min(ax,bx,dx))),x1=Math.min(cols-1,Math.max(ax,bx,dx));
+    const y0=Math.max(0,Math.ceil(Math.min(ay,by,dy))),y1=Math.min(rows-1,Math.max(ay,by,dy));
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+      const u=((x-ax)*(dy-ay)-(y-ay)*(dx-ax))/det,w=((y-ay)*(bx-ax)-(x-ax)*(by-ay))/det;
+      if(u>=-1e-6&&w>=-1e-6&&u+w<=1.000001&&v[a+2]+u*(v[b+2]-v[a+2])+w*(v[d+2]-v[a+2])>=root)
+        skin[y*cols+x]=1;
+    }
+  }
+  // Find the most central fully supported rectangle. 25 by 9 samples
+  // cover ±1.08 by ±.36 widths, leaving a rim around the moving doors.
+  const height=new Uint16Array(cols);
+  let best=Infinity,mouth=null;
+  for(let y=0;y<rows;y++){
+    let run=0;
+    for(let x=0;x<cols;x++){
+      height[x]=skin[y*cols+x]?height[x]+1:0;
+      run=height[x]>=9?run+1:0;
+      if(run<25)continue;
+      const mx=x-12-cx,my=y-4-cy,score=mx*mx+my*my;
+      if(score<best){best=score;mouth=[mx*step,my*step,mouthZ];}
+    }
+  }
+  return mouth?{width,mouth}:null;
+}
 function fitFlightDecks(){
   flightDecks=[];
   for(const side of [0,1]){
-    // Only rigid carriers with a fighter complement. No moving rings or
-    // organic surfaces, and no fitting a shuttle bay on an ancient.
     const fleet=ships.filter(s=>s.side===side&&s.race===sideRace[side]&&!s.dead&&!s.arr&&
       s.vao&&!s.hero&&!s.titan&&Number.isFinite(s.delay)&&!s.convoy);
-    const carriers=fleet.filter(s=>s.slen>=180&&s.slen<2400&&s.hullMesh&&
-      (/CARRIER/.test(s.meta.klass)||s.hulls&&[5,6,7,9,10,14,20,23].includes(s.race))&&
-      s.exY>=18&&s.exZ>=28&&!s.canCloak&&s.race!==13);
-    const rank=s=>(/CARRIER/.test(s.meta.klass)?3000:0)+Math.min(1300,s.slen);
-    carriers.sort((a,b)=>rank(b)-rank(a));
-    const c=carriers[0];if(!c)continue;
+    // Only large, rigid flight carriers and dedicated carrier refits.
+    // Being a capital alone isn't enough.
+    const carriers=fleet.filter(s=>s.slen>=800&&s.slen<2400&&s.hullMesh&&!s.canCloak&&!s.ringW&&
+      [5,6,7,9,10,14].includes(s.race)&&
+      (/\b(?:SUPER)?CARRIER$/.test(s.meta.klass)||s.meta.refit?.role==="CARRIER CONVERSION"||
+       s.meta.refit?.role==="BROAD CARRIER SHELL"));
+    if(!carriers.length)continue;
+    carriers.sort((a,b)=>b.slen-a.slen);
     const fits=s=>s.band===0&&s.slen<48&&s.exZ<31&&s.exY<18&&s.spdMax>100&&!s.crewProfile;
     const pilots=fleet.filter(fits);
     const limit=Math.min(8,Math.floor(pilots.length/3));
     if(limit<4)continue;
     const wing=pilots.filter(s=>!squads[s.squad]?.hero).slice(-limit);
     if(wing.length<4)continue;
-    const width=Math.max(42,Math.min(112,c.slen*.2),...wing.map(s=>Math.max(s.exZ*3,s.exY*5,s.exL*2.8)));
-    // Register the launch trunk to the outermost starboard plating. Its
-    // inner walls extend into the host mesh, including on tapered hulls.
-    const v=c.hullMesh.v;let z=-Infinity,x=0,y=0;
-    for(let i=0;i<v.length;i+=3)if(v[i+2]>z){
-      x=v[i];y=v[i+1];z=v[i+2];
+    for(const c of carriers){
+      const bay=carrierBay(c,wing);
+      if(!bay)continue;
+      const first=Math.ceil(wing.length/2);
+      c.hangar={...bay,door:0,hold:0,sorties:0,landings:0,attempts:0,scan:0,
+        queue:wing.map((s,i)=>({s,ready:warT0+(i<first?6+side*7:30+side*8),wave:i<first?1:2}))};
+      for(const s of wing)embarkFighter(c,s);
+      flightDecks.push(c);
+      break;
     }
-    if(!Number.isFinite(z))continue;
-    // An entire fighter fits behind the inner bulkhead before its nose
-    // crosses the threshold. There is no materialization inside an open bay.
-    const mouth=[x,y,Math.max(z,c.exZ)+width*.435+2*Math.max(...wing.map(s=>s.exL))+3];
-    const first=Math.ceil(wing.length/2);
-    c.hangar={width,mouth,door:0,hold:0,sorties:0,landings:0,attempts:0,scan:0,
-      queue:wing.map((s,i)=>({s,ready:warT0+(i<first?6+side*7:30+side*8),wave:i<first?1:2}))};
-    for(const s of wing)embarkFighter(c,s);
-    flightDecks.push(c);
   }
 }
 function embarkFighter(c,s){
@@ -23326,10 +23576,10 @@ function deckMessage(c,now,type,s){
 }
 // A swept, padded lane, tested only at departure or final approach. The
 // host is deliberately omitted, but traffic moving across the lane isn't.
-function deckClear(c,s,now){
+function deckClear(c,s,now,pad=0){
   const a=deckPoint(c,now),b=deckPoint(c,now,Math.max(125,c.hangar.width*1.7));
-  if(fieldHit(a,b)<1||firstDebrisHit(a,b,now,s.exZ+4,s.id))return false;
-  const r=Math.hypot(s.exL,s.exY,s.exZ)+5,vel=trafficVelocity(c);
+  if(fieldHit(a,b)<1||firstDebrisHit(a,b,now,s.exZ+4+pad,s.id))return false;
+  const r=Math.hypot(s.exL,s.exY,s.exZ)+5+pad,vel=trafficVelocity(c);
   for(const o of ships){
     if(o===s||o===c||o.dead||!o.arr||!o.vao)continue;
     const d=V.mul(V.sub(trafficVelocity(o),vel),.9);
@@ -23349,21 +23599,53 @@ function deckClear(c,s,now){
   }
   return true;
 }
+// Launch in the carrier's moving frame. The catapult and climb depend
+// on the ship and sortie, without rerolling a blocked lane or combat dice.
+function sortiePlan(c,s,now){
+  const h=c.hangar,n=h.sorties;
+  const rand=mulberry32((warSeed^s.seed^c.seed^Math.imul(n+1,0x56472ed5))>>>0);
+  const variant=(n+(c.seed>>>5)+c.race)%4;
+  const sign=((n^c.seed^h.wave)&1)?1:-1;
+  // A hard catapult, a climbing pair, a shallow turn and a level sprint.
+  // Subsequent pilots split to opposite sides once clear of the shutters.
+  const slope=variant===1?.10:variant===3?.055:.25;
+  const turn=sign*slope*(.83+.3*rand()),lift=[.07,.27,-.15,.02][variant]+(rand()-.5)*.08;
+  const bank=-sign*[.59,.28,.76,.09][variant]*(.86+rand()*.24);
+  const a=-h.width*.43-s.exL,clear=s.exL+h.width*.10+2;
+  const b=Math.max(68,Math.min(118,s.spdMax*(.39+.1*rand())));
+  const span=[.94,1.12,1.06,.99][variant]+(rand()-.5)*.085;
+  const accel=[.91,.69,.54,.76][variant],gap=.19+rand()*.13;
+  const pad=.5*(b-clear)*Math.hypot(turn,lift);
+  return {mode:"launch",start:now,a,b,span,clear,turn,lift,bank,accel,gap,pad};
+}
 function deckRail(c,s,now,dt){
   const run=s.deckRun,h=c.hangar,Q=ArmadaBattleAI.Attitude;
   const u=Math.min(1,(now-run.start)/run.span),out=run.mode==="launch";
-  const travel=out?u*(.28+.72*u):u*(1.55-.55*u);
-  const p=deckPoint(c,now,run.a+(run.b-run.a)*travel);
-  const q=Q.multiply(battleAI.bodyQuaternion(c),Q.fromAngles((out?1:-1)*Math.PI/2));
-  if(!out){
-    const k=(1-u)**2;
+  let p,q;
+  if(out){
+    // Carry the last fraction of a tick beyond the rail at release speed.
+    // Clamping it to the end point used to brake a launch on handoff.
+    const over=Math.max(0,(now-run.start)/run.span-1);
+    const travel=u*(1-run.accel*(1-u))+over*(1+run.accel);
+    const z=run.a+(run.b-run.a)*travel,d=Math.max(0,z-run.clear),len=run.b-run.clear;
+    const k=Math.min(1,d/len),offset=d<=len?.5*d*k:d-.5*len;
+    const [x,y,m]=h.mouth;
+    p=gunWorld(c,[x+offset*run.turn,y+offset*run.lift,m+z],now,true);
+    // The heading is tangent to the outbound curve. Stay wings-level
+    // until the entire tail has cleared the front lip, even mid-roll.
+    const yaw=Math.atan2(1,k*run.turn),pitch=Math.atan2(k*run.lift,Math.hypot(1,k*run.turn));
+    q=Q.multiply(battleAI.bodyQuaternion(c),Q.fromAngles(yaw,pitch,run.bank*k*k*(3-2*k)));
+  }else{
+    const travel=u*(1.55-.55*u),k=(1-u)**2;
+    p=deckPoint(c,now,run.a+(run.b-run.a)*travel);
+    q=Q.multiply(battleAI.bodyQuaternion(c),Q.fromAngles(-Math.PI/2));
     for(let j=0;j<3;j++)p[j]+=run.error[j]*k;
   }
   const first=out&&run.start===now;
   [s.vx,s.vy,s.vz]=first?trafficVelocity(c):V.mul(V.sub(p,[s.x,s.y,s.z]),1/dt);
   [s.x,s.y,s.z]=p;s.v=Math.hypot(s.vx,s.vz);s.speed3d=Math.hypot(s.v,s.vy);
   s.bodyQ=out?q:Q.blend(run.q,q,Math.min(1,u*2));
-  Object.assign(s,Q.angles(s.bodyQ));s.engineBurn=out?u:0;
+  Object.assign(s,Q.angles(s.bodyQ));s.engineBurn=out?Math.min(1,u*(.68+.76*run.accel)):0;
   if(first){
     s.px=s.x;s.py=s.y;s.pz=s.z;s.pyaw=s.yaw;s.previousBodyQ=s.bodyQ;
     s.trafficPrevious=null;s.trafficPreviousRotation=null;
@@ -23435,13 +23717,12 @@ function stepFlightDecks(now,dt){
     h.door=Math.max(0,Math.min(1,h.door+(open?dt/.96:-dt/1.3)));
     if(ready&&h.door===1&&now>=h.hold&&now>=(h.retry||0)){
       h.retry=now+.25;
-      const s=flight.s;
-      if(deckClear(c,s,now)){
+      const s=flight.s,run=sortiePlan(c,s,now);
+      if(deckClear(c,s,now,run.pad)){
         h.queue.shift();s.delay=now-warT0-5;s.arr=true;s.embarked=null;
         if(!flight.wave)s.hp=Math.max(s.hp,s.hpMax*.78);
-        const span=1.04;
-        s.deckRun={mode:"launch",start:now,span,a:-h.width*.43-s.exL,b:Math.max(60,Math.min(120,s.spdMax*.45))};
-        h.hold=now+span+.24;
+        s.deckRun=run;
+        h.hold=now+run.span+run.gap;
       }
     }
   }

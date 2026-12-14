@@ -1,14 +1,65 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const {loadBattle} = require('./headless-battle.cjs');
+const {loadForge} = require('../../scripts/variety-lib.cjs');
 
 function battle() {
   const b = loadBattle({modules:true});
-  b.start(5,6,1101,48);
+  b.start(6,9,7,48);
   b.step(1/30);
   assert.equal(b.run('flightDecks.length'),2);
   return b;
 }
+
+test('a small carrier and unconverted capitals leave their whole fleet on the normal arrival schedule',()=>{
+  const b=loadBattle();
+  b.start(5,6,1101,48);
+  const result=b.run(`(()=>{
+    const delays=ships.map(s=>s.delay);
+    fitFlightDecks();
+    return {classes:ships.map(s=>s.meta.klass),decks:flightDecks.length,
+      unchanged:ships.every((s,i)=>s.delay===delays[i]&&s.embarked==null&&!s.hangar)};
+  })()`);
+  assert.ok(result.classes.includes('QUASAR FIRE-CLASS CARRIER'));
+  assert.ok(result.classes.includes('MC75 ORDNANCE-CLASS STAR CRUISER'));
+  assert.equal(result.decks,0);
+  assert.ok(result.unchanged);
+});
+
+test('the full casing is supported by real hull triangles, with room for the longest pilot',()=>{
+  // headless-battle normally replaces meshes with boxes. Use the actual
+  // forge here and independently cast rays with the gun obstruction tree.
+  const forge=loadForge(path.join(__dirname,'../..')),b=forge.page;
+  const cases=[
+    {f:9,seed:1733802564,band:2},  // Poseidon
+    {f:6,seed:3334971063,hulls:50}, // MC75 carrier conversion
+    {f:7,seed:4063115260,band:2}   // Morshin with a thin, far outboard sail
+  ];
+  b.context.hosts=cases.map(job=>{
+    const {mesh,meta,fireHull}=forge.forge({id:0,...job}).out;
+    return {meta,race:job.f,hullMesh:mesh,fireHull,slen:meta.length,
+      exL:meta.length/2,exY:meta.height/2,exZ:meta.beam/2,x:0,y:0,z:0,yaw:0};
+  });
+  const results=b.run(`hosts.map(c=>{
+    const pilot={exL:13,exY:12,exZ:18};
+    const bay=carrierBay(c,[pilot]);
+    if(!bay)return null;
+    const {width:w,mouth:[x,y,z]}=bay;
+    let gaps=0;
+    for(const dx of [-1,-.6,0,.6,1])for(const dy of [-.34,0,.34]){
+      const point=[x+dx*w,y+dy*w,z];
+      if(ownHullClear(c,point,[point[0],point[1],z-1.215*w],0))gaps++;
+    }
+    return {gaps,clearance:z-.435*w-c.exZ-2*pilot.exL,
+      fits:w>=Math.max(pilot.exY*5,pilot.exZ*3,pilot.exL*2.8)&&2*w<=c.slen*.18};
+  })`);
+  for(const r of results.slice(0,2)){
+    assert.ok(r?.fits&&r.clearance>0,JSON.stringify(r));
+    assert.equal(r.gaps,0);
+  }
+  assert.equal(results[2],null);
+});
 
 test('a forged wing launches from a moving carrier and holds its second wave in reserve',()=>{
   const b=battle();

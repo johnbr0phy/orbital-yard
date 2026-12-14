@@ -121,10 +121,13 @@ with depth. A fast dive can cost you the hull. A shallow pass lets you climb
 back into space and cool down. Wreckage falls under gravity and can break
 apart under pressure. The camera stays with the battle.
 
-[Watch the flight deck](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=1101,48,5,6,-1,-1).
-Look for the second wing around 14–19 seconds. Fighters held aboard a
-carrier count toward the fleet from the start. A damaged fighter can
-return for repairs and fly another sortie if the landing lane stays clear.
+[Watch the flight deck](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=7,48,0,9,-1,-1).
+Look for the Poseidon around 17 seconds. Only large carriers and carrier
+conversions with enough continuous hull plating can take a working bay.
+The shutters vary by fleet and class. Fighters stay level on the launch
+rail, then bank, climb or sprint clear. Pilots aboard a carrier count toward
+the fleet from the start. A damaged fighter can return for repairs and fly
+another sortie if the landing lane stays clear.
 
 [Follow the Millennium Falcon into battle](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=42,24,6,5,-1,-1,6&follow=6)
 or [turn the freighter in Ship Study](https://johnbr0phy.github.io/orbital-yard/tribute-new-models.html?fleet=6).
