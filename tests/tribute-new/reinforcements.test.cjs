@@ -121,20 +121,62 @@ test('placement reads the updated battle after forging, retaining the last order
   const requested=lost.run('JSON.stringify(reliefBatches[0].callPicture.orders)');
   lost.run('for(const s of ships.slice(0,oldCount))if(s.side===0)s.dead=true;');
   place(lost);
-  assert.equal(lost.run('JSON.stringify(Object.fromEntries(Object.entries(reliefBatches[0].picture.orders).map(([key,{entryNormal,entryEdge,...order}])=>[key,order])))'),requested);
+  assert.equal(lost.run('JSON.stringify(reliefBatches[0].picture.orders)'),requested);
 });
 
-test('every jump corridor lies outside the active battle, not merely in a gap between ships',()=>{
- const b=call(20,600);place(b);
- const r=b.run(`(()=>{const batch=reliefBatches[0];return {outside:batch.ids.every(id=>{const s=ships[id];return reliefBeyondFrontier(s.reliefEnvelope,batch.picture.orders[s.reliefRole]);}),waves:Math.max(...batch.ids.map(id=>ships[id].delay))-Math.min(...batch.ids.map(id=>ships[id].delay)),goals:batch.ids.every(id=>ships[id].mark===batch.picture.orders[ships[id].reliefRole].target)};})()`);
- assert.ok(r.outside&&r.goals&&r.waves>8,JSON.stringify(r));
+test('late waves keep their assignment and arrive close to the fight even in a large battle',()=>{
+  const b=call(20,600);
+  b.run(`const caller=ships.find(s=>!s.dead&&s.side===0);
+    const target=ships.find(s=>s.side===1&&s.slen<50);
+    Object.assign(target,{x:caller.x+600,y:caller.y,z:caller.z});
+    caller.ai.contacts.set(target.id,battleAI.snapshot(target,30));`);
+  place(b);
+  const r=b.run(`(()=>{
+    const batch=reliefBatches[0],wave=batch.ids.map(id=>ships[id]);
+    const range=wave.map(s=>V.len(V.sub([s.x,s.y,s.z],s.reliefGoal))).sort((a,b)=>a-b);
+    return {median:range[range.length>>1],p90:range[Math.floor(range.length*.9)],
+      spread:Math.max(...wave.map(s=>s.delay))-Math.min(...wave.map(s=>s.delay)),
+      goals:wave.every(s=>s.mark===target.id&&s.mark===batch.picture.orders[s.reliefRole].target)};
+  })()`);
+  assert.ok(r.median<2000&&r.p90<3200&&r.goals&&r.spread>8,JSON.stringify(r));
 });
-test('a battle expanding toward the entry plane postpones arrival even without a direct collision',()=>{
- const b=call(20,48);place(b);
- const r=b.run(`(()=>{const batch=reliefBatches[0],s=ships[batch.ids[0]],order=batch.picture.orders[s.reliefRole],t=ships.find(t=>t.side===1&&!t.dead);const n=order.entryNormal;[t.x,t.y,t.z]=V.add([s.x,s.y,s.z],V.mul(n,1500));t.y+=8000;t.arr=true;t.grace=false;t.v=0;prepareTraffic(50);const before=[s.x,s.y,s.z];const blocked=!clearReliefEntry(s,50);clearReliefEntry(s,50.5);clearReliefEntry(s,51);return {blocked,moved:V.len(V.sub(before,[s.x,s.y,s.z]))>100,outside:reliefBeyondFrontier(s.reliefEnvelope,order)};})()`);
- assert.ok(r.blocked&&r.moved&&r.outside,JSON.stringify(r));
+
+test('an outlier eight kilometres above the approach cannot delay or displace a clear jump',()=>{
+  const b=call(20,48);place(b);
+  const r=b.run(`(()=>{
+    const batch=reliefBatches[0],s=ships[batch.ids[0]],t=ships.find(t=>t.side===1&&!t.dead);
+    Object.assign(t,{x:s.x-Math.cos(s.yaw)*1500,y:s.y+8000,z:s.z-Math.sin(s.yaw)*1500,arr:true,grace:false,v:0});
+    prepareTraffic(50);
+    const old=[s.x,s.y,s.z,s.delay],allowed=clearReliefEntry(s,50);
+    return {allowed,unchanged:JSON.stringify(old)===JSON.stringify([s.x,s.y,s.z,s.delay])};
+  })()`);
+  assert.ok(r.allowed&&r.unchanged,JSON.stringify(r));
 });
-test('earlier ships in the same arriving fleet do not push later waves ever farther out',()=>{
- const b=call(20,48);place(b);
- assert.ok(b.run(`(()=>{const batch=reliefBatches[0];reliefFrontiers(batch,50,true);const before=Object.values(batch.picture.orders).map(o=>o.entryEdge);const s=ships[batch.ids[0]];s.arr=true;s.x+=100000;reliefFrontiers(batch,51,true);return Object.values(batch.picture.orders).every((o,i)=>o.entryEdge===before[i]);})()`));
+
+test('a moving scout descending into a booked lane is detected and the jump is redirected on the first check',()=>{
+  const b=call(20,48);place(b);
+  const r=b.run(`(()=>{
+    const batch=reliefBatches[0],s=batch.ids.map(id=>ships[id]).find(s=>s.slen<70);
+    const t=ships.find(t=>t.side===1&&t.slen<25),box=s.reliefEnvelope;
+    Object.assign(t,{x:box.o.x,y:box.o.y+box.bounds[1]+80,z:box.o.z,vx:0,vy:-35,vz:0});
+    prepareTraffic(40);
+    const before=reliefOverlap(box,reliefEnvelope(t,40)),blocked=!clearReliefEntry(s,40);
+    return {before,blocked,moved:box!==s.reliefEnvelope,clear:!reliefOverlap(s.reliefEnvelope,reliefEnvelope(t,40))};
+  })()`);
+  assert.ok(r.before&&r.blocked&&r.moved&&r.clear,JSON.stringify(r));
+});
+
+test('a distant earlier arrival cannot push later waves out, and sector guidance grants no targeting lock',()=>{
+  const b=call(20,48);
+  b.run('battleAI.sectors=[[],[{x:1040,y:-700,z:1550}]];');
+  place(b);
+  const r=b.run(`(()=>{
+    const batch=reliefBatches[0],s=ships[batch.ids[0]],late=ships[batch.ids.at(-1)];
+    const before=reliefFindBerth(late,batch,50,reliefObstacles(batch,50));
+    s.arr=true;s.x+=100000;
+    const after=reliefFindBerth(late,batch,51,reliefObstacles(batch,51));
+    return {goal:late.reliefGoal,mark:late.mark,contacts:late.ai.contacts.size,drift:V.len(V.sub(before.p,after.p))};
+  })()`);
+  assert.deepEqual(Array.from(r.goal),[1040,-700,1550]);
+  assert.equal(r.mark,-1);assert.equal(r.contacts,0);assert.equal(r.drift,0);
 });

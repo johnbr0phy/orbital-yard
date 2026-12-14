@@ -18275,7 +18275,7 @@ function wreckCourseCost(p,v,seconds,width,now){
   return risk;
 }
 // Approach the same reported target from the less obstructed bearing.
-// Berth clearance still reserves the entire jump outside the active battle.
+// The berth planner will reserve a clear lane on that bearing.
 function reliefApproach(p,goal,now){
   const yaw=Math.atan2(goal[2]-p[2],goal[0]-p[0]);
   if(!wrecks.length)return {p,yaw};
@@ -18302,7 +18302,11 @@ function reliefPicture(side,now){
     const old=intel.get(c.id);if(!old||c.seen>old.seen)intel.set(c.id,c);
   }
   const foes=[...intel.values()],center=list=>list.reduce((p,s)=>V.add(p,V.mul([s.x,s.y,s.z],1/Math.max(1,list.length))),[0,0,0]);
-  const fc=center(friends),ec=foes.length?center(foes):V.add(fc,[side?-1000:1000,0,0]);
+  const fc=center(friends);
+  // When all reports have expired, navigate to a known search sector. No
+  // target ID or firing solution is granted by a sector report.
+  const sector=!foes.length&&battleAI.searchPoint({side,x:fc[0],y:fc[1],z:fc[2]});
+  const ec=foes.length?center(foes):sector?[sector.x,sector.y,sector.z]:V.add(fc,[side?-1000:1000,0,0]);
   // Local lines of contact define forward. An overloaded wing must not drag
   // the whole enemy centroid sideways and make the other wing look like a breach.
   let aim=[0,0,0];
@@ -18374,75 +18378,99 @@ function reliefObstacles(batch,now){
   for(const w of wrecks)if(!w.gone&&!w.shatter&&!w.dustT)boxes.push(reliefEnvelope(debrisProxy(w),now));
   return boxes;
 }
-// A collision-free hole inside the melee is not a safe hyperspace approach.
-// Every role enters beyond a supporting plane of the entire active battle.
-function reliefFrontiers(batch,now,force=false){
- if(!force&&batch.frontierAt!=null&&now-batch.frontierAt<.4)return;
- const boxes=reliefObstacles(batch,now).filter(o=>ships[o.o.id]?.reliefBatch!==batch.id);
- for(const order of Object.values(batch.picture.orders)){
-  const normal=[-Math.cos(order.yaw),0,-Math.sin(order.yaw)];let edge=-Infinity;
-  for(const box of boxes){const support=box.e.reduce((sum,e,i)=>sum+e*Math.abs(V.dot(normal,box.axes[i])),0);edge=Math.max(edge,V.dot([box.o.x,box.o.y,box.o.z],normal)+support);}
-  order.entryNormal=normal;order.entryEdge=(Number.isFinite(edge)?edge:V.dot(order.p,normal))+900;
- }
- batch.frontierAt=now;
-}
-function reliefBeyondFrontier(box,order){
- const n=order.entryNormal;if(!n)return true;
- const support=box.e.reduce((sum,e,i)=>sum+e*Math.abs(V.dot(n,box.axes[i])),0);
- return V.dot([box.o.x,box.o.y,box.o.z],n)-support>=order.entryEdge-.01;
-}
-function reliefPushOutside(s,base,order,now){
- const box=reliefEnvelope(s,now,base,true),n=order.entryNormal;
- const support=box.e.reduce((sum,e,i)=>sum+e*Math.abs(V.dot(n,box.axes[i])),0);
- const shift=order.entryEdge+support-V.dot([box.o.x,box.o.y,box.o.z],n);
- return shift>0?V.add(base,V.mul(n,shift+1)):base;
-}
-
-function reliefFindBerth(s,batch,now,obstacles){
-  reliefFrontiers(batch,now);
-  const order=batch.picture.orders[s.reliefRole],f=[Math.cos(order.yaw),0,Math.sin(order.yaw)],r=[-f[2],0,f[0]];
+// Start at the reported fight. Reserve the whole jump (including the burn
+// after emergence) short of the contact, then fit the formation across it.
+// A distant ship above this approach cannot push every wave back.
+function reliefLane(s,order,now){
   s.yaw=order.yaw;s.pitch=s.roll=0;
-  let base=V.add(order.p,V.mul(f,-(s.exL||s.slen*.5)-180));
-  // Move the entry plane just outside a large obstruction first. Tiny fighters
-  // should not exhaust a small search radius inside a planet or a battleship.
-  for(let pass=0;pass<3;pass++){
-    let box=reliefEnvelope(s,now,base,true),changed=false;
-    for(const group of [worldBodies,fieldBodies])for(const body of group){
-      const d=V.sub([box.o.x,box.o.y,box.o.z],body.center),distance=V.len(d),n=distance?V.mul(d,1/distance):[0,1,0];
-      const support=box.e.reduce((sum,e,i)=>sum+e*Math.abs(V.dot(n,box.axes[i])),0),need=body.radius+support+80;
-      if(distance<need){base=V.add(base,V.mul(n,need-distance));box=reliefEnvelope(s,now,base,true);changed=true;}
-    }
-    for(const obstacle of obstacles){
-      if(Math.max(...obstacle.e)<Math.max(180,box.radius*2)||!reliefOverlap(box,obstacle))continue;
-      const hit=trafficContact(box,obstacle);
-      if(hit){base=V.add(base,V.mul(hit.normal,hit.depth+60));box=reliefEnvelope(s,now,base,true);changed=true;}
-    }
-    if(!changed)break;
+  const back=[-Math.cos(order.yaw),0,-Math.sin(order.yaw)],right=[back[2],0,-back[0]];
+  const box=reliefEnvelope(s,now,order.goal,true);
+  const ahead=box.e[0]+V.dot(V.sub(order.goal,[box.o.x,box.o.y,box.o.z]),back);
+  const gap=Math.max((s.exL||s.slen*.5)+500,ahead+145);
+  const p=V.add(order.goal,V.mul(back,gap));
+  // Keep the altitude of the threatened flight when it is close enough to
+  // cover it. A slow escort cannot recover kilometres of height on approach.
+  p[1]+=Math.max(-180,Math.min(180,order.p[1]-p[1]));
+  return {back,right,p};
+}
+// Project each swept box onto the approach axes. On any one row the
+// forbidden lateral intervals can be merged in a single left-to-right pass.
+// This packs even a large flight without a per-ship spiral of collision tests.
+function reliefFindBerth(s,batch,now,obstacles){
+  const order=batch.picture.orders[s.reliefRole],{back,right,p}=reliefLane(s,order,now);
+  const box=reliefEnvelope(s,now,p,true),c=box.o;
+  const support=(o,v)=>o.e[0]*Math.abs(V.dot(o.axes[0],v))+o.e[1]*Math.abs(V.dot(o.axes[1],v))+o.e[2]*Math.abs(V.dot(o.axes[2],v));
+  const deep=support(box,back),wide=support(box,right),high=box.bounds[1];
+  const blocks=[],bodies=[];
+  const project=o=>{
+    if(o.o.id===s.id)return;
+    const x=o.o.x-c.x,z=o.o.z-c.z;
+    const d=x*back[0]+z*back[2],l=x*right[0]+z*right[2],h=o.o.y-c.y;
+    const D=deep+support(o,back)+4;if(d+D<0)return;
+    const W=wide+support(o,right)+4,H=high+o.bounds[1]+4;
+    blocks.push({lo:l-W,hi:l+W,bottom:h-H,top:h+H,near:d-D,far:d+D});
+  };
+  for(const o of obstacles)project(o);
+  for(const o of batch.reserved)project(o);
+  for(const group of [worldBodies,fieldBodies])for(const b of group){
+    const x=b.center[0]-c.x,z=b.center[2]-c.z;
+    const d=x*back[0]+z*back[2],l=x*right[0]+z*right[2],h=b.center[1]-c.y,r=b.radius+48;
+    bodies.push({d,l,h,r});
   }
-  base=reliefPushOutside(s,base,order,now);
-  const step=Math.max(110,Math.hypot(s.exY||5,s.exZ||5)*2.7+60),rank=s.reliefSlot||0;
-  const blocked=box=>!reliefBeyondFrontier(box,order)||!reliefWorldClear(box)||obstacles.some(o=>o.o.id!==s.id&&reliefOverlap(box,o))||batch.reserved.some(o=>o.o.id!==s.id&&reliefOverlap(box,o));
-  for(let attempt=0;attempt<96;attempt++){
-    // Flights arrive in shallow rows with depth between waves, not a disc.
-    const slot=rank+attempt,lane=slot%6-2.5,row=Math.floor(slot/6)%3-1,wave=Math.floor(slot/18);
-    const p=V.add(V.add(base,V.mul(r,lane*step)),V.mul(f,-wave*(SLIDE+(s.exL||10)*2+240)));
-    p[1]+=row*step*.5;
-    const box=reliefEnvelope(s,now,p,true);
-    if(!blocked(box))return {p,box};
+  blocks.sort((a,b)=>a.lo-b.lo);
+  let best=Infinity,spot;
+  const side=s.reliefSlot%2?1:-1;
+  function row(depth,y){
+    const base=depth*(depth+gapWeight)+y*y*1.65;
+    if(base>=best)return;
+    let intervals=blocks;
+    // Intersect the actual planet at this altitude, never its bounding cube.
+    for(const b of bodies){
+      const dx=Math.max(0,Math.abs(depth-b.d)-deep),dy=Math.max(0,Math.abs(y-b.h)-high);
+      const sq=b.r*b.r-dx*dx-dy*dy;if(sq<=0)continue;
+      if(intervals===blocks)intervals=blocks.slice();
+      const w=Math.sqrt(sq)+wide;
+      intervals.push({lo:b.l-w,hi:b.l+w,near:-Infinity,far:Infinity,bottom:-Infinity,top:Infinity});
+    }
+    if(intervals!==blocks)intervals.sort((a,b)=>a.lo-b.lo);
+    let lo=Infinity,hi=-Infinity;
+    for(const b of intervals){
+      if(b.lo>Math.max(0,hi))break;
+      if(y<b.bottom||y>b.top||depth<b.near||depth>b.far)continue;
+      if(b.lo>hi)lo=b.lo;
+      hi=Math.max(hi,b.hi);
+    }
+    const z=hi<0?0:(-lo===hi?side*hi:-lo<hi?lo:hi);
+    const score=base+z*z;
+    if(score<best){
+      const q=V.add(p,V.add(V.mul(back,depth),V.mul(right,z)));q[1]+=y;
+      best=score;spot=q;
+    }
   }
-  // A heavily obstructed system still has a guaranteed empty berth above all
-  // reserved volumes; never accept an overlap after exhausting a retry count.
-  let ceiling=base[1];
-  for(const o of [...obstacles,...batch.reserved])ceiling=Math.max(ceiling,o.o.y+o.bounds[1]);
-  for(const group of [worldBodies,fieldBodies])for(const b of group)ceiling=Math.max(ceiling,b.center[1]+b.radius+60);
-  const p=base.slice();p[1]=ceiling+(s.exY||5)+100;
-  return {p,box:reliefEnvelope(s,now,p,true)};
+  const gapWeight=2*Math.max(350,V.len(V.sub(p,order.goal))-(s.exL||0));
+  const pitch=high*2+8;
+  // Search nearest first. A second rank is useful only if the front is full.
+  // Wide obstacles can also be passed directly above, below or behind.
+  for(const depth of [0,deep*2+12]){
+    row(depth,0);
+    for(let i=1;i<=12&&i*i*pitch*pitch*1.65<best;i++){
+      row(depth,side*i*pitch);row(depth,-side*i*pitch);
+    }
+  }
+  for(const b of blocks)if(b.lo<=0&&b.hi>=0&&b.near<=0&&b.bottom<=0&&b.top>=0&&b.hi-b.lo>500){
+    row(0,b.top+1);row(0,b.bottom-1);row(b.far+1,0);
+  }
+  for(const b of bodies){
+    if(Math.abs(b.l)>b.r+wide||Math.abs(b.h)>b.r+high||Math.abs(b.d)>b.r+deep)continue;
+    row(0,b.h+b.r+high+1);row(0,b.h-b.r-high-1);row(b.d+b.r+deep+1,0);
+  }
+  return {p:spot,box:reliefEnvelope(s,now,spot,true)};
 }
 function beginReliefPlan(batch,now){
   const current=reliefPicture(batch.side,now);
   batch.picture=current.friends.length?current:batch.callPicture;
-  batch.picture={...batch.picture,orders:Object.fromEntries(Object.entries(batch.picture.orders).map(([key,order])=>[key,{...order}])),foes:batch.picture.foes.filter(c=>now-c.seen<=8)};
-  batch.reserved=[];batch.obstacles=reliefObstacles(batch,now);reliefFrontiers(batch,now,true);
+  batch.picture={...batch.picture,foes:batch.picture.foes.filter(c=>now-c.seen<=8)};
+  batch.reserved=[];batch.obstacles=reliefObstacles(batch,now);
   const roles=[batch.picture.priority,'flank',batch.picture.priority==='relief'?'intercept':'relief'],slots={relief:0,flank:0,intercept:0};
   const members=batch.ids.map(id=>ships[id]);
   // Deal whole flights together. The majority answers the most urgent call.
@@ -18456,6 +18484,7 @@ function beginReliefPlan(batch,now){
 }
 function launchRelief(batch,now){
   const groups=new Map(),offsets={relief:0,intercept:.35,flank:1.1};
+  const reports=batch.picture.foes.slice().sort((a,b)=>b.seen-a.seen).slice(0,24);
   for(const id of batch.ids){
     const s=ships[id],order=batch.picture.orders[s.reliefRole];s.reliefPending=false;
     s.delay=now-warT0+1.2+offsets[s.reliefRole]+Math.floor(s.reliefSlot/12)*.65+(s.reliefSlot%12)*.12+(s.race===17?s.reliefSlot*2.5:0);
@@ -18464,7 +18493,7 @@ function launchRelief(batch,now){
     s.reliefGoal=order.goal.slice();s.reliefReach=s.hulls||s.steadyCapital?1000:weaponProfile(s).fixed?750:650;
     s.ai.order=null;
     // Carry the caller's actual reports, not invented sightings at jump-out.
-    for(const c of batch.picture.foes.slice().sort((a,b)=>b.seen-a.seen).slice(0,24))s.ai.contacts.set(c.id,{...c,direct:false,reported:now});
+    for(const c of reports)s.ai.contacts.set(c.id,{...c,direct:false,reported:now});
     const key=s.reliefRole+':'+(s.slen<180?'screen':'line');let ids=groups.get(key);if(!ids)groups.set(key,ids=[]);ids.push(id);
   }
   for(const ids of groups.values())for(let i=0;i<ids.length;i+=SQN){
@@ -18489,20 +18518,27 @@ function advanceReliefPlans(now){
 }
 function clearReliefEntry(s,now){
   if(s.reliefBatch==null)return true;
-  const batch=reliefBatches[s.reliefBatch];reliefFrontiers(batch,now);
+  const batch=reliefBatches[s.reliefBatch];
   const box=s.reliefEnvelope||reliefEnvelope(s,now,null,true),p=[box.o.x,box.o.y,box.o.z];
   // Most ticks contain no relief entry. Build this separate berth index on first use.
   if(trafficIndex&&!entryIndexReady){
-    trafficIndex.build(trafficObjects,o=>trafficBodies.get(o.id).radius);
+    // Include the entire three-second sweep, even when a fast ship starts
+    // outside this lane. Cache it for other arrivals on this same tick.
+    trafficIndex.build(trafficObjects,o=>{
+      const sweep=reliefEnvelope(o,now);
+      trafficBodies.get(o.id).entrySweep=sweep;
+      return [sweep.bounds[0]+Math.abs(sweep.o.x-o.x),sweep.bounds[1]+Math.abs(sweep.o.y-o.y),
+        sweep.bounds[2]+Math.abs(sweep.o.z-o.z)];
+    });
     entryIndexReady=true;
   }
   const near=trafficIndex?trafficIndex.query(p,p,box.bounds):[];
-  const blocked=!reliefBeyondFrontier(box,batch.picture.orders[s.reliefRole])||!reliefWorldClear(box)||near.some(t=>t.id!==s.id&&!t.dead&&reliefOverlap(box,reliefEnvelope(t,now)));
+  const blocked=!reliefWorldClear(box)||near.some(t=>t.id!==s.id&&!t.dead&&reliefOverlap(box,trafficBodies.get(t.id).entrySweep));
   if(!blocked)return true;
   // Traffic changed after the call. Hold this jump, then find a fresh berth;
   // ships already fighting are never shoved aside to make space.
   s.delay=now-warT0+.5;s.grace=true;s.reliefWait=(s.reliefWait||0)+1;
-  if(s.reliefWait%3===0){
+  if(s.reliefWait===1||s.reliefWait%3===0){
     const obstacles=reliefObstacles(batch,now),spot=reliefFindBerth(s,batch,now,obstacles),index=batch.reserved.indexOf(s.reliefEnvelope);
     if(index>=0)batch.reserved[index]=spot.box;else batch.reserved.push(spot.box);
     [s.x,s.y,s.z]=spot.p;s.stn=spot.p.slice();s.reliefPlanned=spot.p.slice();s.reliefEnvelope=spot.box;
