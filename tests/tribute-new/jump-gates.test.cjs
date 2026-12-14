@@ -33,7 +33,7 @@ test('a jump opens ahead of time, stays fixed in 3D as its hull banks, and disap
 });
 
 test('jump, rift and conduit arrivals and departures have independent geometry and no screen-space vortex',()=>{
-  for(const [race,kind] of [[7,1],[9,1],[8,2],[12,3],[21,2],[24,1],[25,2]]){
+  for(const [race,kind] of [[7,1],[9,1],[8,2],[12,3],[17,4],[21,2],[24,1],[25,2]]){
     const b=view();
     const info=b.run(`(()=>{
       hull.race=${race};hull.arr=true;arrivalEffect(hull,1);drawJumpGates(1.1,[]);
@@ -42,6 +42,24 @@ test('jump, rift and conduit arrivals and departures have independent geometry a
     })()`);
     assert.deepEqual([...info],[kind,-kind,0,true]);
   }
+});
+
+test('each First One keeps its own iris as flight resumes',()=>{
+  const b=view({coarse:true});
+  const info=b.run(`(()=>{
+    const colors=new Set();
+    for(let fo=0;fo<8;fo++){
+      const s={...hull,fo,race:17,arr:true,grace:true};
+      ships=[s];arrivalEffect(s,1);
+      const fixed=JSON.stringify(s.gate);
+      s.grace=false;s.yaw+=.08;s.x+=6;
+      drawJumpGates(1.35,[]);
+      colors.add(uploads.at(-1).slice(16,19).join());
+      if(!crossingGate(s,1.35)||driveCenter(s,1.85)!==s||fixed!==JSON.stringify(s.gate))return null;
+    }
+    return [colors.size,draws.length,flashes.length,streaks.length,uploads.every(row=>row[15]===4)];
+  })()`);
+  assert.deepEqual([...info],[8,8,0,0,true]);
 });
 
 test('mass crossings bound instance counts, give the selected ship priority and honour reduced motion',()=>{

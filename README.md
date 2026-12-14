@@ -106,6 +106,14 @@ follows incoming ships and switches to the fighting as contact develops.
 **Rematch** rolls another battle between the same opponents. **Replay this start**
 and copied battle links preserve the original draw.
 
+[Watch the First Ones over Coruscant](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=1101,20,17,5,-1,-1).
+At 1× the first iris opens around six seconds. Look for the Servitor's
+fracture, the Vorlon's lightning and First Light between 15 and 22 seconds.
+A hunter can peel away and draw pursuers across another's path. Watch
+for a stolen volley turning home, or a lance branching back through the
+fleet from beyond the impact. Targets and follow-up strikes depend on
+which ships are still in reach.
+
 [See a Minbari jump from the bow](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=25,24,7,9,-1,-1,7).
 The ship crosses a fixed opening. Fly around it to see the throat and
 streams of light behind the rim. Rifts and conduits have their own profiles.

@@ -12,7 +12,7 @@ const setup=`
 
 test('the incoming bow meets its predicted mouth and the moving hull clears it before combat',()=>{
   const b=loadBattle();
-  for(const race of [7,8,9,12,21,24,25]){
+  for(const race of [7,8,9,12,17,21,24,25]){
     const r=b.run(`(()=>{
       ${setup}
       s.race=${race};

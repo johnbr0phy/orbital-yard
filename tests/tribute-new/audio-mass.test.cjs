@@ -153,3 +153,68 @@ test('arrival and exit recordings skip leading silence and share their cue with 
   assert.equal(sources.length,2);
  }
 });
+
+test('all eight ancient strikes retain a pressure front and audible phone harmonics in one voice',()=>{
+ const {a,sources,context}=scene(),roots=new Set();
+ for(let w=0;w<8;w++){
+  context.currentTime+=3;
+  assert.ok(a.ancient(w,w,'release',0,0,-100));
+  const b=sources.at(-1).buffer,d=b.getChannelData(0);
+  assert.equal(sources.length,w+1);assert.equal(a.stats().voices,1);
+  assert.ok(d.every(Number.isFinite)&&d[0]===0&&d.at(-1)===0);
+  // The first half-second resolves two-hertz bins well below a phone's cutoff.
+  const n=b.sampleRate/2;let power=0,bass=0,mids=0,strongest=0;
+  for(let i=0;i<n;i++)power+=d[i]**2;
+  let root;
+  for(let f=32;f<=1000;f+=2){
+   if(f>80&&f<180)continue;
+   const c=2*Math.cos(2*Math.PI*f/b.sampleRate);let x=0,y=0;
+   for(let i=0;i<n;i++){const v=d[i]+c*x-y;y=x;x=v;}
+   const energy=2*(x*x+y*y-c*x*y)/n;
+   if(f<100){bass+=energy;if(energy>strongest){strongest=energy;root=f;}}
+   else mids+=energy;
+  }
+  roots.add(root);
+  assert.ok(bass/power>.13&&mids/power>.18,JSON.stringify({w,bass,mids,power}));
+ }
+ assert.equal(roots.size,8);
+ const memory=a.stats().preparedBytes;
+ context.currentTime+=3;
+ assert.ok(a.ancient(7,7,'release',0,0,-100));assert.equal(sources.at(-1).buffer,sources[7].buffer);
+ assert.equal(a.stats().preparedBytes,memory);assert.ok(memory<1024*1024);
+});
+
+test('charge follows its ship and fades on cancellation or a distant release',()=>{
+ const {a,sources,context}=scene(8000);
+ assert.ok(a.ancient(0,2,'charge',0,0,-500,1.7));
+ assert.equal(a.ancient(0,2,'charge',0,0,-500,1.7),false);
+ const d=sources[0].buffer.getChannelData(0);
+ assert.ok(d.every(Number.isFinite)&&d.subarray(-300).every(x=>x===0));
+ assert.ok(Math.abs(sources[0].playbackRate.events[0][0]-2/1.7)<1e-6);
+ context.currentTime=.25;
+ assert.ok(a.ancient(1,3,'charge',0,0,-500));
+ assert.ok(a.ancient(0,2,'cancel'));
+ assert.equal(sources[0].end,.3);assert.equal(a.stats().voices,1);
+ assert.equal(a.ancient(1,3,'release',1e6,0,0),false);
+ assert.equal(a.stats().voices,0);assert.equal(sources.length,2);
+ assert.equal(a.ancient(1,3,'cancel'),false);
+});
+
+test('mass discharges and branches leave room for battle sounds and respect mute and pause',()=>{
+ const {a,context}=scene(8000);
+ for(let j=0;j<4;j++){
+  context.currentTime=j*.23;
+  for(const phase of ['charge','release','chain']){
+   for(let i=0;i<16;i++)a.ancient(i+16*j,i%8,phase,0,0,-400);
+  }
+ }
+ assert.ok(a.stats().peak<=5);assert.ok(a.stats().directed>100);
+ assert.equal(a.stats().dips,0);
+ a.setVolume('sfx',0);assert.equal(a.stats().voices,0);
+ assert.equal(a.ancient(0,0,'release',0,0,0),false);
+ a.setVolume('sfx',1);a.freeze(true);assert.equal(a.ancient(0,0,'charge',0,0,0),false);
+ a.freeze(false);a.setVolume('master',0);
+ assert.equal(a.ancient(0,0,'chain',0,0,0),false);
+ a.setVolume('master',1);assert.ok(a.ancient(0,0,'charge',0,0,0));
+ a.beginBattle([0,1]);assert.equal(a.stats().voices,0);
+});

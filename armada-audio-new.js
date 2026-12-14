@@ -291,6 +291,7 @@
     try{const s=storage();if(s)s.setItem(KEY_MIX,JSON.stringify(mixVol));}catch(e){}return true;}
    if(!(bus in vol))return false;vol[bus]=bus==='music'?0:clamp(num(v,vol[bus]),0,1);
    if(graph&&graph[bus])glide(graph[bus].gain,vol[bus],.05);
+   if(!vol[bus]&&(bus==='master'||bus==='sfx'))for(const v of voices)if(!v.killed&&v.style.startsWith('ancient-'))kill(v);
    if(graph&&bus==='sfx'){glide(graph.insideSfx.gain,vol.sfx,.05);glide(graph.exVol.gain,vol.sfx,.05);glide(graph.wetSfx.gain,vol.sfx,.05);}
    try{const s=storage();if(s)s.setItem(KEY,JSON.stringify(vol));}catch(e){}
    return true;
@@ -695,6 +696,7 @@
   // Stream what a war needs: its fleets' guns, beams, engines and death styles.
   function prepare(fleets){
    pendingFleets=[].concat(fleets||[]).filter(f=>f!=null&&f>=0);
+   if(pendingFleets.includes(17))prepareAncients();
    if(!manifest||!manifest.groups)return Promise.resolve(0);
    const {fleet={},core=[],soon=[],later=[]}=manifest.groups,roles=new Set();
    for(const f of pendingFleets)for(const r of fleet[f]||[])roles.add(r);
@@ -1395,6 +1397,102 @@
    return {cancel(){if(!v.killed&&v.end>now())kill(v);},get active(){return !v.killed&&v.end>now();}};
   }
 
+  // The charge closes two resonances onto a beating unison, then falls
+  // silent just before release. The same partial tears away on impact.
+  // Pressure frequency, partial, time to the returning shock, decay length.
+  const ANCIENT=[
+   [49,9,.18,1.48],[39,8,.29,1.94],[53,12,.24,1.70],[45,11,.14,1.62],
+   [58,14,.07,.91],[42,13,.33,2.15],[55,10,.09,1.26],[61,15,.13,1.80]
+  ],ancientSounds=new Map();
+  function ancientBuffer(w,phase){
+   const key=w+phase;
+   if(ancientSounds.has(key))return ancientSounds.get(key);
+   const [root,harmonic,echo,tail]=ANCIENT[w],tone=root*harmonic;
+   const rise=phase==='charge',chain=phase==='chain',seconds=rise?2:chain?.37:tail;
+   const sr=Math.min(16000,num(ctx.sampleRate,44100)),len=Math.ceil(sr*seconds);
+   const b=mk('createBuffer',1,len,sr);if(!b?.getChannelData)return null;
+   const d=b.getChannelData(0),step=2*Math.PI/sr,air=motorBand(sr,820,2.4);
+   let seed=7931+w,a=0,c=0,peak=.001;
+   for(let i=0;i<len;i++){
+    seed=(1664525*seed+1013904223)>>>0;
+    const n=seed/2147483648-1,t=i/sr,u=i/(len-1),base=step*root*i;
+    let v;
+    if(rise){
+     const spread=(1-u)**2;
+     a+=step*tone*(1-.78*spread);c+=step*(tone*(1+1.34*spread)+3);
+     const pulse=.83+.17*Math.cos(2*Math.PI*(2+6*u)*t);
+     const swell=Math.min(1,t*8)*(.24+.76*u*u)*pulse*(1-smooth(.915,.975,u));
+     v=swell*(.32*Math.sin(a)+.18*Math.sin(c)+.19*Math.sin(base*2)+air(n,.42+1.35*u));
+    }else{
+     // A sharp leading edge, a low pressure front and a fainter return.
+     // Its fifth and ninth harmonics survive the phone mix's 122 Hz cut.
+     const age=t-echo,returning=!chain&&age>0?Math.exp(-age*12)*Math.min(1,age*150):0;
+     const front=Math.exp(-t*(chain?19:10)),body=Math.exp(-4.9*u);
+     const crack=(n*.35+air(n,.34+2.2*front)*1.8)*(front+.6*returning);
+     a+=step*tone*(.53+2.1*front);c+=step*tone*(1.49+.32*u);
+     const tear=.31*Math.sin(a)*front+.14*Math.sin(c)*body;
+     const weight=chain?0:(body+.33*returning)*Math.min(1,t*48)*
+       (.42*Math.sin(base)+.27*Math.sin(5*base)+.14*Math.sin(9*base+.85*Math.sin(a)));
+     v=(crack+tear+weight)*Math.min(1,t*650)*(1-smooth(.84,1,u));
+    }
+    d[i]=v;peak=Math.max(peak,Math.abs(v));
+   }
+   for(let i=0;i<len;i++)d[i]*=.84/peak;
+   return rememberBuffer(ancientSounds,key,b);
+  }
+  // Spread the first synthesis across idle frames during the fleet's
+  // approach. An immediate strike can still request its own buffer.
+  let warmingAncients=false;
+  function prepareAncients(){
+   if(warmingAncients||!root?.document||!running())return;
+   // WebKit has no idle callback. Space its work out across the approach.
+   const defer=fn=>root.requestIdleCallback?root.requestIdleCallback(fn):root.setTimeout(fn,140);
+   let i=0;warmingAncients=true;
+   const warm=()=>{
+    if(!running()||!vol.master||!vol.sfx||!pendingFleets.includes(17)){warmingAncients=false;return;}
+    ancientBuffer(i>>1,i%2?'release':'charge');
+    if(++i<ANCIENT.length*2)defer(warm);else warmingAncients=false;
+   };
+   defer(warm);
+  }
+  function ancient(id,w,phase,x,y,z,seconds=2,featured=false){
+   if(!ANCIENT[w]||!['charge','cancel','release','chain'].includes(phase))return false;
+   const t=now(),rise=phase==='charge',chain=phase==='chain',style='ancient-'+phase;
+   prune(t);
+   // Cancellation belongs to this ship, even if the listener has since
+   // moved out of range or the player muted the battle.
+   const prior=voices.find(v=>!v.killed&&v.style==='ancient-charge'&&v.owner===id);
+   if(prior&&!chain){if(rise)return false;kill(prior,t);}
+   if(phase==='cancel')return !!prior;
+   if(!running()||frozen||!vol.master||!vol.sfx)return false;
+   const pos=place(x,y,z,chain?10500:rise?19500:25000);
+   if(!pos.heard){stats.culled++;return false;}
+   // One spatial source per gesture. Keep a single attack in a crowded
+   // instant and at most two tails. A featured strike can replace a far one.
+   const prio=(chain?1.5:rise?2.6:4)+pos.gain+(featured?1:0);
+   const group=voices.filter(v=>!v.killed&&v.style===style);
+   const clash=group.find(v=>t-v.at<(chain?.16:rise?.19:.13));
+   const replace=clash||(group.length>=(chain?1:2)&&group.reduce((a,b)=>a.prio<b.prio?a:b));
+   if(replace){
+    if(prio<replace.prio+.2){stats.directed++;stats.dropped++;return false;}
+    kill(replace,t);
+   }
+   const room=group.length>(replace?1:0) ? .68 : 1;
+   const phone=output==='phone',gainAtSource=rise?(phone?.18:.27):(phone?.72:.91);
+   const level=(chain?.33:gainAtSource)*pos.gain*room;
+   const v=voice(style,prio,pos,level,pos.cutoff,(at,out)=>{
+    const b=ancientBuffer(w,phase),rate=rise?2/clamp(num(seconds,2),.55,5):1;
+    const r=b&&sample(null,at,out,rate,1,false,b,0,true);
+    return r?{src:[r.src],dur:r.dur}:null;
+   },false);
+   if(!v)return false;
+   v.at=t;v.owner=id;
+   // Share headroom with coincident hull breakups without ducking the
+   // whole battle every time a lightning branch lands.
+   if(phase==='release'){v.front=t;v.strength=level;}
+   return true;
+  }
+
   // A rising intake leaves a small gap before the .75 s release.
   // Use the details budget so a crowd of charging ships cannot bury the shot.
   function precharge(id,x,y,z,size){
@@ -1974,7 +2072,7 @@
   // not declared again before the next update() has left the list and its voice is released.
 
   const api={
-   unlock,beginBattle,freeze,setVolume,setListener,weapon,precharge,ordnance,explosion,flyby,range,setDistant,loadSamples,useSamples,prepare,engine:engineDrone,ui,setIntensity,setSlowMo,stinger,update,
+   unlock,beginBattle,freeze,setVolume,setListener,weapon,ancient,precharge,ordnance,explosion,flyby,range,setDistant,loadSamples,useSamples,prepare,engine:engineDrone,ui,setIntensity,setSlowMo,stinger,update,
    ships,beams,shot,impact,whizz,damage,arrival,cockpit,coda,
    get unlocked(){return unlocked;},
    get running(){return running();},

@@ -135,3 +135,16 @@ test('native deflector sounds follow the actual hull including unshielded Imperi
  })()`);
  assert.deepEqual(Array.from(results),['hull','shield-crackle','shield-crackle','shield-ring','hull']);
 });
+
+test('ancient audio follows the hunter, strike point and clock without opening sound during replay',()=>{
+ const b=setup('native');
+ const r=b.run(`(()=>{
+   const s=ships[0],calls=[];bc.audio.ancient=(...args)=>calls.push(args);
+   actionCamera={subject:s.id};watchMode='action';warClock.rate=2;
+   foAudio(s,0,'charge',[s.x,s.y,s.z]);foAudio(s,0,'release',[110,120,130]);
+   replayState={};foAudio(s,0,'chain',[220,220,220]);foAudio(s,0,'cancel');
+   return calls.length===3&&calls[0][3]===s.x&&calls[0][6]===FO_WEAPONS[0][2]/2&&
+     calls[1].slice(3,6).join(',')==='110,120,130'&&calls[1][7]&&calls[2][2]==='cancel';
+ })()`);
+ assert.ok(r);
+});
