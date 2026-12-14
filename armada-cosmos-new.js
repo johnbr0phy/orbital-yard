@@ -15,7 +15,46 @@ let site=0,origin=[0,0,0],pending=null,owners=U.freshOwners();
 let burn=[],near=null,nearAlt=0,frameM=null,anim=null,speed=0,lastEye=null,warp=0,flash=0;
 let galaxyView=false,exploring=false,dismissedWorld=null,chooser=false,panelKey="",uiAt=0,site0=null,resultFor=-1;
 const P={},cityCache=new Map();
-let capMeshes=null,quad=null,dust=null,stars=null,sysSprites=null,box=null,emptyGround=null,fx=null;
+let capMeshes=null,quad=null,dust=null,stars=null,sysSprites=null,box=null,emptyGround=null,weather=null,fx=null;
+
+// Periodic, band-limited turbulence shared by the dust, cloud and terrain
+// shaders. Red and green advect the sampling coordinates. Blue carries
+// ridges and alpha carries smaller eddies. Build once for the whole galaxy.
+function turbulence(size=512){
+  const random=U.random(0x4a6e7573),field=new Float32Array(size*size*4);
+  for(let n=4,gain=.62;n<size;n*=2,gain*=.63){
+    const cell=new Float32Array(n*n*4),step=n/size,mask=n-1;
+    for(let i=0;i<cell.length;i++)cell[i]=random()-.5;
+    for(let y=0;y<size;y++){
+      const iy=Math.floor(y*step),v=y*step-iy,fy=v*v*(3-2*v);
+      const top=iy*n*4,bottom=((iy+1)&mask)*n*4;
+      for(let x=0,i=y*size*4;x<size;x++){
+        const ix=Math.floor(x*step),u=x*step-ix,fx=u*u*(3-2*u);
+        let a=top+ix*4,b=top+((ix+1)&mask)*4,c=bottom+ix*4,d=bottom+((ix+1)&mask)*4;
+        for(let k=0;k<4;k++,i++,a++,b++,c++,d++){
+          const t=cell[a]+fx*(cell[b]-cell[a]),w=t+fy*(cell[c]+fx*(cell[d]-cell[c])-t);
+          field[i]+=k===2?(.18-Math.abs(w))*gain*1.8:k===3?(n>=16?w*gain*2.5:0):w*gain;
+        }
+      }
+    }
+  }
+  const texels=new Uint8ClampedArray(field.length);
+  for(let i=0;i<field.length;i++)texels[i]=127.5+field[i]*255;
+  return new Uint8Array(texels.buffer);
+}
+function weatherMap(){
+  const map=gl.createTexture(),size=512;
+  gl.bindTexture(gl.TEXTURE_2D,map);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,turbulence(size));
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  return map;
+}
+function bindWeather(p){
+  gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,weather);
+  gl.uniform1i(p.u.uWeather,7);gl.activeTexture(gl.TEXTURE0);
+}
 
 /* ------------------------------ shaders ------------------------------ */
 const NOISE=`
@@ -60,6 +99,9 @@ void main(){
   vOff=uR*(uAxis*(-2.*hf*hf)+side*st);
   vRel=uSub+vOff;
   gl_Position=uVP*vec4(vRel,1.);
+  // Reserve the farthest depth value for sky scattering. At tens of
+  // millions of metres a 24-bit depth buffer rounds these triangles to 1.
+  gl_Position.z=min(gl_Position.z,gl_Position.w*.9999996);
 }`;
 const PLANET_FS=`#version 300 es
 precision highp float;
@@ -206,6 +248,57 @@ void main(){
 }`;
 const SKY_VS=`#version 300 es
 out vec2 vUv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vUv=p;gl_Position=vec4(p*2.-1.,1.,1.);}`;
+// Reconstruct world directions, so the gas holds still through a roll,
+// zoom or orbit. The broad light field comes from the actual spiral arms.
+// The foreground clouds both scatter their light and cut dark lanes into it.
+const DUST_FS=`#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uDust,uWeather;
+uniform vec3 uF,uRt,uUp,uSun,uSunCol,uEye,uOuter,uCore;
+uniform float uLocal;
+out vec4 color;
+void main(){
+  vec3 d=normalize(uF+uRt*(vUv.x*2.-1.)+uUp*(vUv.y*2.-1.));
+  vec3 spiral=texture(uDust,vUv).rgb;
+  // Angular coordinates repeat an integer number of times. An explicit
+  // footprint keeps the mipmap level continuous across the meridian.
+  float lon=atan(d.z,d.x)*.15915494;
+  vec2 p=vec2(lon*3.,d.y*.76)+uEye.xz*.38;
+  float mip=clamp(log2(max(1.,length(fwidth(d))*155.)),0.,5.);
+  vec4 flow=textureLod(uWeather,vec2(lon*2.,d.y*.52)+uEye.zx*.33,mip);
+  vec2 drift=(flow.rg-.5)*vec2(.21,.105);
+  p+=drift+vec2(d.y*.11,d.x*.09+d.z*.045);
+  vec4 plume=textureLod(uWeather,p,mip);
+  vec2 fold=p+vec2(plume.g-.5,plume.b-.5)*vec2(.055,.021);
+  vec4 fine=textureLod(uWeather,fold*3.+vec2(.1,.36),mip+.45);
+  vec4 dust=textureLod(uWeather,fold.yx*2.+.29,mip);
+  float f=.50*plume.r+.23*flow.b+.16*fine.b+.11*fine.a;
+  float smoke=.54*dust.g+.29*plume.b+.17*fine.g;
+  float latitude=d.y+.10*d.x-.16*d.z+.42*(flow.g-.5)+.09*(plume.a-.5);
+  float belt=exp(-latitude*latitude*7.);
+  float stream=exp(-abs(latitude-.025)*5.)*smoothstep(.20,.69,f);
+  float ink=smoothstep(.42,.72,smoke+.06*(flow.r-.5));
+  float backlight=clamp(dot(spiral,vec3(.38,.49,.13)),0.,8.);
+  float core=backlight/(backlight+.24);
+  float bank=smoothstep(.30,.79,f+.07*flow.r)*(1.-.67*ink);
+  float veil=exp(-abs(d.y+.09*(dust.a-.5)+.056*(plume.g-.5))*18.);
+  float dustLane=veil*smoothstep(.3,.65,.56*dust.b+.44*fine.a);
+  float knots=pow(clamp(bank*1.25,0.,1.),3.);
+  vec3 gas=mix(uOuter,uCore,smoothstep(.31,.73,flow.r*.62+plume.g*.38));
+  vec3 lit=gas*(.14+.56*belt+.65*stream)*(.22+bank*.77+knots*.45);
+  vec3 clouds=mix(gas,vec3(.52,.58,.73),.31)*(.14+.81*core)*(.14+stream*.53+bank*.60);
+  clouds+=mix(vec3(.44,.55,.78),vec3(.95,.65,.37),flow.r)*knots*(stream*.44+core*.49);
+  lit+=(clouds+spiral/(.62+backlight)*(.035+.09*fine.b))*(1.-.77*dustLane);
+  vec3 deep=vec3(.009,.023,.057)+uOuter*.075;
+  lit=mix(deep,lit+deep,1.-smoothstep(.68,1.,abs(d.y)));
+  // Veiling glare and a warm forward-scattering lobe near the local sun.
+  float angle=length(d-uSun);
+  lit+=uSunCol*(.235*exp(-angle*3.5)*(.68+.70*plume.a)+.46*exp(-angle*12.));
+  vec3 distant=spiral*(1.+.6*(fine.g-.5)+.35*(flow.b-.5));
+  distant=distant/(1.+distant*.50);
+  color=vec4(mix(distant,lit,uLocal),0.);
+}`;
 const SKY_FS=`#version 300 es
 precision highp float;
 in vec2 vUv;uniform vec3 uF,uRt,uUp,uEyeR;out vec4 o;
@@ -234,7 +327,9 @@ in vec2 vC;in vec4 vCol;uniform float uKind;out vec4 o;
 void main(){
   float r=length(vC);if(r>1.)discard;float a;
   if(uKind<.5)a=exp(-r*r*3.5)*(1.-r);
-  else a=exp(-r*r*120.)*3.+exp(-r*8.)*.45+(exp(-abs(vC.x)*70.)+exp(-abs(vC.y)*70.))*exp(-r*5.5)*.5;
+  else if(uKind<1.5)a=exp(-r*r*9.)*.97+exp(-r*4.)*.12;
+  else a=exp(-r*r*95.)*2.2+exp(-r*6.)*.72+
+    (exp(-abs(vC.y)*83.)+.27*exp(-abs(vC.x)*58.))*exp(-r*4.)*.37;
   o=vec4(vCol.rgb*vCol.a*a,1.);
 }`;
 const CITY_VS=`#version 300 es
@@ -329,13 +424,10 @@ function capMesh(rings,sectors){
 function build(){
   P.planet=program(CAP_VS,PLANET_FS);P.sun=program(CAP_VS,SUN_FS);P.sky=program(SKY_VS,SKY_FS);
   P.sprite=program(SPRITE_VS,SPRITE_FS);P.city=program(CITY_VS,CITY_FS);
-  if(gl.getExtension("EXT_color_buffer_float")){
-    const copyFS=`#version 300 es
-precision highp float;
-in vec2 vUv;uniform sampler2D uDust;out vec4 color;
-void main(){color=vec4(texture(uDust,vUv).rgb,0.);}`;
-    P.dustCopy=program(SKY_VS,copyFS);
-    dustLayer={fbo:gl.createFramebuffer(),texture:gl.createTexture(),w:0,h:0};
+  weather=weatherMap();
+  {
+    P.dustCopy=program(SKY_VS,DUST_FS);
+    dustLayer={fbo:gl.createFramebuffer(),texture:gl.createTexture(),w:0,h:0,hdr:!!gl.getExtension("EXT_color_buffer_float")};
     gl.bindTexture(gl.TEXTURE_2D,dustLayer.texture);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
@@ -395,7 +487,8 @@ function fieldStars(){
   for(let i=0;i<5200;i++){
     const arm=i&1,t=Math.pow(R(),.7),ang=arm*Math.PI+t*3.3+.5+gauss()*.35,rad=S*(.04+t*1.1);
     const c=[[.7,.8,1],[1,.95,.85],[1,.75,.5],[.85,.9,1]][(R()*4)|0];
-    out.push(Math.cos(ang)*rad,gauss()*S*.05,Math.sin(ang)*rad,c[0],c[1],c[2],.35+R()*.6,1e6,.8+R()*R()*1.9);
+    const power=R()**4;
+    out.push(Math.cos(ang)*rad,gauss()*S*.05,Math.sin(ang)*rad,c[0],c[1],c[2],.12+power*.73,1e6,1.2+power*1.65);
   }
   return new Float32Array(out);
 }
@@ -558,7 +651,26 @@ function guard(fn){
 // smaller target. Stars, sun cores, terrain and buildings stay at scene resolution.
 let dustLayer=null;
 const dustClear=new Float32Array(4);
-function drawDust(p){
+// Cold emission and reflected light from the local system. Neighbouring
+// systems share the same distant stars, with their own foreground gas.
+const CLOUD_LIGHT={
+  forge:[[.115,.163,.215],[.63,.295,.129]],
+  ocean:[[.055,.143,.263],[.167,.467,.533]],
+  ice:[[.073,.137,.266],[.32,.496,.597]],
+  desert:[[.197,.124,.131],[.683,.340,.116]],
+  gold:[[.117,.113,.183],[.529,.335,.153]],
+  city:[[.091,.141,.242],[.391,.232,.31]],
+  jungle:[[.089,.124,.248],[.353,.151,.249]],
+  dead:[[.132,.086,.17],[.412,.128,.126]],
+  mars:[[.148,.102,.136],[.531,.236,.113]],
+  terra:[[.06,.132,.258],[.32,.395,.512]],
+  lava:[[.138,.076,.139],[.572,.165,.071]],
+  machine:[[.043,.128,.144],[.283,.428,.16]],
+  storm:[[.073,.129,.194],[.179,.315,.374]],
+  link:[[.114,.107,.167],[.56,.337,.093]],
+  hive:[[.122,.078,.193],[.468,.117,.216]]
+};
+function drawDust(p,B,e,colour){
   const draw=()=>{gl.bindVertexArray(dust.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,dust.n);};
   if(!dustLayer){draw();return;}
   const view=gl.getParameter(gl.VIEWPORT),target=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
@@ -567,7 +679,7 @@ function drawDust(p){
   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,layer.fbo);
   if(w!==layer.w||h!==layer.h){
     gl.bindTexture(gl.TEXTURE_2D,layer.texture);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
+    gl.texImage2D(gl.TEXTURE_2D,0,layer.hdr?gl.RGBA16F:gl.RGBA8,w,h,0,gl.RGBA,layer.hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,null);
     gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,layer.texture,0);
     if(gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,target);gl.deleteFramebuffer(layer.fbo);
@@ -577,21 +689,29 @@ function drawDust(p){
   }
   gl.viewport(0,0,w,h);gl.clearBufferfv(gl.COLOR,0,dustClear);draw();
   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,target);gl.viewport(...view);
-  gl.useProgram(P.dustCopy.p);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,layer.texture);
+  const effect=P.dustCopy,u=effect.u,s=near||G.systems[site];
+  const sun=sub(s.pos,e),distance=len(sun),local=colour?1-ease((distance/U.LY-1.5)/4):0;
+  const [outer,core]=CLOUD_LIGHT[s.def.biome]||CLOUD_LIGHT.terra;
+  gl.useProgram(effect.p);bindWeather(effect);
+  gl.bindTexture(gl.TEXTURE_2D,layer.texture);gl.uniform1i(u.uDust,0);
+  gl.uniform3fv(u.uF,B.f);gl.uniform3fv(u.uRt,mul(B.r,TAN*B.ar));gl.uniform3fv(u.uUp,mul(B.u,TAN));
+  gl.uniform3fv(u.uSun,norm(sun));gl.uniform3fv(u.uSunCol,mul(s.sunCol,Math.min(1,5e8/Math.max(1,distance))));
+  gl.uniform3fv(u.uOuter,outer);gl.uniform3fv(u.uCore,core);
+  gl.uniform3fv(u.uEye,mul(e,1/U.SPAN));gl.uniform1f(u.uLocal,local);
   gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);gl.useProgram(p.p);
 }
-function drawSky(m,wall){guard(()=>{
+function drawSky(m,wall,colour=true){guard(()=>{
   const B=basis(),e=eyeG(),p=P.sprite;
   gl.useProgram(p.p);gl.uniformMatrix4fv(p.u.uVP,false,m);gl.uniform3fv(p.u.uRt,B.r);gl.uniform3fv(p.u.uUp,B.u);gl.uniform1f(p.u.uPx,B.px);
   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
   gl.uniform3f(p.u.uEye,e[0],e[1],e[2]);
-  gl.uniform1f(p.u.uKind,0);drawDust(p);
+  gl.uniform1f(p.u.uKind,0);drawDust(p,B,e,colour);
   gl.uniform1f(p.u.uKind,1);gl.bindVertexArray(stars.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,stars.n);
   // every sun, as a star from afar and a glare up close
   const d=sysSprites.data;
   G.systems.forEach((s,i)=>{const rel=sub(s.pos,e),c=s.sunCol;d.set([rel[0],rel[1],rel[2],c[0],c[1],c[2],1.25,s.sunR*7,4.2],i*9);});
   gl.bindBuffer(gl.ARRAY_BUFFER,sysSprites.buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,d);
-  gl.uniform3f(p.u.uEye,0,0,0);gl.bindVertexArray(sysSprites.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,sysSprites.n);
+  gl.uniform1f(p.u.uKind,2);gl.uniform3f(p.u.uEye,0,0,0);gl.bindVertexArray(sysSprites.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,sysSprites.n);
 });}
 function capUniforms(p,m,rel,R){
   const d=len(rel),axis=mul(rel,-1/d),[t1,t2]=U.tangent(axis),alt=Math.max(d-R,1);
