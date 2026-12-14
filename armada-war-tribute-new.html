@@ -14404,6 +14404,7 @@ uniform sampler2D uPlates;
 uniform vec2 uYaw;uniform vec4 uRot;
 uniform float uFog,uIn,uHurt,uTone,uCloak,uT,uHeat;
 uniform vec4 uScars[4],uEmbers;
+uniform vec4 uField[2],uFieldInk;
 // One sun for every fleet: key from the system's star, cool fill from the
 // nebula / planet bounce, eclipses by worlds, and nearby transient lights.
 uniform vec3 uSunDir,uSunCol,uFillDir,uFillCol,uFogCol,uPtCol[3];
@@ -14823,6 +14824,47 @@ void main(){
     col=mix(col,vec3(.022,.013,.017)*(.4+metal.x),soot*.96);
     col+=vec3(1.58,.26,.012)*fire+vec3(.6,.87,.29)*fire*fire;
   }
+  // Capital deflectors run over the surviving triangles. There is no
+  // transparent shell spanning a flight deck, hangar mouth or empty bay.
+  if(uFieldInk.w!=0.){
+    vec3 axis=abs(localNormal);
+    vec2 uv=axis.y>=max(axis.x,axis.z)?p.xz:axis.x>axis.z?p.zy:p.xy;
+    uv*=43.;
+    vec2 tile=vec2(1.,1.73205),a=mod(uv,tile)-.5*tile,b=mod(uv+.5*tile,tile)-.5*tile;
+    vec2 cell=dot(a,a)<dot(b,b)?a:b;
+    bool square=uFieldInk.w<0.;
+    if(square)cell=fract(uv)-.5;
+    vec2 g=abs(cell);
+    float edge=square?max(g.x,g.y):max(g.x,dot(g,vec2(.5,.866025)));
+    float pix=max(fwidth(uv.x),fwidth(uv.y)),detail=1.-smoothstep(.31,.94,pix);
+    float wire=smoothstep(.414-min(.14,.48*pix),.49,edge)*detail;
+    float chip=fract(sin(dot(uv-cell,vec2(39.21,17.91)))*731.14);
+    float fres=1.-clamp(dot(N,Vd),0.,1.);
+    vec3 field=vec3(0.);
+    for(int i=0;i<2;i++){
+      vec4 hit=uField[i];if(hit.w==0.)break;
+      float t=abs(hit.w)-1.,heavy=step(0.,hit.w);
+      vec3 offset=(p-hit.xyz)*vec3(.78,1.13,1.);
+      float r=length(offset);
+      float front=(.014+(.30+.087*heavy)*(1.-pow(max(0.,1.-t),1.66)))*(.6+.4*abs(uFieldInk.w));
+      // The current splits into a broad leading wave and a fine trailing
+      // echo. Neighbouring cells catch at slightly different times.
+      float delta=r-front;
+      float aa=clamp(fwidth(delta),.002,.025);
+      delta+=detail*(chip-.5)*.016;
+      float arc=1.-smoothstep(.001,.006+aa,abs(delta));
+      float echo=1.-smoothstep(0.,.005+aa,abs(delta+.043));
+      float fan=exp(-abs(delta)*21.);
+      float wake=smoothstep(-.155,-.056,delta)*(1.-smoothstep(.0,.026,delta));
+      float core=exp(-r*r*280.-t*9.);
+      float crest=arc*(.50+.5*chip*detail)+.26*echo;
+      float net=(.20+.79*wire)*(.56+.44*chip)*wake;
+      float fade=(1.-smoothstep(.28,1.,t))*(.78+.35*heavy);
+      field+=fade*(uFieldInk.rgb*(net+(.30+.63*fres*fres)*fan+.58*core)
+             +mix(uFieldInk.rgb,vec3(.86,.98,1.),.56)*(crest+.87*core));
+    }
+    col+=abs(uFieldInk.w)*field/(1.+.18*field);
+  }
   // Wreckage stays readable against space under the tone curve: a cool edge lift.
   if(uMaterial.w>0.5){float wr=pow(1.0-max(dot(N,Vd),0.0),1.8);col+=vec3(.20,.22,.27)*(.05+wr*.30)*(uHeat>0.0?1.0:.8);}
   // Fresh wreckage: the fracture edges glow and cool from orange-white to
@@ -14862,10 +14904,10 @@ void main(){
   o=vec4(hullDepth(col,uFogCol,length(uEye-vW)*uFog),a);
 }`);
 const SU={shadow:0,shadowTile:0,sunAxes:0,plates:0,trim:0,accent:0,paint:0,paintOffset:0,material:0,vp:0,pos:0,yaw:0,rot:0,anim:0,t:0,eye:0,ink:0,bg:0,fog:0,inz:0,hurt:0,tone:0,cloak:0,
-  sunDir:0,sunCol:0,fillDir:0,fillCol:0,fogCol:0,occ:0,occN:0,pt:0,ptCol:0,heat:0,scars:0,embers:0};
+  sunDir:0,sunCol:0,fillDir:0,fillCol:0,fogCol:0,occ:0,occN:0,pt:0,ptCol:0,heat:0,scars:0,embers:0,field:0,fieldInk:0};
 for(const k of Object.keys(SU))SU[k]=gl.getUniformLocation(shipProg,
   {shadow:"uShadow",shadowTile:"uShadowTile",sunAxes:"uSunAxes",plates:"uPlates",trim:"uTrim",accent:"uAccent",paint:"uPaint",paintOffset:"uPaintOffset",material:"uMaterial",vp:"uVP",pos:"uPos",yaw:"uYaw",rot:"uRot",anim:"uAnim",t:"uT",eye:"uEye",ink:"uInk",
-   bg:"uBg",fog:"uFog",inz:"uIn",hurt:"uHurt",tone:"uTone",cloak:"uCloak",sunDir:"uSunDir",sunCol:"uSunCol",fillDir:"uFillDir",fillCol:"uFillCol",fogCol:"uFogCol",occ:"uOcc",occN:"uOccN",pt:"uPt",ptCol:"uPtCol",heat:"uHeat",scars:"uScars[0]",embers:"uEmbers"}[k]);
+   bg:"uBg",fog:"uFog",inz:"uIn",hurt:"uHurt",tone:"uTone",cloak:"uCloak",sunDir:"uSunDir",sunCol:"uSunCol",fillDir:"uFillDir",fillCol:"uFillCol",fogCol:"uFogCol",occ:"uOcc",occN:"uOccN",pt:"uPt",ptCol:"uPtCol",heat:"uHeat",scars:"uScars[0]",embers:"uEmbers",field:"uField[0]",fieldInk:"uFieldInk"}[k]);
 const beamProg=compile(`#version 300 es
 layout(location=0) in vec3 aP;
 uniform mat4 uVP;
@@ -19149,7 +19191,7 @@ function onWorkerMsg(e){
     gl.bindVertexArray(null);
     s.vao=vao;s.vbo=vbo;s.ibo=ibo;s.icount=m.i.length;
     s.meta=rec.meta;s.slen=rec.meta.length;s.nose=rec.nose;
-    if(hasDeflector(s)){
+    if(hasDeflector(s)&&!platedField(s)){
       s.shieldRadii=shieldBounds(s,m.v);
       deflectors??=makeDeflectors();
     }
@@ -19697,7 +19739,7 @@ function flashPosition(f,now,list=ships){
   if(hull&&f.local){
     // The corpse position is already integrated by the render loop. Match
     // its captured death rotation and tumble, not the old live body attitude.
-    return gunWorld(hull.dead?cinemaHull(hull,now):hull,f.local,now,true);
+    return gunWorld(hull.dead?cinemaHull(hull,now):hull,f.local,now,!f.plated);
   }
   const age=f.vx===undefined?0:Math.max(0,now-f.t0);
   return [f.x+(f.vx||0)*age,f.y+(f.vy||0)*age,f.z+(f.vz||0)*age];
@@ -20223,6 +20265,30 @@ function hasDeflector(s){
   if(s.race===5)return s.hero||!!s.hulls||s.slen>=70;
   return !!shieldColours[s.race];
 }
+function platedField(s){return s.slen>=100||s.hulls>0||Math.max(s.exY||0,s.exZ||0)>=60;}
+// Use the live or replay flash log. Keep only the latest two contacts on
+// each hull, even if the flash budget has replaced an older entry in place.
+const fieldHits=[],fieldData=new Float32Array(8);
+function collectFields(now){
+  fieldHits.length=0;
+  for(const f of flashes){
+    if(!f.plated||now<f.t0||now-f.t0>=.55)continue;
+    const k=f.hull*2;
+    if(!fieldHits[k]||fieldHits[k].t0<f.t0){fieldHits[k+1]=fieldHits[k];fieldHits[k]=f;}
+    else if(!fieldHits[k+1]||fieldHits[k+1].t0<f.t0)fieldHits[k+1]=f;
+  }
+}
+function paintField(s,now){
+  const ink=shieldColours[s.race];
+  fieldData.fill(0);
+  for(let i=0;i<2;i++){
+    const hit=fieldHits[2*s.id+i];if(!hit)break;
+    for(let j=0;j<3;j++)fieldData[4*i+j]=hit.local[j]/s.slen;
+    fieldData[4*i+3]=(hit.hard?1:-1)*(1+(now-hit.t0)/.55);
+  }
+  gl.uniform4fv(SU.field,fieldData);
+  gl.uniform4f(SU.fieldInk,ink[0],ink[1],ink[2],(reducedMotion?.46:1)*(s.race===12?-1:1));
+}
 function shieldBounds(s,vertices){
   // Pad a thin ship through the deck, then fit the whole shell around
   // the wingtips. The Collective's field follows a rounded box.
@@ -20240,7 +20306,14 @@ function shieldBounds(s,vertices){
 function shieldEffect(t,hit,now,heavy=false){
   if(!t||t.dead||t.cloaked||!hasDeflector(t)||now-(t.shieldT??-9)<(heavy?.105:.19))return;
   t.shieldT=now;
-  const radii=t.shieldRadii??=shieldBounds(t),d=weaponLocal(t,hit,now).map((x,i)=>x/radii[i]);
+  const strike=weaponLocal(t,hit,now);
+  if(platedField(t)){
+    const f=flash(...hit,now,Math.min(144,t.slen*(heavy?.27:.19)),35);
+    f.local=scarSeat(t,strike,now);f.hull=t.id;f.plated=true;f.shield=true;f.hard=!!heavy;
+    f.seed=packedGlow(shieldColours[t.race]);
+    return f;
+  }
+  const radii=t.shieldRadii??=shieldBounds(t),d=strike.map((x,i)=>x/radii[i]);
   const n=Math.hypot(...d);
   const dir=n>1e-5?d.map(v=>v/n):[0,1,0];
   const k=t.race===12?Math.pow(dir[0]**4+dir[1]**4+dir[2]**4,-.25):1;
@@ -20357,7 +20430,7 @@ function drawShields(now,planes,m,eye){
   const fx=deflectors,cap=modestBlasts()?7:16;
   let count=0;
   for(const f of flashes){
-    if(!f.shield||now<f.t0||now-f.t0>=.55)continue;
+    if(!f.shield||f.plated||now<f.t0||now-f.t0>=.55)continue;
     const s=ships[f.hull];
     if(!s?.vao||!s.shieldRadii||s.dead||s.cloaked||s.cloakAmt>.12||!s.arr||s.id===pilotId)continue;
     const radius=Math.max(...s.shieldRadii),d=Math.hypot(cam.ex-s.x,cam.ey-s.y,cam.ez-s.z);
@@ -26856,6 +26929,7 @@ function frame(nowMs){
   gl.uniform1f(SU.t,renderNow);
   gl.uniform1f(SU.cloak,0);gl.uniform1f(SU.heat,0);gl.vertexAttrib1f(1,0);
   applyShipLight(now);
+  collectFields(renderNow);
   const T=renderNow-warT0;
   let alive=0;const far=distantShips();far.count=0;for(const g of far.groups.values())g.members.length=0;
   for(const s of ships){
@@ -26928,6 +27002,8 @@ function frame(nowMs){
     if(shadow)gl.uniform4fv(SU.shadowTile,shadow);
     const scarred=s.scars?.length&&!(s.cloakAmt>.04);
     if(scarred)paintScars(s,renderNow);
+    const field=fieldHits[2*s.id]&&!s.cloaked&&!(s.cloakAmt>.04);
+    if(field)paintField(s,renderNow);
     hullPoseUniforms(s,renderNow,SU);
     const RDd=RACE_DEFS[s.race];
     const reveal=ARRIVAL_STYLE[s.race]==="hyper"&&!reducedMotion?.055:.3;
@@ -26943,6 +27019,7 @@ function frame(nowMs){
     gl.drawElements(gl.TRIANGLES,s.icount,gl.UNSIGNED_INT,0);
     if(shadow)gl.uniform4f(SU.shadowTile,0,0,0,0);
     if(scarred)gl.uniform4f(SU.scars,0,0,0,0);
+    if(field)gl.uniform4f(SU.fieldInk,0,0,0,0);
     if(ck>0.04){gl.depthMask(true);gl.disable(gl.BLEND);}
   }
   gl.uniform3fv(SU.ink,inkc);gl.uniform4f(SU.material,0,1,-1,0);gl.uniform4f(SU.paint,0,0,0,0);

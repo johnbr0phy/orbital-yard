@@ -37,3 +37,39 @@ test('a storm uses one capped batch and skips dead, invisible and expired hits',
  })()`);
  assert.deepEqual(Array.from(res.calls),[res.cap]);assert.ok(res.finite);
 });
+
+test('a capital strike follows the remaining plating, without a shell across the flight path',()=>{
+ const b=loadBattle();
+ const r=b.run(`(()=>{
+   const s={id:0,arr:true,vao:true,race:5,slen:620,x:10,y:72,z:-150,yaw:1,roll:.12,exY:43,exZ:126,delay:0};
+   ships=[s];warT0=0;
+   s.fireHull={v:[-100,6,-20, 100,6,-20, 0,6,64, -100,9,-20, 100,9,-20, 0,9,64],i:[0,1,2,3,4,5],
+    root:{lo:[-100,6,-20],hi:[100,9,64],ids:[0,1]}};
+   s.shearSkin={shed:[{start:3,count:3}]};
+   const f=shieldEffect(s,gunWorld(s,[5,38,12],1),1,true);
+   s.yaw=-.9;s.roll=1.6;s.x+=30;
+   const err=V.len(V.sub(flashPosition(f,1.22),gunWorld(s,[5,6,12],1.22)));
+   collectFields(1.22);paintField(s,1.22);
+   let shells=0;gl.drawElementsInstanced=()=>shells++;deflectors=makeDeflectors();
+   sphereVis=()=>true;s.shieldRadii=shieldBounds(s);drawShields(1.22,[],[],[]);
+   return {err,shells,depth:fieldData[1]*s.slen,t:fieldData[3],second:fieldData[7]};
+ })()`);
+ assert.ok(r.err<1e-6 && Math.abs(r.depth-6)<1e-6);
+ assert.equal(r.shells,0);assert.equal(r.second,0);assert.ok(Math.abs(r.t-1.4)<1e-5);
+});
+
+test('overlapping fields keep the last two contacts per hull through replay, rewind and expiry',()=>{
+ const b=loadBattle();
+ const r=b.run(`(()=>{
+   const s={id:2,race:12,slen:420,arr:true,vao:true,x:0,y:0,z:0,yaw:0};
+   const other={...s,id:3};ships=[null,null,s,other];warT0=0;
+   const hits=[1,1.12,1.24,1.36].map((t,i)=>shieldEffect(s,[i*30,44,0],t,true));
+   const q=shieldEffect(other,[0,0,0],1.25,false);
+   flashes=[hits[3],hits[0],q,hits[2],hits[1]].map(f=>({...f}));
+   collectFields(1.4);paintField(s,1.4);
+   const a=[fieldHits[4].t0,fieldHits[5].t0,fieldHits[6].t0,fieldData.every(Number.isFinite)];
+   collectFields(1.16);a.push(fieldHits[4].t0,fieldHits[5].t0,!!fieldHits[6]);
+   collectFields(2);a.push(fieldHits.length);return a;
+ })()`);
+ assert.deepEqual([...r],[1.36,1.24,1.25,true,1.12,1,false,0]);
+});
