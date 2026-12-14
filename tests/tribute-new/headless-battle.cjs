@@ -111,7 +111,8 @@ function loadBattle(options = {}) {
     navigator:{hardwareConcurrency:options.cores||3,userAgent:options.userAgent},innerWidth:width,innerHeight:height,devicePixelRatio:1,
     addEventListener:(type,fn)=>{if(!events.has(type))events.set(type,[]);events.get(type).push(fn);},requestAnimationFrame:noop,cancelAnimationFrame:noop,
     setTimeout:noop,clearTimeout:noop,setInterval:noop,clearInterval:noop,
-    matchMedia:query=>({matches:!!options.coarse&&query==='(pointer:coarse)',addEventListener:noop}),
+    matchMedia:query=>({matches:query==='(prefers-reduced-motion: reduce)'?!!options.reducedMotion:
+      !!options.coarse&&query==='(pointer:coarse)',addEventListener:noop}),
     Blob:class {constructor(parts){this.source=parts.join('');}},
     URL:{createObjectURL:b=>{const id='blob:'+blobs.size;blobs.set(id,b.source);return id;},revokeObjectURL:noop},
     Worker:class {constructor(url){this.source=blobs.get(url);}postMessage(data){jobs.push({worker:this,data});}terminate(){}},
