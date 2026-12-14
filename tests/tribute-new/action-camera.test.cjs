@@ -48,6 +48,19 @@ test('a distant chase target dying does not trigger a pullback on its pursuer',(
     return actionCamera.payoff==null&&actionCamera.revealAt==null;
   })()`));
 });
+test('a fallen fighter yields to its surviving opponent before the next overview',()=>{
+  const b=scene();
+  assert.ok(b.run(`(()=>{
+    warT0=-100;updateActionCamera(20,0);
+    actionCamera.clock=41;ships[6].slen=77;
+    cinemaStart(actionCamera,{kind:'chase',subject:2,partner:6},ships,20);
+    ships[2].dead=true;ships[2].deadT=20;ships[2].vao=null;
+    for(let i=0;i<60;i++)updateActionCamera(20+i/60,1/60);
+    if(actionCamera.subject!==2)return false;
+    for(let i=60;i<240;i++)updateActionCamera(20+i/60,1/60);
+    return actionCamera.subject===6&&actionCamera.kind==='capital'&&(${visible})(ships[6]);
+  })()`));
+});
 test('a paused director holds its composition and never resumes over free flight',()=>{
   const b=scene();
   assert.ok(b.run(`(()=>{

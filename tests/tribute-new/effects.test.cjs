@@ -41,6 +41,24 @@ test('a banking fighter leaves one continuous strip per visible bell even with n
  assert.equal(result.vertices,4*22+3*2,'one triangle strip with two degenerate connectors per join');
  assert.ok(result.finite&&result.same&&result.cleared&&result.error<1e-4,JSON.stringify(result));
 });
+test('the arrival wake stays behind the visible bell during sub-frame motion',()=>{
+ const b=loadBattle();
+ const result=b.run(`(()=>{
+   const s={id:1,x:0,y:0,z:0,yaw:0,race:6,slen:20,v:600,spd:300,vao:true,arr:true,delay:.25,exhaust:[[-9,0,0,2]]};
+   ships=[s];beams=[];streaks=[];rtH=720;cam.ex=cam.ey=0;cam.ez=60;sphereVis=()=>true;warT0=0;
+   simFrame=3;stepTrails(.9);const previous=cinemaPosition(s,.9)[0]-9;
+   capturePrevious();s.x=60;simFrame=6;stepTrails(1);
+   battleAccumulator=1/60;interpolateIn(.5);
+   let vertices=0;gl.drawArrays=(_,first,n)=>{vertices=n;};
+   drawTrails(1,[]);const count=appendEngineBurns(1,[],0);
+   return {vertices,count,previous,tip:cinemaPosition(s,1)[0]-9,glow:flPool[0],
+     start:(trailVertices[0]+trailVertices[8])*.5,end:(trailVertices[16]+trailVertices[24])*.5};
+ })()`);
+ assert.equal(result.vertices,4,'the fixed-step sample ahead of the hull is skipped');
+ assert.equal(result.count,3);
+ assert.ok(Math.abs(result.glow-result.tip)<1e-4&&Math.abs(result.start-result.tip)<1e-4);
+ assert.ok(Math.abs(result.end-result.previous)<1e-4);
+});
 test('fragment wakes travel with the recorded ejecta, respect time and never overrun the shared buffer',()=>{
  const b=loadBattle();
  const result=b.run(`(()=>{

@@ -17769,6 +17769,16 @@ function ruptureProfile(s){
     thermal:organic?.72:reactor?.85:1,variant:((s.seed||0)>>>11)%4,pattern:((s.seed||0)>>>7)%4};
 }
 function effectLife(kind){return kind===18?.20:kind===17?.075:kind===16?1.05:kind>=30&&kind<36?(kind<31?.7:kind<35?1.8:.55):kind>=10?1.35:kind>2.5?2.15:kind>1.5?1.25:.8;}
+// In the first seconds of an arrival the visible hull slides into place.
+// Apply that same displacement to the hot bells and each historical sample.
+function driveWorld(s,port,now){
+  const p=gunWorld(s,port,now);
+  if(Number.isFinite(warT0)&&now-warT0-(s.delay||0)<2){
+    const center=cinemaPosition(s,now);
+    p[0]+=center[0]-s.x;p[2]+=center[2]-s.z;
+  }
+  return p;
+}
 // Three nested glow samples per outlet; shared flash buffer and draw call, no particles.
 function appendEngineBurns(now,planes,offset){
   let count=0;
@@ -17781,7 +17791,7 @@ function appendEngineBurns(now,planes,offset){
       if(count+3>MAX_ENGINE_SPRITES)return offset+count;
       if(port[3]*cvs.height/Math.max(1,distance)<1.2)continue;
       for(let j=0;j<3;j++){
-        const local=[port[0]-port[3]*j*(.35+throttle*1.65)*.8,port[1],port[2]],pos=gunWorld(s,local,now),i=(offset+count++)*7;
+        const local=[port[0]-port[3]*j*(.35+throttle*1.65)*.8,port[1],port[2]],pos=driveWorld(s,local,now),i=(offset+count++)*7;
         flPool[i]=pos[0];flPool[i+1]=pos[1];flPool[i+2]=pos[2];flPool[i+3]=now;
         flPool[i+4]=port[3]*(j===0?7.4:j===1?4.8:3.2)*(.66+.46*throttle)*(1+.04*Math.sin(now*13+(s.wf||0)));
         flPool[i+5]=20+s.race*.01;flPool[i+6]=j/3;
@@ -18631,7 +18641,7 @@ function stepTrails(now){
     if(s.dead||!s.vao||!s.arr||s.hulls||(s.slen||20)>TRAIL.maxLen||s.cloaked||s.cloakAmt>.05){if(s.trail)s.trail=null;continue;}
     const t=s.trail??=driveHistory(s),i=t.head*t.stride;
     t.data[i]=now;t.data[i+1]=driveIntensity(s);
-    for(let j=0;j<t.ports.length;j++)t.data.set(gunWorld(s,t.ports[j],now),i+2+j*3);
+    for(let j=0;j<t.ports.length;j++)t.data.set(driveWorld(s,t.ports[j],now),i+2+j*3);
     t.head=(t.head+1)%TRAIL.points;t.count=Math.min(TRAIL.points,t.count+1);
   }
 }
@@ -18685,6 +18695,8 @@ const sparkHead=[1,.53,.095],sparkTail=[1,.095,.01];
 function drawTrails(now,planes){
   let at=0;
   const out=trailVertices,reach=4200,pixelScale=2*Math.tan(.44)/Math.max(1,rtH);
+  // A fixed-step sample may still be in front of the interpolated hull.
+  const renderTime=interp.on?now-(1/30-battleAccumulator):now;
   if(!replayState)for(const s of ships){
     const t=s.trail;if(!t?.count||s.dead||s.id===pilotId||s.cloakAmt>.05)continue;
     const d=Math.hypot(s.x-cam.ex,s.y-cam.ey,s.z-cam.ez);
@@ -18696,11 +18708,12 @@ function drawTrails(now,planes){
       const port=t.ports[j];
       if(j&&port[3]<d*pixelScale*(j===1?.25:1.1))break;
       if(at+16*(TRAIL.points+2)>trailLimit)break;
-      const p=gunWorld(s,port,now);
+      const p=driveWorld(s,port,now);
       const start=at,width=Math.max(port[3]*(s.exhaust?.length?2.25:3.5),d*pixelScale*2.65);
       let x=p[0],y=p[1],z=p[2],age=0,power=driveIntensity(s),sx=0,sy=0,sz=0;
       for(let k=0;k<=t.count;k++){
         const slot=((t.head-1-k+2*TRAIL.points)%TRAIL.points)*t.stride,l=slot+2+j*3;
+        if(k<t.count&&data[slot]>renderTime)continue;
         const dx=data[l]-x,dy=data[l+1]-y,dz=data[l+2]-z;
         const len2=dx*dx+dy*dy+dz*dz;
         if(k<t.count&&len2<.0001)continue;
@@ -18718,7 +18731,7 @@ function drawTrails(now,planes){
           out[at++]=col[0];out[at++]=col[1];out[at++]=col[2];out[at++]=light;
         }
         if(end)break;
-        x=data[l];y=data[l+1];z=data[l+2];age=Math.max(0,Math.min(1,now-data[slot]));power=data[slot+1];
+        x=data[l];y=data[l+1];z=data[l+2];age=Math.max(0,Math.min(1,renderTime-data[slot]));power=data[slot+1];
       }
       if(at-start<(start?48:32))at=start;
       else if(start)stitchTrail(out,start);
@@ -20938,10 +20951,16 @@ function updateActionCamera(now,dt){
     if(a.subject!==ancient.id||cinemaInteriorKind(a.kind))cut=true;
     else {a.until=Math.max(a.until,a.clock+1);cut=false;}
   }
-  // Let the shot pay off: stay with either combatant's destruction for 3.4 s.
+  // Hold a destruction, then follow a surviving opponent out of the debris.
   const death=[s,a.exchange?partner:null].find(q=>q?.dead&&now-(q.deadT??-100)<3);
   if(cinemaInteriorKind(a.kind)&&death){a.until=a.clock;a.payoff=null;cut=true;}
-  if(death&&!a.payoff&&!cinemaInteriorKind(a.kind)){a.revealAt=a.clock;a.payoff={id:death.id,until:a.clock+3.4};a.until=a.payoff.until;}
+  if(death&&!a.payoff&&!cinemaInteriorKind(a.kind)){
+    // A fighter's flash dissipates quickly. Don't linger on an empty flight
+    // path while the larger ship disappears behind foreground terrain.
+    const follow=a.kind==='chase'&&s.slen<60&&partner&&!partner.dead&&partner.slen>Math.max(60,s.slen*2);
+    a.revealAt=a.clock;a.payoff={id:death.id,until:a.clock+(follow?1.35:3.4),follow};
+    a.until=a.payoff.until;
+  }
   if(a.payoff)cut=a.clock>=a.payoff.until;
   else if(s?.dead||s?.cloaked||(!s&&a.kind))cut=true;
   if(opening)cut=!a.kind||a.openStage!==stage;
@@ -20982,6 +21001,8 @@ function updateActionCamera(now,dt){
       const wave=visible.length&&stage!==0?pool:pool.filter(q=>(q.delay||0)<=first+.20);
       const subject=wave.sort((x,y)=>y.slen-x.slen)[0];
       shot={kind:stage===0?'arrival':'formation',subject:subject.id,partner:null};
+    }else if(a.payoff?.follow&&!ancient&&live.includes(partner)){
+      shot={kind:'capital',subject:partner.id,partner:null};
     }else shot=cinemaChoose(a,live,now);
     layout=cinemaStart(a,shot,live,now);
   }else layout=cinemaLayout(a,now,dt);

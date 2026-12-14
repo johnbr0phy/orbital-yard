@@ -19487,10 +19487,16 @@ function updateActionCamera(now,dt){
     if(a.subject!==ancient.id||cinemaInteriorKind(a.kind))cut=true;
     else {a.until=Math.max(a.until,a.clock+1);cut=false;}
   }
-  // Let the shot pay off: stay with either combatant's destruction for 3.4 s.
+  // Hold a destruction, then follow a surviving opponent out of the debris.
   const death=[s,a.exchange?partner:null].find(q=>q?.dead&&now-(q.deadT??-100)<3);
   if(cinemaInteriorKind(a.kind)&&death){a.until=a.clock;a.payoff=null;cut=true;}
-  if(death&&!a.payoff&&!cinemaInteriorKind(a.kind)){a.revealAt=a.clock;a.payoff={id:death.id,until:a.clock+3.4};a.until=a.payoff.until;}
+  if(death&&!a.payoff&&!cinemaInteriorKind(a.kind)){
+    // A fighter's flash dissipates quickly. Don't linger on an empty flight
+    // path while the larger ship disappears behind foreground terrain.
+    const follow=a.kind==='chase'&&s.slen<60&&partner&&!partner.dead&&partner.slen>Math.max(60,s.slen*2);
+    a.revealAt=a.clock;a.payoff={id:death.id,until:a.clock+(follow?1.35:3.4),follow};
+    a.until=a.payoff.until;
+  }
   if(a.payoff)cut=a.clock>=a.payoff.until;
   else if(s?.dead||s?.cloaked||(!s&&a.kind))cut=true;
   if(opening)cut=!a.kind||a.openStage!==stage;
@@ -19531,6 +19537,8 @@ function updateActionCamera(now,dt){
       const wave=visible.length&&stage!==0?pool:pool.filter(q=>(q.delay||0)<=first+.20);
       const subject=wave.sort((x,y)=>y.slen-x.slen)[0];
       shot={kind:stage===0?'arrival':'formation',subject:subject.id,partner:null};
+    }else if(a.payoff?.follow&&!ancient&&live.includes(partner)){
+      shot={kind:'capital',subject:partner.id,partner:null};
     }else shot=cinemaChoose(a,live,now);
     layout=cinemaStart(a,shot,live,now);
   }else layout=cinemaLayout(a,now,dt);
