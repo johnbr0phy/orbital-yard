@@ -13,6 +13,7 @@ layout(location=3) in float kind;
 layout(location=4) in vec3 feature;
 uniform vec3 pose;
 uniform vec4 expression; // blink, tension, gaze, recoil
+uniform vec2 motion; // vertical gaze, breathing
 uniform float suit;
 out vec3 P,N,C,L;
 flat out float mat;
@@ -23,10 +24,12 @@ void main(){
   mat3 roll=mat3(c.z,s.z,0,-s.z,c.z,0,0,0,1);
   mat3 m=roll*pitch*yaw;
   vec3 q=position;
-  // The iris glances sideways under the lids. Both lids meet at the
-  // pilot's own eye line. The brow furrows and the lip corners drop.
+  // Keep the top and bottom of the iris tucked under the moving lids.
   q.y+=feature.x*expression.x;
-  if(feature.y<0.)q.x+=expression.z*(1.-expression.x);
+  if(feature.y<0.){
+    float room=1.-smoothstep(1.,3.6,abs(feature.x));
+    q.xy+=vec2(expression.z,motion.x*room)*(1.-expression.x);
+  }
   if(feature.y>0.){
     float inner=1.-smoothstep(6.,26.,abs(q.x));
     q.y+=expression.y*mix(-1.2,1.25,inner);
@@ -39,6 +42,9 @@ void main(){
   // settles independently, including on helmets and nonhuman rigs.
   q.z-=expression.w*mix(6.,1.7,suit);
   q.y-=expression.w*mix(2.,.5,suit);
+  // Lift the shoulders with the collar. The pelvis stays in the seat.
+  q.y+=motion.y*mix(.52,smoothstep(-146.,-70.,q.y),suit);
+  q.z+=motion.y*suit*smoothstep(0.,42.,q.z)*smoothstep(-154.,-92.,q.y);
   P=m*q;
   L=position;
   N=m*normal;C=color;
@@ -50,8 +56,9 @@ const frag=`#version 300 es
 precision highp float;
 in vec3 P,N,C,L;
 flat in float mat;
-uniform vec4 signalState; // seconds, damage flash, drive glow, tension
+uniform vec4 signalState; // seconds, damage flash, drive glow, portrait
 uniform vec3 tint;
+uniform vec3 sourceDir,sourceRGB;
 uniform float suit;
 out vec4 pixel;
 float hash(vec2 p){
@@ -68,11 +75,18 @@ vec3 reflection(vec3 r){
  vec3 sea=vec3(.008,.028,.055)+vec3(.09,.26,.37)*exp(-abs(horizon)*8.);
  vec3 col=mix(sea,sky,smoothstep(-.005,.01,horizon));
  col+=vec3(.37,.85,1.)*exp(-abs(horizon)*105.);
- // A distant light passes through the canopy in the direction of travel.
- float glint=uv.x-.72*sin(t*.37);
- col+=vec3(1.,.54,.12)*exp(-abs(glint)*15.-abs(horizon-.08)*26.)*(.16+1.5*signalState.z);
+ // Only the self-contained portrait has a simulated passing light.
+ if(signalState.w>.5){
+   float glint=uv.x-.72*sin(t*.37);
+   col+=vec3(1.,.54,.12)*exp(-abs(glint)*15.-abs(horizon-.08)*26.)*(.16+1.5*signalState.z);
+ }
  float sun=max(dot(r,normalize(vec3(-.84,.29,.68))),0.);
  col+=vec3(1.,.57,.20)*(pow(sun,12.)*.62+pow(sun,350.)*4.);
+ // A sharp core in a larger halo, occluded by the reflected canopy ribs.
+ // In reflection space it slides across the visor as the helmet turns.
+ float dist=max(0.,1.-dot(r,sourceDir));
+ float dy=(r.y-sourceDir.y)*38.;
+ col+=sourceRGB*(.85*exp(-dist*12.)+9.*exp(-dist*270.)+2.*exp(-dist*9.-dy*dy));
  float rib=abs(abs(uv.x+.12)-.91+.45*uv.y);
  col*=1.-.93*band(rib,.070);
  col+=vec3(.23,.45,.7)*band(rib-.083,.006);
@@ -109,6 +123,18 @@ void main(){
  vec3 ambient=vec3(.042,.062,.112)+n.y*vec3(.035,.055,.08);
  vec3 albedo=pow(C,vec3(1.8));
  vec3 col=albedo*(ambient+warm*diffuse*1.12+bounce*.72+glow+cool*kicker*1.5)*ao;
+ // A moving exterior source in camera space. Cast a soft shadow from the
+ // head onto the shoulder opposite the source, without a second render pass.
+ float gloss=mat==2.?.11:mat==7.?.12:cloth>.5?.08:metal>.5?.8:.46;
+ if(dot(sourceRGB,sourceRGB)>0.){
+   float light=max(0.,dot(n,sourceDir)*.9+.1);
+   float specular=max(0.,dot(r,sourceDir));
+   vec3 nearest=P+sourceDir*max(0.,-dot(P,sourceDir));
+   float visible=mix(1.,smoothstep(33.,64.,length(nearest)),suit);
+   float glint=.62*pow(specular,13.)+2.4*pow(specular,120.);
+   col+=sourceRGB*visible*ao*((albedo+.12*C)*light+gloss*glint
+                            +(.08+.6*gloss)*light*rim);
+ }
  // Local contact shadows beneath the brow and cheekbone, softened by
  // warm scattered light. Keep the colours of pale skin out of the shoulder.
  if(mat==7.&&suit<.5){
@@ -120,7 +146,6 @@ void main(){
    col*=mix(1.04,.75,smoothstep(.43,.84,albedo.g));
    col+=vec3(.13,.037,.017)*albedo*front*pow(1.-diffuse,2.);
  }
- float gloss=mat==2.?.11:mat==7.?.12:cloth>.5?.08:metal>.5?.8:.46;
  float spec=max(0.,dot(r,l));
  col+=(pow(spec,19.)*.39+pow(spec,130.)*1.9)*gloss*warm*ao;
  col+=gloss*(cool*pow(max(0.,r.y),5.)*.42+accent*pow(max(0.,-r.y),10.)*.25);
@@ -164,7 +189,8 @@ function makeRenderer(){
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
  gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
  const u=name=>gl.getUniformLocation(program,name);
- const loc={pose:u('pose'),expression:u('expression'),tint:u('tint'),state:u('signalState'),suit:u('suit')};
+ const loc={pose:u('pose'),expression:u('expression'),motion:u('motion'),tint:u('tint'),
+   state:u('signalState'),suit:u('suit'),dir:u('sourceDir'),rgb:u('sourceRGB')};
  const head=gl.createBuffer(),body=gl.createBuffer();
  function upload(buffer,mesh){
    const data=pack(mesh);
@@ -194,10 +220,21 @@ function makeRenderer(){
      prev=p;
    }
    const motion=pilotMotion(p,state,time,mode,e,open);
-   const {base,yaw,pitch,steer,bank,blink,tension,glance,recoil}=motion;
+   const {base,yaw,pitch,steer,bank,blink,tension,glance,glanceY,recoil,breath}=motion;
    gl.uniform4f(loc.expression,blink,tension,glance,recoil);
+   gl.uniform2f(loc.motion,glanceY,breath);
+   // Keep the source fixed to the window as head and torso move separately.
+   // Clear the shared shader's radiance whenever a view has no active light.
+   const light=state.light;
+   if(time&&light?.power>0&&light.color){
+     const {x,y,color,power}=light,z=.62,k=1/Math.hypot(x,y,z);
+     // Lift faint sources while keeping the brightest flash within range.
+     const intensity=power*(1.4-.4*power);
+     gl.uniform3f(loc.dir,x*k,y*k,z*k);
+     gl.uniform3f(loc.rgb,color[0]*intensity,color[1]*intensity,color[2]*intensity);
+   }else gl.uniform3f(loc.rgb,0,0,0);
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-   gl.uniform4f(loc.state,time,e.hurt,state.firing?.78+.22*Math.sin(time*31):0,e.fear);
+   gl.uniform4f(loc.state,time,e.hurt,state.firing?.78+.22*Math.sin(time*31):0,mode==='portrait'?1:0);
    draw(body,bodyCount,1,base*(suited?.65:.88),0,-steer*.16);
    draw(head,headCount,0,yaw,pitch,bank);
    return stage;
@@ -214,11 +251,22 @@ function pilotMotion(p,state,time,mode,e,open){
  const reflex=time&&e.hurt?Math.max(0,1-Math.abs(age-.073)*10):0;
  const blink=time?Math.max(reflex,1-Math.abs(cycle-.34)*8,.18*e.hurt):0;
  const tension=Math.min(1,Math.max(e.hurt*1.52,e.fear,state.firing?.38:0));
- const glance=time?Math.tanh(10*Math.sin(time*1.17+phase))*.75+steer*1.8:0;
- const yaw=base+(state.look||0)+(.1+.05*e.fear)*Math.sin(time*.7+phase)+steer;
- const pitch=.025+.038*Math.sin(time*1.3+phase)+e.hurt*.11-.15*recoil;
- const bank=-steer*.38+Math.sin(time*.93+phase)*.021+recoil*(p.marks[6]>.5?.053:-.053);
- return {base,yaw,pitch,steer,bank,blink,tension,glance,recoil};
+ // A nearby ship draws the eyes away from their idle scan. Keep a small
+ // range of neck travel for the pressure seal, especially under recoil.
+ const target=state.attention,focus=time&&target?target.strength*(1-.6*reflex):0;
+ const x=focus?target.x*focus:0,y=focus?target.y*focus:0;
+ const turn=steer*(1-.32*focus);
+ const scan=time?Math.tanh(10*Math.sin(time*1.17+phase))*.75+steer*1.8:0;
+ const glance=scan*(1-focus)+x*1.13,glanceY=y*.6;
+ const yaw=base+(state.look||0)+(.1+.05*e.fear)*Math.sin(time*.7+phase)*(1-.8*focus)
+   +turn+x*(open?.21:.145);
+ // Project a nod onto both camera axes so the side view still looks up.
+ const nod=y*(open?.105:.064);
+ const pitch=.025+.038*Math.sin(time*1.3+phase)+e.hurt*.11-.15*recoil-nod*Math.cos(yaw);
+ const bank=-turn*.38+Math.sin(time*.93+phase)*.021+recoil*(p.marks[6]>.5?.053:-.053)+nod*Math.sin(yaw);
+ const breath=time&&mode!=='portrait'&&suitsPilot(p)&&p.species!=='Optimus'
+   ? .78*Math.sin(time*1.54+phase):0;
+ return {base,yaw,pitch,steer,bank,blink,tension,glance,glanceY,recoil,breath};
 }
 function rgb(col){
  const v=parseInt(col.slice(1),16);

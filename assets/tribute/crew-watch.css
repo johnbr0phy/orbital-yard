@@ -1,0 +1,52 @@
+/* A manual visit keeps controls next to the pilot. Leave the middle of the
+   windshield clear and keep the mission map and playback controls above it. */
+#crewWatch{
+ position:fixed;z-index:5;box-sizing:border-box;left:clamp(22px,4vw,68px);
+ top:max(calc(124px + env(safe-area-inset-top)),17vh);width:300px;
+ border:1px solid #cfecff38;border-left:3px solid var(--crew-color);
+ background:linear-gradient(120deg,#07101df5,#0e1a27dc);border-radius:4px 11px 11px 4px;
+ color:#f4f8ff;font:500 13px/1.3 system-ui;box-shadow:0 7px 30px #0004;
+}
+#crewWatch[hidden],#crewWatch [hidden],body:is(.menu-start,.ending,.replaying,.away,.piloting) #crewWatch,
+body:has(#crewWatch:not([hidden])) #bcPlan{display:none}
+#crewWatch .crewInfo{display:flex;align-items:center;gap:9px;padding:11px 4px 10px 12px}
+#crewWatch .crewBio{display:grid;flex:1;gap:3px;min-width:0}
+#crewWatch .crewBio>*{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#crewWatch #crewShip{font:650 11px/1.3 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--crew-color)}
+#crewWatch b{font-size:17px;letter-spacing:-.015em}
+#crewWatch #crewHull{font-size:12px;color:#bfd1e0;font-variant-numeric:tabular-nums}
+#crewInset{display:block;width:86px;aspect-ratio:26/15;object-fit:cover;border-radius:5px}
+#crewWatch button{margin:0;padding:0;min-width:44px;min-height:44px;border:0;background:none;cursor:pointer;font:600 14px system-ui;color:inherit;border-radius:6px}
+#crewWatch button:hover{background:#ffffff1c}
+#crewWatch button:focus-visible{outline:2px solid #d7f8ff;outline-offset:2px}
+#crewWatch button:disabled{opacity:.45;cursor:default}
+#crewLeave{align-self:flex-start}
+#crewLeave svg{width:20px;stroke:#d7e3ef;stroke-width:1.6;stroke-linecap:round}
+#crewWatch .crewActions{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:0 9px 9px}
+#crewWatch .crewActions button{border:1px solid #65819994}
+#crewWatch .crewActions #crewStay,#crewWatch .crewActions #crewSwitch{background:#ffc16d;color:#101a25;border-color:transparent}
+#crewWatch .crewActions :is(#crewStay,#crewSwitch):hover{background:#ffd89d}
+#crewWatch.outside{width:355px;top:auto;bottom:calc(98px + env(safe-area-inset-bottom))}
+#crewWatch.outside b{font-size:15px}
+.crewOutcome{margin:12px 0 14px;border-left:2px solid #ffc16d;padding:7px 12px;background:#9abce20c}
+.crewOutcome b,.crewOutcome span{display:block}
+.crewOutcome span{margin-top:3px;font:13px system-ui;color:#c2d4e6}
+@media(orientation:portrait){
+ #crewWatch,#crewWatch.outside{left:50%;transform:translateX(-50%);width:min(332px,calc(100vw - 46px));top:calc(112px + env(safe-area-inset-top));bottom:auto}
+ #crewWatch.outside #crewInset{width:70px}
+}
+@media(orientation:landscape){
+ #crewWatch:not(.outside){left:auto;right:max(6vw,env(safe-area-inset-right));top:34%}
+}
+@media(max-height:540px){
+ #crewWatch,#crewWatch.outside,#crewWatch:not(.outside){left:auto;right:max(4vw,env(safe-area-inset-right));top:calc(50% - 52px);bottom:auto;width:min(296px,48vw)}
+ #crewWatch .crewInfo{padding-block:6px}
+ #crewWatch b{font-size:15px}
+ #crewWatch.outside #crewInset{width:60px}
+ #crewWatch button{font-size:13px}
+}
+@media(max-width:365px){
+ #crewWatch,#crewWatch.outside{width:calc(100vw - 28px)}
+ #crewWatch b,#crewWatch.outside b{font-size:14px}
+ #crewWatch .crewInfo{gap:5px;padding-left:8px}
+}

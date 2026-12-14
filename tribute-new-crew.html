@@ -11,8 +11,8 @@
 :root{color-scheme:dark;--amber:#ffc16d;--edge:#31455a;--dim:#a9bfd1;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
 body{margin:0;font:15px/1.4 system-ui,sans-serif;color:#f3f7ff;background:#060d15}
 body:before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(140deg,#09172999,#060d15 82%),url(assets/tribute/horizon.webp) center/cover;opacity:.67}
-main{margin:auto;max-width:1310px;padding:max(20px,env(safe-area-inset-top)) max(4%,env(safe-area-inset-right)) max(48px,env(safe-area-inset-bottom)) max(4%,env(safe-area-inset-left))}
-header,header a,.brand,.namebar,.feed,.controls,.caption{display:flex;align-items:center;gap:10px}
+main{margin:auto;max-width:1310px;padding:max(20px,env(safe-area-inset-top)) max(min(4%,52px),env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(min(4%,52px),env(safe-area-inset-left))}
+header,header a,.brand,.namebar,.feed,.caption{display:flex;align-items:center;gap:10px}
 header,.namebar,.feed,.caption{justify-content:space-between}
 header{padding-bottom:16px;border-bottom:1px solid #89afcb40;margin-bottom:26px}
 header a{color:var(--amber);text-decoration:none;font-weight:650;min-height:44px}
@@ -20,7 +20,7 @@ header a{color:var(--amber);text-decoration:none;font-weight:650;min-height:44px
 .brand{color:var(--amber);letter-spacing:.16em;font-size:14px}
 h1,h2,p{margin:0}h1{font-size:clamp(28px,3vw,42px);letter-spacing:-.04em;line-height:1.1}
 .kicker{color:var(--dim);letter-spacing:.1em;font-size:11px}
-.columns{display:grid;grid-template-columns:45% 1fr;align-items:start;gap:4%;margin-top:24px}
+.columns{display:grid;grid-template-columns:42% 1fr;align-items:start;gap:3%;margin-top:24px}
 .selected{position:sticky;top:18px;min-width:0}
 .screen{overflow:hidden;position:relative;border-radius:12px;border:1px solid #506779;background:#09121f;box-shadow:0 20px 44px #03081359}
 canvas{width:100%;display:block;aspect-ratio:26/15;touch-action:pan-y;cursor:ew-resize}
@@ -32,39 +32,61 @@ canvas{width:100%;display:block;aspect-ratio:26/15;touch-action:pan-y;cursor:ew-
 #motion{background:none;color:white;border:none;font-size:14px;font-family:system-ui,sans-serif;min-width:84px;padding:0}
 .caption{padding:15px 18px;background:linear-gradient(90deg,#101f2f,#0a1522);border-top:1px solid var(--edge);position:relative}
 .caption:before{position:absolute;content:"";left:0;background:var(--fleet);width:3px;height:58%}
-h2{font-size:clamp(19px,1.8vw,26px);letter-spacing:-.025em;line-height:1.22}
+h2{font-size:clamp(19px,1.8vw,26px);letter-spacing:-.025em;line-height:1.22;text-wrap:balance}
 #identity{font-size:14px;color:var(--dim);margin-top:4px}
 button,input,select{background:#112132;color:#eef6ff;border:1px solid #435a71;border-radius:7px;min-height:44px;font:600 15px system-ui;padding:0 10px;min-width:0;cursor:pointer}
 input,select{font-size:16px;font-weight:500}
 button:hover,select:hover,input:hover{border-color:var(--amber)}
 :focus-visible{outline:2px solid var(--amber);outline-offset:3px}
-.controls{margin-top:13px}
-.controls>*{flex:1}#next{color:var(--amber);border-color:#9a774c;background:#261f18}
+#follow{display:flex;position:relative;align-items:center;gap:12px;min-height:50px;margin-top:13px;padding:0 18px;background:var(--amber);color:#111720;border-radius:7px;font:700 16px system-ui;text-decoration:none}
+#follow:after{content:"";width:8px;height:8px;margin-left:auto;transform:rotate(45deg);border:solid currentColor;border-width:2px 2px 0 0}
+#follow:hover{background:#ffda98}
+#follow:active{background:#f3ae54}
+#follow:focus-visible{outline-color:white}
+.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:13px}
+#next{color:var(--amber);border-color:#9a774c;background:#261f18}
 .controls label{min-width:0;display:grid;gap:5px}
-.controls input{width:100%;font-family:var(--mono)}
+.controls .number{display:flex;align-items:center;position:relative}
+.number .kicker{position:absolute;left:12px}
+.controls input{width:100%;font-family:var(--mono);padding-left:36px;cursor:text}
 #duty{color:#a4e3f6;font-size:13px;flex-shrink:0}
-#roster{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+#roster{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;scroll-margin-top:12px}
 .pilot{display:block;overflow:hidden;text-align:left;padding:0;background:#0c1928;border-color:#33475c;border-radius:8px}
-.pilot b{display:block;padding:8px 9px;font-size:clamp(12px,1.1vw,15px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:600}
+.pilot b{display:block;padding:7px;font-size:clamp(12px,1vw,13px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:600}
 .pilot i{display:block;aspect-ratio:26/15;background:url(assets/tribute/roster.webp) no-repeat;background-size:400% 600%}
 .pilot[aria-pressed=true]{border-color:var(--amber);background:var(--amber);color:#101725;box-shadow:0 0 0 1px var(--amber)}
-.index{color:var(--amber)}
-@media(max-width:1080px){#roster{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.columns{gap:3%;grid-template-columns:46% 1fr}.controls{gap:7px}.controls button{font-size:14px;padding:0 4px}}
+.index{color:var(--amber);display:flex;align-items:center;gap:8px;text-decoration:none}
+.index svg{display:none}
+@media(min-width:781px) and (max-height:830px){
+ main{padding-top:max(10px,env(safe-area-inset-top))}
+ header{padding-bottom:10px;margin-bottom:15px}.columns{margin-top:16px}
+}
+@media(max-width:1179px){#roster{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.controls{gap:7px}.controls button{font-size:14px;padding:0 4px}}
+@media(max-width:939px){#roster{grid-template-columns:repeat(3,minmax(0,1fr))}.columns{grid-template-columns:46% 1fr}}
+@media(max-height:540px){.selected{position:static}}
 @media(max-width:780px){
  main{padding-top:max(10px,env(safe-area-inset-top));max-width:596px}
  .columns{display:block;margin-top:14px}.selected{position:static}
  header{margin-bottom:15px;padding-bottom:9px}.brand{font-size:12px;gap:6px}.brand img{width:30px}
  header a{font-size:14px}.caption{padding:12px}.controls{margin-top:10px}.feed{min-height:42px}
- #roster{margin-top:20px;gap:8px}.pilot b{padding:7px 5px;font-size:clamp(11px,3vw,14px)}
+ #follow{margin-top:10px;min-height:48px;padding:0 15px}
+ .index{min-height:44px;margin:-6px 0}.index svg{display:block}
+ #roster{margin-top:20px;gap:7px}.pilot b{padding:5px;font-size:clamp(11px,3vw,14px)}
 }
-@media(max-width:360px){#roster{grid-template-columns:repeat(2,minmax(0,1fr))}.controls button{font-size:13px}.controls{gap:5px}#duty{padding:0 5px}}
+@media(min-width:530px) and (max-width:780px){#roster{grid-template-columns:repeat(4,minmax(0,1fr))}.pilot b{font-size:12px}}
+@media(max-width:375px){
+ .controls input{padding:0 5px 0 30px}.number .kicker{left:8px}
+ .controls input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+ .pilot b{padding:5px 3px}.controls button{font-size:13px}.controls{gap:5px}#duty{padding:0 5px}
+}
+@media(max-width:335px){.pilot b{font-size:10.5px;padding-inline:2px}}
 </style>
 </head>
 <body>
 <main>
 <header><div class="brand"><img src="assets/tribute/orbit.svg" alt="" width="40" height="34">Orbital Yard</div>
 <a href="armada-war-tribute-new.html">Back to battle <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 17 17 3M4 3h13v13"/></svg></a></header>
-<div class="namebar"><h1>Crew roster</h1><span class="index">23 fleets</span></div>
+<div class="namebar"><h1>Crew roster</h1><a class="index" href="#roster">23 fleets <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 2v15m-7-7 7 7 7-7"/></svg></a></div>
 <div class="columns">
 <section class="selected" aria-label="Selected crew">
 <div class="screen">
@@ -73,9 +95,12 @@ button:hover,select:hover,input:hover{border-color:var(--amber)}
 <div class="caption"><div aria-live="polite"><h2 id="name"></h2><p id="identity"></p></div>
 <button hidden id="duty" aria-pressed="false">Flight gear</button></div>
 </div>
+<a id="follow" aria-describedby="name identity">
+<svg width="23" height="23" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 8-15 8 15-8-4-8 4Zm8 0v5M8 18v2m8-2v2"/></svg>
+Follow in battle</a>
 <div class="controls"><label><span class="kicker">Fleet</span><select id="race"></select></label>
 <label><span class="kicker">Reaction</span><select id="feeling"><option value="0">Focused</option><option value=".55">Tense</option><option value=".95">Afraid</option><option value="hit">Under fire</option></select></label></div>
-<div class="controls"><input aria-label="Identity number" id="seed" type="number" min="0" max="4294967295" inputmode="numeric" value="42"><button id="next">Another pilot ↻</button></div>
+<div class="controls"><label class="number"><span class="kicker">ID</span><input aria-label="Identity number" id="seed" type="number" min="0" max="4294967295" inputmode="numeric" value="42"></label><button id="next">Another pilot ↻</button></div>
 </section>
 <nav id="roster" aria-label="Fleet portraits"></nav>
 </div>
@@ -87,8 +112,8 @@ button:hover,select:hover,input:hover{border-color:var(--amber)}
 <script src="assets/tribute/suit.js"></script>
 <script src="assets/tribute/headgear.js"></script>
 <script src="assets/tribute/xeno.js"></script>
-<script src="assets/tribute/canopy.js"></script>
-<script src="assets/tribute/flightdeck.js?v=2"></script>
+<script src="assets/tribute/canopy.js?v=3"></script>
+<script src="assets/tribute/flightdeck.js?v=3"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id),canvas=$('portrait'),query=new URLSearchParams(location.search);
@@ -103,9 +128,13 @@ for(let r=0;r<23;r++){
   const btn=document.createElement('button'),tile=document.createElement('i'),label=document.createElement('b');
   btn.className='pilot';btn.dataset.seed=sample(r);tile.style.backgroundPosition=(r%4*100/3)+'% '+Math.floor(r/4)*20+'%';
   label.textContent=p.kind;btn.append(tile,label);
-  btn.onclick=()=>{
+  btn.onclick=e=>{
     $('race').value=r;$('seed').value=sample(r);flight=false;selectPilot();
-    if(canvas.getBoundingClientRect().top<0)window.scrollTo(0,0);
+    const bottom=$('follow').getBoundingClientRect().bottom;
+    if(canvas.getBoundingClientRect().top<0||bottom>innerHeight){
+      window.scrollTo(0,Math.max(0,scrollY+bottom+12-innerHeight));
+      if(e.detail===0)$('follow').focus({preventScroll:true});
+    }
   };
   $('roster').append(btn);buttons.push(btn);
 }
@@ -124,6 +153,7 @@ function selectPilot(){
   $('duty').setAttribute('aria-pressed',String(flight));
   $('name').textContent=pilot.role+' '+pilot.name;
   $('identity').textContent=pilot.kind+(pilot.species===pilot.kind?'':' · '+pilot.species);
+  $('follow').href='armada-war-tribute-new.html?battle='+pilot.seed+',20,'+pilot.race+',-1,-1,-1&crew='+pilot.seed+','+(flight?1:0)+'&v=ride-1';
   canvas.setAttribute('aria-label',pilot.name+' • '+pilot.kind+'. Drag or use the arrow keys to turn.');
   document.documentElement.style.setProperty('--fleet',pilot.color);
   buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===r)));

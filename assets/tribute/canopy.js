@@ -42,7 +42,7 @@
       dot(x,y,r*.67,linear(x,y-r,x,y+r,'#a3b2b8','#253443','#0d131d'));
       line([x-.35*r,y+.15*r,x+.35*r,y-.15*r],'#030810',.34*r);
     }
-    return {c,linear,glow,poly,line,rect,dot,bolt,stops};
+    return {c,linear,glow,path,poly,line,rect,dot,bolt,stops};
   }
 
   // Fleet-specific lighting for the small camera feed. In flight the view
@@ -250,24 +250,88 @@
     c.restore();
   }
 
-  // Draw each half of the arch in its own local coordinate system so the
-  // thickness, specular highlights and fasteners remain in proportion.
+  // Reuse these contours for the specular response to exterior light.
+  function arch({w,h,feed,small,mode,p}) {
+    const rail=feed?1:small?1.02:1.64;
+    const j=h/rail, half=w/(rail*2);
+    const v=feed?1.52:small?.78:1;
+    const u=89*v*(mode==='cockpit'?1.4:1);
+    const angular=feed&&[5,11,12,16,20].includes(p.race);
+    const rim=angular?[half+1,6,139,6,48,70,37,151,89,j]:
+      [half+1,6,[half*.61,6,u,10,60*v,31],[22*v,49,13*v,j*.3,15*v,j*.52],[16*v,j*.71,23*v,j*.75,83*v,j*.93]];
+    const brace=!feed&&!small&&mode==='cockpit'?[u*1.57,-10,[u*.96,31,67,89,31,j*.77]]:null;
+    return {rail,j,half,v,u,rim,brace};
+  }
+
+  // The outer pane catches a displaced reflection of the overhead lights.
+  // Only the shallow viewing angles near the seal show fine surface wear.
+  function glass({c,linear,glow,line,rect,dot},opt,side,shine,random) {
+    const {j,v,rim}=opt.arch;
+    c.save();
+    c.translate(17*v,14*v);
+    line(rim,linear(0,0,0,j*.78,shine+'24','#90cdff19','#d8f4ff04','#83d6fe11'),3*v);
+    c.translate(8*v,4*v);
+    line(rim,linear(0,0,0,j*.55,shine+'48','#98dcff12','#8dd7ff00'),.86);
+    c.restore();
+    c.save(); c.scale(v,v); c.translate(65,52); c.rotate(-.29);
+    for(let k=0;k<6;k++) {
+      const x=k*7;
+      if(k!==4) rect(x,-k*.25,5,3,shine+'48');
+    }
+    glow(16,0,61,side>0?'#82c7ff32':'#ff99532a',shine+'08',.34);
+    c.restore();
+    for(let i=0;i<115;i++) {
+      const x=(28+random()**3*49)*v,y=j*(.1+random()*.61);
+      if(i%9===0) line([x,y,x+random()*4,y-2-random()*9],'#cae4ff2e',.56);
+      else dot(x,y,.14+random()**3*.94,i%3?'#b1ddff32':'#09172c65');
+    }
+  }
+
+  // A small, stable fan of fractures spreads from a chipped edge. Keep the
+  // cuts on the glass behind the struts, clear of the centre and readouts.
+  function chip({c,line,poly,linear,dot},x,y,size,random) {
+    c.save(); c.translate(x,y); c.scale(size,size);
+    for(let i=0;i<9;i++) {
+      c.save(); c.rotate((i-4)*.47+random()*.32);
+      const end=17+random()*62, crack=[0,0];
+      let dy=0;
+      for(let k=1;k<=7;k++) {
+        const dx=end*k*k/49;
+        dy+=(random()-.5)*(2+k);
+        crack.push(dx,dy);
+        if(k===4||k===6) {
+          const d=random()>.5?1:-1;
+          line([dx,dy,dx+4,dy+d*6,dx+7+random()*9,dy+d*10],'#c8e9ff52',.74);
+        }
+      }
+      line(crack,linear(0,0,end,0,'#02081d99','#02081d58','#02081d00'),2.1);
+      line(crack,linear(0,0,end,0,'#f2ffffdc','#addfff8a','#cadeff00'),1.05);
+      poly([0,0,crack[4],crack[5],crack[6],crack[7],3,2],'#bee8ff44');
+      c.restore();
+    }
+    for(let i=0;i<55;i++) {
+      const a=random()*tau,r=2+random()**2*24;
+      dot(Math.cos(a)*r,Math.sin(a)*r,.32+random()*.86,'#d4f3ff86');
+    }
+    c.restore();
+  }
+
   function frame(g,opt) {
     const {c,linear,glow,poly,line,bolt,rect}=g;
-    const {w,h,feed,small,organic,mode,color}=opt;
-    const rail=feed?1:small?1.02:1.64;
-    const length=h/rail, half=w/(rail*2);
-    const v=feed?1.52:small?.78:1;
-    const angular=feed&&[5,11,12,16,20].includes(opt.p.race);
-    const sweep=mode==='cockpit'?1.4:1;
+    const {w,feed,organic,color,damage}=opt;
+    const {rail,j,half,v,u,rim,brace}=opt.arch;
+    const random=randomStream(opt.p);
     for(const side of [-1,1]) {
       const cold=side===1;
       c.save(); c.translate(cold?w:0,0); c.scale(cold?-rail:rail,rail);
       const shine=feed?(cold?'#6995ad':'#a27a52'):(cold?'#d0f1ff':'#ffdcad');
       const metal=cold?'#6b92b3':'#b38565';
-      const u=89*v*sweep, j=length;
-      const rim=angular?[half+1,6,139,6,48,70,37,151,89,j]:
-        [half+1,6,[half*.61,6,u,10,60*v,31],[22*v,49,13*v,j*.3,15*v,j*.52],[16*v,j*.71,23*v,j*.75,83*v,j*.93]];
+      if(!feed) {
+        glass(g,opt,side,shine,random);
+        const fractures=randomStream({...opt.p,seed:opt.p.seed^side});
+        if(damage>=(cold?1:2)) chip(g,30*v,j*((cold?.34:.41)+fractures()*.06),cold?1:.8,fractures);
+        if(damage===3&&cold) chip(g,38*v,j*.57,.62,fractures);
+      }
       // Gasket, anodized lip, and rolled front edge.
       poly([...rim,0,j,-10,j,-10,-12,half+1,-12],
         linear(0,0,41*v,19,'#24313e','#0a101a','#040810','#172431'));
@@ -297,6 +361,19 @@
         c.restore();
       }
       for(const yy of [j*.28,j*.53]) {
+        if(!feed) {
+          // A latch grips the braided cables. Inset ceramic markers catch
+          // the cabin lighting along the machined bevel.
+          c.save(); c.translate(0,yy);
+          poly([-3,-22,14,-24,22,-19,24,22,17,28,-3,29],
+            linear(-1,0,23,0,'#46596c','#101b27','#263848','#030914','#91aabc'));
+          line([-3,-21,14,-23,21,-18,22,21,17,27,-3,28],'#96b4ca90',.95);
+          rect(2,-17,14,13,'#050a12');
+          for(let k=0;k<3;k++) rect(4,-15+k*3.6,10,1.65,k===0?shine:'#41576c');
+          bolt(11,19,3.3);
+          glow(8,-14,21,shine+'5c',shine+'0a',.54);
+          c.restore();
+        }
         poly([-1,yy,16,yy-3,20,yy-1,21,yy+10,0,yy+12],
           linear(0,yy-3,0,yy+12,'#9eacb9','#344556','#121c28','#050a0d','#3a4b57'));
         bolt(14,yy+4,2.8);
@@ -325,14 +402,14 @@
           line(stalk,'#061223',2.2-b*.7);
         }
       }
-      if (!feed && !small) {
-        const brace=[u*1.57,-10,[u*.96,31,67,89,31,j*.77]];
-        if(mode==='cockpit') {
-          line(brace,'#020813',12);
-          line(brace,'#4f677a',8);
-          line(brace,'#131f2d',6);
-          line(brace,'#020a10',2);
-        }
+      if (brace) {
+        line(brace,'#020813',12);
+        line(brace,linear(0,0,0,j*.75,'#354254',shine,'#425668','#121e2d','#7896a8'),8);
+        line(brace,'#131f2d',6);
+        line(brace,'#020a10',2);
+        c.save(); c.setLineDash?.([1.6,1.6,1.6,27]);
+        line(brace,'#b1cde543',4);
+        c.restore();
       }
       c.restore();
     }
@@ -347,12 +424,20 @@
     c.restore();
   }
 
-  function consoleDeck(g,opt) {
-    const {c,linear,glow,poly,line,rect,bolt}=g;
-    const {w,h,feed,small,color}=opt;
+  function dashboard({w,h,feed,small}) {
     const s=feed?1:small?1.3:1.8;
     const y=feed?h*.85:small?h*.86:h*.88;
     const lip=[-10,y-62*s,[w*.19,y+3*s,w*.31,y+7*s,w*.52,y+5*s],[w*.79,y+2*s,w*.91,y-22*s,w+5,y-64*s]];
+    const d=s*(small?.68:1);
+    const opening=[0,y-78*s,40*d,y-59*s,145*d,y-23*s,181*d,y+18*s,
+      w-181*d,y+18*s,w-145*d,y-23*s,w-40*d,y-59*s,w,y-78*s,w,0,0,0];
+    return {s,y,lip,opening};
+  }
+
+  function consoleDeck(g,opt) {
+    const {c,linear,glow,poly,line,rect,bolt}=g;
+    const {w,h,feed,small,color}=opt;
+    const {s,y,lip}=opt.deck;
     poly([...lip,w+6,h+2,-10,h+2],linear(0,y-25*s,0,h,'#1d2b39','#182330','#02060d','#111924'));
     for(const [n,col] of [[17,'#020710'],[15,'#304455'],[12,'#101620'],[5,'#030912'],[1,'#6f8794']]) line(lip,col,n*s);
     for(const side of [-1,1]) {
@@ -364,6 +449,23 @@
         linear(8,-64,3,81,'#283a4a','#121c28','#344354','#0d141f','#020709','#0d111a'));
       line([0,-78,40,-59,145,-23,181,18],'#6f8492',1.2);
       line([0,-74,38,-55,132,-23],'#03060a',4);
+      if(!feed) {
+        const led=side<0?'#ffc185':'#9cdcff';
+        poly([-1,-69,41,-50,78,-38,81,-12,70,-2,-1,-4],
+          linear(0,-57,18,-4,'#475768','#152534','#030812','#0c1521'));
+        line([0,-7,68,-5,77,-13,74,-36],'#7f99ab',.65);
+        bolt(9,-16,3.9); bolt(65,-16,3.5);
+        c.save(); c.translate(9,-53); c.rotate(.39);
+        rect(-4,-6,62,15,'#050911');
+        line([-4,10,59,10],'#8da6b9',.7);
+        for(let i=0;i<8;i++) {
+          const x=i*7.25,lit=i<3||i===6;
+          rect(x,-3,4.6,9,lit?led:'#2a3e51');
+          rect(x,-3,4.6,2,lit?'#fff4d4':'#536c7f');
+        }
+        glow(10,0,44,led+'68',led+'17',.56);
+        c.restore();
+      }
       for(let i=0;i<7;i++) {
         let n=i%3;
         line([14+i*12,10,24+i*12,36],'#00050a',9);
@@ -396,6 +498,28 @@
         rect(x-4,y,9,6,'#02070b');
         rect(x-3,y+1,7,3,i===0?'#ffb961':i<=4?'#354755':color);
         if(i>4) glow(x,y,14,color+'55',color+'14');
+      }
+      if(small) {
+        // The pedestal is exposed below the stacked phone displays.
+        c.transform(1,-.045,-.046,1,-1,66);
+        poly([-48,7,-40,0,39,0,48,9,48,79,40,87,-40,87,-48,79],
+          linear(0,0,0,88,'#627887','#243142','#0f1c2b','#1b2b3c','#060b12'));
+        poly([-39,14,-34,8,32,8,40,14,40,57,-39,57],'#050b12');
+        for(let i=0;i<6;i++) {
+          const y=12+7*i;
+          rect(-32,y,64,4,linear(0,y,0,y+4,'#617489','#203043','#091422'));
+        }
+        for(let i of [-1,1]) bolt(i*37,72,4);
+        rect(-26,64,52,17,'#030914');
+        rect(-21,67,42,10,linear(0,66,0,76,'#bd7540','#7e3e23','#311b1b'));
+        for(let i=-2;i<=2;i++) line([i*8-2,76,i*8+2,67],'#1e1920',3.5);
+        for(let i=-1;i<=1;i++) {
+          const x=i*29;
+          rect(x-7,91,14,9,'#020812');
+          line([x,97,x,119,[x,143,x-16,166,x-12,d]],'#01050c',11);
+          line([x,97,x,119,[x,143,x-16,166,x-12,d]],i?'#2e3b49':'#916048',4);
+        }
+        glow(13,-11,64,color+'32',color+'15',.64);
       }
       c.restore();
     }
@@ -436,6 +560,13 @@
     poly([-45,-24,33,-24,2,1,-45,10],linear(-14,-27,1,0,'#b8edff19','#baeaff03'));
     line([-46,19,-41,25,43,25,46,19],'#73c9e065',.7);
     glow(3,0,73,side===1?'#94fff910':'#61b7fb14','#80d9fb0a',.72);
+    if(!opt.feed) {
+      line([-41,-33,14,-33],linear(-41,0,14,0,'#e9f9ffcc','#9ddfff00'),1.2);
+      for(let x of [-54,53]) {
+        rect(x-2,-16,5,32,'#060b14');
+        for(let k=-3;k<=3;k++) rect(x-1,k*4,3,1.2,'#3f5466');
+      }
+    }
   }
 
   function plate(g,opt) {
@@ -455,6 +586,65 @@
         feed?1.18:Math.min(h*(small?.00225:.0033),w*(small?.0026:.0018)),color);
     }
     if(feed) g.rect(0,0,w,h,g.linear(0,0,0,h,'#03081126','#02071a0a','#02081177'));
+  }
+
+  // Project the strongest nearby flash onto the existing metal edges.
+  // A narrow glint sits inside a wider, coloured reflection on the pane.
+  function spill(g,opt,light) {
+    if(!light?.color||!(light.power>.006)) return;
+    const {c,linear,glow,path,line,stops}=g,{w,h,small}=opt;
+    const {rail,j,v,rim,brace}=opt.arch,{lip,s,opening}=opt.deck;
+    const x=clamp(light.x||0,-1,1),y=clamp(light.y||0,-1,1);
+    const power=clamp(light.power);
+    const tint=[0,1,2].map(i=>Math.round(255*clamp(light.color[i]||0))).join(',');
+    const rgb=a=>'rgba('+tint+','+a+')';
+    const dark=rgb(0);
+    const at=w*(.5+.45*x);
+    c.save(); c.globalCompositeOperation='lighter';
+    // The displays stand in front of the sill. Mask their footprint before
+    // adding the reflected line, then highlight their separate top bevels.
+    const m=opt.panelScale;
+    const x0=small?w-132*m:w*.763-125*m;
+    const x1=small?w:Math.min(w,w*.763+125*m);
+    const y0=h*opt.panelY-m*(small?120:43);
+    c.save();
+    path([0,0,w,0,w,h,x1,h,x1,y0,x0,y0,x0,h,0,h]); c.clip();
+    path(opening); c.clip();
+    c.save();
+    path([...lip,w+5,-5,-10,-5]); c.clip();
+    for(const side of [-1,1]) {
+      const strength=power*(.53+.47*side*x);
+      if(strength<.015) continue;
+      c.save();
+      c.translate(side>0?w:0,0); c.scale(-side*rail,rail);
+      const yy=j*(.39-.34*y), r=Math.min(j*.49,205);
+      const band=stops(c.createRadialGradient(30*v,yy,0,30*v,yy,r),[rgb(.94),rgb(.53),rgb(.18),dark]);
+      c.globalAlpha=strength*.36;
+      line(rim,band,18*v);
+      if(brace) line(brace,band,10);
+      c.globalAlpha=strength;
+      c.translate(9*v,9*v);
+      line(rim,band,2*v);
+      c.translate(-6*v,-7*v);
+      line(rim,band,.96);
+      if(brace) line(brace,band,1.3);
+      glow(25*v,yy,79*v,rgb(.48),rgb(.12),1.8);
+      glow(27*v,yy,91*v,rgb(.31),rgb(.045),.073);
+      c.restore();
+    }
+    c.globalAlpha=power*(.52+.38*y);
+    glow(at,17,Math.min(210,w*.22),rgb(.38),rgb(.09),.43);
+    c.restore();
+    c.globalAlpha=power*(.48-.33*y);
+    const reflected=linear(at-w*.39,0,at+w*.39,0,dark,rgb(.31),rgb(.94),rgb(.31),dark);
+    line(lip,reflected,s*1.6);
+    c.restore();
+    c.globalAlpha=power*(.57+.43*x);
+    for(const side of [-1,1]) mount(g,opt,side,()=>{
+      line([-60,-26,-51,-36,49,-36,59,-26],rgb(.86),1.4);
+      line([-53,-29,-49,-32,47,-32,53,-27],rgb(.32),3.6);
+    });
+    c.restore();
   }
 
   function instruments(g,opt,state,time) {
@@ -479,7 +669,8 @@
     });
     if (opt.room==='flight') mount(g,opt,1,()=>{
       label('HULL',-39,-7,10,'#9ac2d1',25);
-      label(Math.round(level*100)+'%',-7,-6,15,hullTint,47);
+      // Match the ship card so a live ship never reads as zero percent.
+      label((opt.feed?Math.round(level*100):Math.ceil(level*100))+'%',-7,-6,15,hullTint,47);
       for(let i=0;i<16;i++) rect(-39+i*4.95,-1,3.67,5,i<Math.round(level*16)?hullTint:'#294255');
       const lit=state.firing||level===0||state.hit>.4;
       const status=level===0?'OFFLINE':state.hit>.4?'IMPACT':state.firing?'FIRING':'LINK';
@@ -498,13 +689,13 @@
     c.globalAlpha=.54+.11*Math.cos(time*1.3);
     glow(feed?68:w*.72,h*.91,r*.42,color+'32','#487ede0e',.67);
     if (hit+alarm>0) {
-      c.globalAlpha=clamp(hit+alarm)*(feed?.58:1);
-      glow(w*.035,h*.15,r*.73,'#ff5836a3','#d425191e');
-      glow(w*.97,h*.75,r*.48,'#e83a2176','#f23e1c22');
+      c.globalAlpha=clamp(hit+alarm)*(feed?.58:.68);
+      glow(w*.035,h*.15,r*(feed?.73:.49),'#ff5836a3','#d425191e');
+      glow(w*.97,h*.75,r*(feed?.48:.29),'#e83a2176','#f23e1c22');
     }
     if(fire>0){
-      c.globalAlpha=fire*(feed?.52:1);
-      glow(w*.965,h*.27,r*.54,'#ffc27c8a','#ed6e3426');
+      c.globalAlpha=fire*(feed?.52:.62);
+      glow(w*.965,h*.27,r*(feed?.54:.34),'#ffc27c8a','#ed6e3426');
       if(!feed) glow(w*.985,h*.28,r*.35,'#ffe7c975','#fd7c4422',.046);
     }
     if (Math.abs(turn)>.015) {
@@ -519,27 +710,37 @@
     const feed=mode==='portrait',small=!feed&&width<height;
     const w=feed?520:small?540:1100,h=feed?300:w*height/width;
     const color=/^#[a-f0-9]{6}$/i.test(p.color)?p.color:'#7ec5ed';
-    const key=[width,height,mode,p.seed,p.race,color].join('/');
-    const panelScale=feed?.81:small?Math.min(1.12,h/750):Math.min(1.73,h/332);
-    const opt={w,h,feed,small,mode,p:{seed:p.seed,race:p.race,color},color,panelScale,panelY:small?.712:.83,
-      room:feed?cabin(p.race):'flight',organic:[1,2,4,8,15,17,21].includes(p.race)};
+    // Repaint the glass only when crossing a damage threshold. Moving
+    // reflections and changing readouts never invalidate the static plate.
+    const hull=state.hull??1;
+    const damage=feed?0:hull<.17?3:hull<.3?2:hull<.5?1:0;
+    const key=[width,height,mode,p.seed,p.race,color,damage].join('/');
     if(!feed) ctx.clearRect(0,0,width,height);
     ctx.save();
     let cache=plates.get(ctx);
-    if (cache?.key!==key && typeof document!=='undefined' && ctx.drawImage) {
-      const canvas=cache?.canvas||document.createElement('canvas');
-      canvas.width=width; canvas.height=height;
-      const target=canvas.getContext('2d');
-      if (target) {
-        target.scale(width/w,height/h);
-        plate(tools(target),opt);
-        cache={key,canvas}; plates.set(ctx,cache);
+    let opt=cache?.opt;
+    if (cache?.key!==key) {
+      const panelScale=feed?.81:small?Math.min(1.12,h/750):Math.min(1.73,h/332);
+      opt={w,h,feed,small,mode,damage,p:{seed:p.seed,race:p.race,color},color,panelScale,panelY:small?.712:.83,
+        room:feed?cabin(p.race):'flight',organic:[1,2,4,8,15,17,21].includes(p.race)};
+      opt.arch=arch(opt); opt.deck=dashboard(opt);
+      if (typeof document!=='undefined' && ctx.drawImage) {
+        const canvas=cache?.canvas||document.createElement('canvas');
+        canvas.width=width; canvas.height=height;
+        const target=canvas.getContext('2d');
+        if (target) {
+          target.scale(width/w,height/h);
+          plate(tools(target),opt);
+          cache={key,canvas,opt}; plates.set(ctx,cache);
+        }
       }
     }
     if (cache?.key===key) ctx.drawImage(cache.canvas,0,0);
     ctx.scale(width/w,height/h);
     const g=tools(ctx);
     if (cache?.key!==key) plate(g,opt);
+    // The interior renderer supplies zero time for reduced motion.
+    if(!feed&&time) spill(g,opt,state.light);
     instruments(g,opt,state,time);
     ctx.restore();
   }

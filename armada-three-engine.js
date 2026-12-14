@@ -19202,7 +19202,7 @@ function cinemaInteriorLayout(a,now,dt,reset){
 }
 let cinemaInteriorCanvas=null,cinemaInteriorLabel=null,cinemaInteriorAt=0,cinemaInteriorId=null;
 function updateCinemaInterior(now){
-  const a=actionCamera,s=ships[a?.subject],active=watchMode==='action'&&sel==null&&pilotId==null&&cinemaInteriorKind(a?.kind)&&s&&!s.dead&&window.ArmadaCrew?.drawInterior;
+  const a=actionCamera,s=ships[a?.subject],active=!replayState&&watchMode==='action'&&sel==null&&pilotId==null&&cinemaInteriorKind(a?.kind)&&s&&!s.dead&&window.ArmadaCrew?.drawInterior;
   if(!active){if(cinemaInteriorCanvas)cinemaInteriorCanvas.hidden=true;if(cinemaInteriorLabel)cinemaInteriorLabel.hidden=true;cinemaInteriorId=null;return;}
   if(!cinemaInteriorCanvas){
     cinemaInteriorCanvas=document.createElement('canvas');cinemaInteriorCanvas.id='cinemaInterior';cinemaInteriorCanvas.setAttribute('aria-label','Live ship interior and animated captain');
@@ -19214,12 +19214,19 @@ function updateCinemaInterior(now){
     }
     document.body.appendChild(cinemaInteriorLabel);
   }
-  cinemaInteriorCanvas.hidden=cinemaInteriorLabel.hidden=false;
+  cinemaInteriorCanvas.hidden=false;cinemaInteriorLabel.hidden=!!a.visit;
   const key=s.id+':'+a.kind;if(key===cinemaInteriorId&&now<cinemaInteriorAt)return;cinemaInteriorId=key;cinemaInteriorAt=now+1/15;
   const p=s.crewProfile??=window.ArmadaCrew.profile(s.seed??s.id,s.race,s.meta?.klass||'',!!s.hulls||s.slen>=180),d=battleAI.describe(s);
   const state={fear:d.fear,hull:s.hp/s.hpMax,hit:Math.max(0,1-(now-(s.hurtT??-100))/1.5),firing:now-(s.lastFire??-100)<1,speed:s.v||0,turn:s.yawV||0};
   const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(window.CrewSenses&&!reduced){
+    a.crewSenses=window.CrewSenses.sample({now,subject:s,ships,cam,basis:camBasis(),
+      aspect:cvs.width/Math.max(1,cvs.height),warT0,flashes,beams,tracers,races:RACE_DEFS,
+      beamColors:BEAMCOL,flashPosition,previous:a.crewSenses});
+    Object.assign(state,a.crewSenses);
+  }
   window.ArmadaCrew.drawInterior(cinemaInteriorCanvas,p,state,reduced?0:now,a.kind);
+  if(a.visit)return;
   const wide=innerWidth>innerHeight;
   cinemaInteriorLabel.style.left=wide?'49%':'12%';
   cinemaInteriorLabel.style.top=wide?'34%':'max(106px,18%)';
@@ -19458,7 +19465,7 @@ function cinemaLayout(a,now,dt,reset=false){
 }
 function cinemaStart(a,shot,live,now){
   const old=a.subject;a.history.push({id:old,at:a.clock});a.history=a.history.filter(h=>a.clock-h.at<32);
-  Object.assign(a,shot);a.index++;a.started=a.clock;a.payoff=null;a.blocked=0;
+  Object.assign(a,shot);a.index++;a.started=a.clock;a.payoff=null;a.blocked=0;a.crewSenses=null;
   const s=ships[a.subject];a.lastSide=s.side;a.heading=s.yaw||0;
   // Ride with a subject long enough to see what it is doing.
   a.duration={captain:4,cockpit:3.5,arrival:2.8,formation:6,chase:5.4,duel:5.7,capital:6.5,all:5,top:5,squad:8}[a.kind];
@@ -19522,11 +19529,29 @@ function cinemaCaption(){
   const title={captain:'Captain',cockpit:'Cockpit',arrival:'Fleet arrivals',formation:'Fleet approach',chase:'Pursuit',duel:'Crossfire',capital:'Capital ship',all:'Battlefield',top:'Battle from above',squad:'Squadron'}[a.kind];
   return ['arrival','all','top'].includes(a.kind)?title:title+' · '+raceShort(s.race);
 }
+// A pinned visit alternates real close-ups with exterior views of the same
+// ship. Choose a current exchange on each cut, without changing AI targets.
+function crewShot(a,s,live,now){
+  // The crew can see their own cabin during a cloak. Stay inside until
+  // there is a visible hull again, even on the manual Next view button.
+  if(s.cloaked)return {kind:a.kind==='captain'?'cockpit':'captain',subject:s.id,partner:null};
+  if(!cinemaInteriorKind(a.kind))return {kind:a.lastCabin==='captain'?'cockpit':'captain',subject:s.id,partner:null};
+  a.lastCabin=a.kind;
+  const other=cinemaExchanges(live,now).get(s.id)?.other;
+  return {kind:other?'chase':'capital',subject:s.id,partner:other?.id??null};
+}
 function updateActionCamera(now,dt){
   if(!Number.isFinite(warT0))return;
   dt=Math.max(0,Math.min(.15,dt));
   if(!actionCamera)actionCamera={clock:0,until:0,index:0,subject:null,partner:null,kind:null,history:[],kindAt:{},lastWide:0,scanAt:0};
   const a=actionCamera;a.clock+=dt;
+  if(a.visit){
+    const guest=ships[a.subject];
+    if(!guest||guest.dead||(guest.cloaked&&!a.aboard)||!guest.vao){
+      if(a.aboard&&guest?.crewProfile)toast(guest.crewProfile.name+(guest.jumped?' · Jumped away':guest.dead?' · Ship lost':' · Signal lost'));
+      a.aboard=false;a.visit=false;a.until=a.clock;
+    }
+  }
   const age=now-warT0,opening=age<9&&!a.visit,stage=age<2.8?0:age<5.9?1:2;
   let live=null,cut=!a.kind||a.clock>=a.until;
   const s=ships[a.subject],partner=ships[a.partner];
@@ -19546,11 +19571,11 @@ function updateActionCamera(now,dt){
     a.until=a.payoff.until;
   }
   if(a.payoff)cut=a.clock>=a.payoff.until;
-  else if(s?.dead||s?.cloaked||(!s&&a.kind))cut=true;
+  else if(s?.dead||s?.cloaked&&(!a.aboard||!cinemaInteriorKind(a.kind))||(!s&&a.kind))cut=true;
   if(opening)cut=!a.kind||a.openStage!==stage;
   if(!opening&&a.openStage!=null){cut=true;a.openStage=null;}
   if(a.clock>=a.scanAt||cut){
-    live=ships.filter(q=>q&&!q.dead&&q.vao&&!q.reliefPending&&!q.cloaked);if(!live.length&&!a.payoff)return;
+    live=ships.filter(q=>q&&!q.dead&&q.vao&&!q.reliefPending&&(!q.cloaked||a.aboard&&q===s));if(!live.length&&!a.payoff)return;
     if(a.kind&&!cut){
       cinemaGroup(a,now);
       const occluded=!cinemaInteriorKind(a.kind)&&cinemaObstructed(a,[cam.ex,cam.ey,cam.ez],[a.cx,a.cy,a.cz],live,now);
@@ -19585,6 +19610,8 @@ function updateActionCamera(now,dt){
       const wave=visible.length&&stage!==0?pool:pool.filter(q=>(q.delay||0)<=first+.20);
       const subject=wave.sort((x,y)=>y.slen-x.slen)[0];
       shot={kind:stage===0?'arrival':'formation',subject:subject.id,partner:null};
+    }else if(a.aboard){
+      shot=crewShot(a,s,live,now);
     }else if(a.payoff?.follow&&!ancient&&live.includes(partner)){
       shot={kind:'capital',subject:partner.id,partner:null};
     }else if(a.visit&&a.kind==='captain'&&s&&!s.dead&&!s.cloaked){
