@@ -254,14 +254,22 @@ function collect(ctx,data,priority=new Float32Array(36)){
   const lag=Math.max(0,(ctx.liveTime??now)-now);
   const back=replay?Math.expm1(.35*lag)/(30*Math.expm1(.35/30)):Math.min(lag,1/30);
   for(const p of pods){
-    if(p.state!=='drift'||now<p.t0)continue;
+    if(now<p.t0||p.state!=='drift'&&!(replay&&now<p.resolvedAt))continue;
+    if(p.boat&&ctx.boatPose){
+      if(replay?.clip&&!replay.clip.ids.includes(p.from))continue;
+      const pose=ctx.boatPose(p,now),age=now-p.t0;
+      const scale=2.45*Math.min(1,(50-age)/2);
+      if(scale>0)add(...pose.position,...p.boat.dir,age,scale,p.id*2.4,p.race,true);
+      continue;
+    }
     const age=now-p.t0;
+    const undo=replay&&p.resolvedAt!=null?Math.expm1(.35*(p.resolvedAt-now))/(30*Math.expm1(.35/30)):back;
     const speed=Math.hypot(p.vx,p.vy,p.vz);
-    add(p.x-p.vx*back,p.y-p.vy*back,p.z-p.vz*back,p.vx,speed>1e-7?p.vy:1,p.vz,age,
+    add(p.x-p.vx*undo,p.y-p.vy*undo,p.z-p.vz*undo,p.vx,speed>1e-7?p.vy:1,p.vz,age,
       2.15,p.id*2.4,sideRace[p.side],true);
   }
   for(const s of ships){
-    if(!s?.dead||s.destruction!=='catastrophic'||s.abandoned||s.jumped||s.meta?.crew===0||s.race===21)continue;
+    if(!s?.dead||s.destruction!=='catastrophic'||s.abandoned||s.jumped||s.evac||s.meta?.crew===0||s.race===21)continue;
     const t=now-s.deadT;
     if(!(t>=0&&t<7.5)||replay?.clip&&!replay.clip.ids.includes(s.id))continue;
     const L=s.slen||20,big=L>=95,count=big?(L>=400?4:2):1;

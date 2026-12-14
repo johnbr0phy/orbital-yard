@@ -800,7 +800,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="assets/tribute/headgear.js"></script>
 <script src="assets/tribute/xeno.js?v=banks-1"></script>
 <script src="assets/tribute/canopy.js?v=banks-1"></script>
-<script src="assets/tribute/lifeboats.js?v=2"></script>
+<script src="assets/tribute/lifeboats.js?v=3"></script>
 <script src="assets/tribute/cascade.js?v=1"></script>
 <script src="assets/tribute/orbital-strike.js?v=4"></script>
 <script src="assets/tribute/orbital-light.js?v=2"></script>
@@ -19182,7 +19182,7 @@ function startWar(fresh,seat=-1,rematch=null){
   currentDeal={seed:warSeed,size:perFleet,seat,crew:rematch?.crew||null,world:rematch?.world,main:pickMain.slice(),allies:pickAlly.slice()};
   const R=mulberry32(warSeed|0);
   battleAI.reset(warSeed);combatRandom=ArmadaBattleAI.random(warSeed^0xC0BA7);debrisRandom=ArmadaBattleAI.random(warSeed^0xDEB215);
-  storyRandom=ArmadaBattleAI.random(warSeed^0x5709E);escaped=[0,0];pods=[];tows=[];winReason=null;ramHits.clear();battleAI.story.host=STORY_HOST;
+  storyRandom=ArmadaBattleAI.random(warSeed^0x5709E);escaped=[0,0];pods=[];podSerial=0;tows=[];winReason=null;ramHits.clear();battleAI.story.host=STORY_HOST;
   /* the deal: whatever the muster chose stands; wherever it left fate a
      say, two fleets are dealt — and fate never deals a mirror match */
   let ra=pickMain[0],rb=pickMain[1];
@@ -22808,6 +22808,20 @@ function drawTrails(now,planes){
     const light=Math.min(1,length/Math.max(1,d*pixelScale*3))*(1-u*u)*(reducedMotion?.6:1);
     at=lightStreak(out,at,b.a,b.b,Math.max(0,u-(b.impact?.27:.18)),u,w,sparkTail,sparkHead,light);
   }
+  // Short cyan launch burns stay on the escape axis. Momentum inherited
+  // from the hull moves both ends together, even when the boat goes sideways.
+  for(const p of pods){
+    const age=now-p.t0;
+    if(!p.boat||age<=0||age>=2.4||p.state!=='drift'&&!(replayState&&now<p.resolvedAt))continue;
+    if(replayState?.clip&&!replayState.clip.ids.includes(p.from))continue;
+    const pos=boatPose(p,now).position;
+    if(!sphereVis(planes,...pos,130))continue;
+    const d=Math.hypot(pos[0]-cam.ex,pos[1]-cam.ey,pos[2]-cam.ez);
+    if(d>9000)continue;
+    const end=V.add(pos,V.mul(p.boat.dir,-2)),start=V.add(end,V.mul(p.boat.dir,-Math.min(98,age*150)));
+    const light=Math.min(1,age*8)*(1-age/2.4)*(reducedMotion?.48:1.15);
+    at=lightStreak(out,at,start,end,0,1,Math.max(1.45,d*pixelScale*1.86),driveCool,[.5,.9,1],light);
+  }
   at=atmosphericTrails(out,at,now,pixelScale);
   if(!at)return;
   gl.useProgram(trailProg);gl.uniformMatrix4fv(trailVP,false,frameVP);
@@ -23780,6 +23794,7 @@ function spawnBreakup(s,now){
     w.rupture={at:now+[.19,.66,1.26,2.02][j],kind:profile.kind,index:j,seed:((s.seed||0)^w.uid)>>>0};
   }
   debrisQueue.unshift(...sections);
+  musterBoats(s,sections,now);
   return true;
 }
 // Fire from the moving torn lip, after physics. A shot that powdered the
@@ -23868,7 +23883,7 @@ function kill(t,now,src=null){
 /* ---------- war story: what the page does for the minds ----------
    The story engine (armada-battle-ai-new.js) decides; these carry it out.
    Everything here is simulation: seeded, stepped with the war clock. */
-let escaped=[0,0],pods=[],tows=[],storyRandom=ArmadaBattleAI.random(3),winReason=null;
+let escaped=[0,0],pods=[],podSerial=0,tows=[],storyRandom=ArmadaBattleAI.random(3),winReason=null;
 const VICTORY_LINE={annihilation:"HOLDS THE SKY",withdrawal:"HOLDS THE SKY",flagship:"TAKES THE FLAGSHIP",convoy:"WINS THE CONVOY RUN",station:"HOLDS THE STATION"};
 function declareWinner(side,reason,now){
   if(winner!=null)return;
@@ -23928,13 +23943,72 @@ function storyVolley(s,now,target){
   if(target&&s.ai){s.ai.target=target.id;s.mark=target.id;}
   flash(s.x,s.y,s.z,now,Math.max(40,s.slen*.35),4);
 }
+// Real survival boats stay with their section until it is ready to launch.
+// Find the supporting vertex in the exit direction, clear of the open seam.
+// Use a separate seed so the pilot's fate never consumes a combat roll.
+function musterBoats(s,sections,now){
+  if(s.slen<300||s.abandoned||s.meta?.crew===0||s.race===21||!s.arr||s.grace||s.side==null||s.evac)return;
+  const rand=mulberry32((s.seed^0x7ba57)>>>0);
+  let left=Math.min(s.meta?.crew??8,s.slen>=1300?8:s.slen>=650?5:3);
+  for(let j=0;j<sections.length&&left>0;j++){
+    // Save the crews farthest from the initial hit first.
+    const w=sections[sections.length-1-j];
+    if(!w.v?.length||w.rad<10)continue;
+    const angle=rand()*.8+1.98*j+((s.seed||0)%11);
+    const normal=V.norm([Math.sign(w.paintOffset[0])*.17,Math.cos(angle),Math.sin(angle)]);
+    let best=-Infinity,k=0;
+    for(let i=0;i<w.v.length;i+=3){
+      const d=normal[0]*w.v[i]+normal[1]*w.v[i+1]+normal[2]*w.v[i+2];
+      if(d>best){best=d;k=i;}
+    }
+    const origin=V.add([w.v[k],w.v[k+1],w.v[k+2]],V.mul(normal,4));
+    const n=Math.min(left,Math.ceil(left/(sections.length-j)));
+    const delay=.09+j*.41+.26*rand();
+    w.boats={origin,normal,at:now+delay,next:0,count:n,seed:rand()*6.28};
+    left-=n;s.evac=true;
+  }
+}
+function launchBoat(w,now){
+  const bay=w.boats;
+  if(!bay||now<bay.at||w.dustT||w.shatter||w.gone)return;
+  const s=ships[w.src];if(!s||s.jumped||pods.length>=192){w.boats=null;return;}
+  const pose={...w,debris:w},start=gunWorld(pose,bay.origin,now,true);
+  const n=V.norm(V.sub(gunWorld(pose,V.add(bay.origin,bay.normal),now,true),start));
+  const [u,v]=basis(n),angle=bay.seed+bay.next*2.4;
+  const spread=V.add(V.mul(u,.35*Math.cos(angle)),V.mul(v,.35*Math.sin(angle)));
+  const dir=V.norm(V.add(n,spread)),kick=V.mul(dir,100+Math.min(95,w.paintLength*.058));
+  const carry=[w.vx,w.vy,w.vz],vel=V.add(carry,kick);
+  // Once clear the boat brakes its separation burn and coasts with the wreck.
+  const boat={start,kick,carry,dir,uid:w.uid};
+  pods.push({id:podSerial++,from:w.src,side:s.side,race:s.race,t0:now,boat,
+    x:start[0],y:start[1],z:start[2],vx:vel[0],vy:vel[1],vz:vel[2],state:'drift',rescuer:-1});
+  if(!s.boatReport){
+    s.boatReport=true;
+    battleAI.story.emit({type:'lifeboats',side:s.side,ship:s.id,x:start[0],y:start[1],z:start[2],size:s.slen});
+  }
+  if(++bay.next>=bay.count)w.boats=null;
+  else bay.at=now+.24+.08*Math.cos(angle);
+}
+function boatPose(p,now){
+  const {start,kick,carry}=p.boat,age=Math.max(0,now-p.t0),burn=Math.exp(-age*.42);
+  return {position:V.add(V.add(start,V.mul(carry,age)),V.mul(kick,(1-burn)/.42)),
+    velocity:V.add(carry,V.mul(kick,burn))};
+}
+function canRecover(s,p,now){
+  if(!s||s.dead||s.side!==p.side||!s.arr||s.grace||s.jumped||s.cloaked||s.abandoned||s.routing||
+      s.deckRun||s.reliefPending||s.id===pilotId||!s.ai||s.hulls||s.slen<22||s.slen>400)return false;
+  const o=s.ai.order;
+  if(o&&o.kind!=='RECOVER'&&now<o.until)return false;
+  if(s.recoverUntil>now&&s.recoverPod!==p.id)return false;
+  return true;
+}
 function storyAbandon(s,now){
   s.abandoned=true;s.abandonAt=now+3.5;battleAI.story.setOrder(s,"DRIFT",{until:now+120});
   const n=Math.max(3,Math.min(10,Math.round(s.slen/140)));
   for(let i=0;i<n;i++){
     const a=storyRandom()*6.283,e=(storyRandom()-.5)*1.2,sp=14+storyRandom()*12,r=(s.exZ||s.slen*.2)*.8;
     const dir=[Math.cos(e)*Math.cos(a),Math.sin(e),Math.cos(e)*Math.sin(a)];
-    pods.push({id:pods.length,side:s.side,from:s.id,x:s.x+dir[0]*r,y:s.y+dir[1]*r,z:s.z+dir[2]*r,vx:dir[0]*sp+(s.dvx||Math.cos(s.yaw)*(s.v||0)),vy:dir[1]*sp,vz:dir[2]*sp+(s.dvz||Math.sin(s.yaw)*(s.v||0)),t0:now,state:"drift",rescuer:-1});
+    pods.push({id:podSerial++,side:s.side,from:s.id,x:s.x+dir[0]*r,y:s.y+dir[1]*r,z:s.z+dir[2]*r,vx:dir[0]*sp+(s.dvx||Math.cos(s.yaw)*(s.v||0)),vy:dir[1]*sp,vz:dir[2]*sp+(s.dvz||Math.sin(s.yaw)*(s.v||0)),t0:now,state:"drift",rescuer:-1});
   }
   battleAI.story.emit({type:"pods",side:s.side,ship:s.id,n,x:s.x,y:s.y,z:s.z,size:s.slen});
 }
@@ -23944,33 +24018,51 @@ function podStep(now,dt){
   let saved=new Map(),lost=new Map();
   for(const p of pods){
     if(p.state!=="drift")continue;
-    const k=Math.exp(-dt*.35);p.vx*=k;p.vy*=k;p.vz*=k;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
+    if(p.boat){
+      const pose=boatPose(p,now);
+      [p.x,p.y,p.z]=pose.position;[p.vx,p.vy,p.vz]=pose.velocity;
+      if(now-p.t0>50){p.state="silent";p.resolvedAt=now;continue;}
+      if(now-p.t0<1.4)continue;
+    }else{
+      const k=Math.exp(-dt*.35);p.vx*=k;p.vy*=k;p.vz*=k;
+      p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
+    }
     if((frame+p.id)%15)continue;
     // Friendly pickup: the nearest free escort or shuttle within reach answers the beacon.
     const doc=ArmadaBattleAI.DOCTRINE[ships[p.from]?.race??sideRace[p.side]];
     let r=ships[p.rescuer];
-    if(p.rescuer>=0&&(!r||r.dead)){p.rescuer=-1;r=null;}
-    if(!r&&doc&&doc.rescue>0){
-      let best=null,bd=3200;
-      for(const s of ships){if(s.side!==p.side||s.dead||!s.arr||s.grace||s.hulls||s.slen<22||s.slen>400||s.abandoned||s.routing||!s.ai)continue;
-        const o=s.ai.order;if(o&&o.kind!=="RECOVER"&&now<o.until)continue;
-        const d=Math.hypot(s.x-p.x,s.y-p.y,s.z-p.z);if(d<bd){bd=d;best=s;}}
-      if(best){p.rescuer=best.id;r=best;}
+    if(p.rescuer>=0&&(!canRecover(r,p,now)||p.until<now)){p.rescuer=-1;r=null;}
+    if(!r&&doc&&doc.rescue>0&&(!p.boat||now-p.t0<18)){
+      let best=null,bd=p.boat?500+doc.rescue*1350:3200;
+      for(const s of ships){
+        if(!canRecover(s,p,now))continue;
+        const d=Math.hypot(s.x-p.x,s.y-p.y,s.z-p.z);
+        if(d<bd){bd=d;best=s;}
+      }
+      if(best){p.rescuer=best.id;r=best;p.until=now+12;}
     }
     if(r){
-      battleAI.story.setOrder(r,"RECOVER",{point:[p.x,p.y,p.z],until:now+1.2});
-      if(Math.hypot(r.x-p.x,r.y-p.y,r.z-p.z)<Math.max(45,r.slen*.8)){p.state="saved";saved.set(p.from,(saved.get(p.from)||0)+1);flash(p.x,p.y,p.z,now,14,4);continue;}
+      const reach=Math.max(45,r.slen*.8);
+      const d=Math.hypot(r.x-p.x,r.y-p.y,r.z-p.z);
+      if(d<reach){
+        p.state="saved";p.resolvedAt=now;r.recoverUntil=now;
+        r.boatsSaved=(r.boatsSaved||0)+1;saved.set(p.from,(saved.get(p.from)||0)+1);
+        flash(p.x,p.y,p.z,now,14,4);continue;
+      }
+      const goal=p.boat?boatPose(p,now+Math.min(1.5,d/(r.spdMax||90))).position:[p.x,p.y,p.z];
+      r.recoverUntil=now+1.2;r.recoverPod=p.id;
+      battleAI.story.setOrder(r,"RECOVER",{point:goal,until:r.recoverUntil});
     }
     // Ruthless doctrines fire on pods that drift into their guns.
     for(const s of foeCache[1-p.side]){
       if(s.dead||!ArmadaBattleAI.DOCTRINE[s.race]?.ruthless||Math.abs(s.x-p.x)>380||Math.hypot(s.x-p.x,s.y-p.y,s.z-p.z)>380)continue;
-      p.state="lost";lost.set(p.from,(lost.get(p.from)||0)+1);
+      p.state="lost";p.resolvedAt=now;lost.set(p.from,(lost.get(p.from)||0)+1);
       beams.push({a:[s.x,s.y,s.z],b:[p.x,p.y,p.z],t0:now,race:s.race,side:s.side,wid:2});flash(p.x,p.y,p.z,now,18,2);break;
     }
   }
   for(const [from,n] of saved){const s=ships[from];battleAI.story.emit({type:"podsSaved",side:s.side,ship:from,n,x:s.x,y:s.y,z:s.z,size:s.slen});}
   for(const [from,n] of lost){const s=ships[from];battleAI.story.emit({type:"podsLost",side:s.side,ship:from,n,x:s.x,y:s.y,z:s.z,size:s.slen});}
-  if(pods.length>120)pods=pods.filter(p=>p.state==="drift"||now-p.t0<30);
+  if(pods.length>120)pods=pods.filter(p=>p.state==="drift"||now-(p.resolvedAt??p.t0)<30);
 }
 // Tugs and shuttles try to tow a disabled capital out of the fight.
 const TOW_RE=/SHUTTLE|RUNABOUT|DROPSHIP|U-WING|THUNDERHAWK|TUG/;
@@ -25584,6 +25676,7 @@ function stepBattleWrecks(now,dt){
       const falling=!w.shatter&&applyAtmosphere(w,now,step,true);
       integrateDebris(w,step);w.integratedAt=now;
       if(falling)rememberEntry(w,now);
+      if(w.boats)launchBoat(w,now);
       if(w.rupture&&!w.dustT&&!w.shatter)breachBlast(w,now);
     }
   }
@@ -28092,7 +28185,7 @@ const PLAN_TEXT={PINCER:["attempt{s} a pincer","the pincer"],AMBUSH:["lay{s} an 
 // What a commentator calls each side, and whether it takes a plural verb.
 const SIDE_WORD=[["the Yard",0],["the Shoal",0],["the Lattice",0],["the Drift",0],["the Choir",0],["the Empire",0],["the Rebels",1],["the Minbari",1],["the Shadows",1],["EarthForce",0],["the Federation",0],["the Klingons",1],["the Borg",1],["the Mondoshawan",1],["the Marines",1],["the Engineers",1],["the Yautja",1],["the First Ones",1],["the Romulans",1],["the Dominion",0],["the Space Marines",1],["the Tyranids",1],["Tesla",0],["the Culture",0],["the Idirans",1],["the Affront",1]];
 function sideWord(side,cap){const w=(SIDE_WORD[sideRace[side]]||["the fleet"])[0];return cap?w.charAt(0).toUpperCase()+w.slice(1):w;}
-const SCORE_TYPES={contact:1,rout:1,rally:1,lastStand:1,ram:1,flagshipDown:1,successor:1,shock:1,ace:1,aceDuel:1,vendetta:1,vendettaSettled:1,vendettaFailed:1,rescueStart:1,rescue:1,pods:1,podsSaved:1,podsLost:1,planSwitch:1,planWorked:1,raid:1,escape:1,convoySaved:1,convoyLost:1,stationTaken:1,wreckStrike:1};
+const SCORE_TYPES={contact:1,rout:1,rally:1,lastStand:1,ram:1,flagshipDown:1,successor:1,shock:1,ace:1,aceDuel:1,vendetta:1,vendettaSettled:1,vendettaFailed:1,rescueStart:1,rescue:1,pods:1,lifeboats:1,podsSaved:1,podsLost:1,planSwitch:1,planWorked:1,raid:1,escape:1,convoySaved:1,convoyLost:1,stationTaken:1,wreckStrike:1};
 function storyEvent(ev){
   if(ev.type==="warPlan")return;
   const s=ships[ev.ship],p=ships[ev.partner],sq=ev.squad!=null?squads[ev.squad]:null;
@@ -28133,6 +28226,7 @@ function storyText(ev,s,p,sq){
     case "vendettaFailed":return S+" is down. The hunt for the "+(p?klassShort(p):"killer")+" ends there.";
     case "rescueStart":return ev.kind==="tow"?P+" is moving in to tow the crippled "+S.replace(/^the /,"")+" clear.":(sq?sq.name+" squadron":"A squadron")+" peels off to screen "+S+", hull "+(s?pct(s):"failing")+".";
     case "rescue":return ev.outcome==="saved"?(ev.kind==="tow"?P+" drags "+S+" out of the fight.":S.charAt(0).toUpperCase()+S.slice(1)+" survives. "+(sq?sq.name+" squadron":"The screen")+" held."):(ev.kind==="tow"?"The tow fails. "+S.charAt(0).toUpperCase()+S.slice(1)+" is lost.":"The screen could not save "+S+".");
+    case "lifeboats":return "Survivors are launching from the wreck of "+S+".";
     case "pods":return n+" escape pods away from "+S+".";
     case "podsSaved":return n+" escape pod"+(n===1?"":"s")+" from "+S+" picked up.";
     case "podsLost":return n+" escape pod"+(n===1?"":"s")+" from "+S+" fired on.";
@@ -28806,6 +28900,7 @@ function battleSummary(){
       S.finalLoss=last;
     }
   }
+  S.recovered=events.reduce((n,e)=>n+(e.type==='podsSaved'?e.n:0),0);
   S.location=[S.place,BC.fmt(S.duration)].filter(Boolean).join(" · ");
   S.mvpLabel=(S.mvpName||"")+(S.mvpAce?" “"+S.mvpAce+"”":"");
   S.killCount=S.mvpKills+" kill"+(S.mvpKills===1?"":"s");
@@ -28875,6 +28970,7 @@ function showEndCard(){
         <div><div class="eyebrow">MVP · ${escapeHtml(S.killCount)}</div><b>${escapeHtml(S.mvpLabel)}</b>
         <div>${escapeHtml(shipClass(mvp))}</div>${crew?"<div>"+escapeHtml(crew.role+" "+crew.name)+"</div>":""}</div></div>`:""}
       <details class="bcStory"><summary>Battle log</summary>
+        ${S.recovered?'<p>'+S.recovered+' escape pod'+(S.recovered===1?'':'s')+' recovered.</p>':''}
         ${S.story.map(l=>"<p>"+escapeHtml(l)+"</p>").join("")}
         ${mvp?'<p class="bcRecord">'+escapeHtml(S.mvpName+" · "+BC.serviceRecord(mvp.seed??mvp.id,mvp.meta?.klass))+"</p>":""}
         <div class="eyebrow">Battle #${S.seed}</div>
@@ -29860,7 +29956,7 @@ function frame(nowMs){
 
   window.ArmadaLifeboats?.draw({gl,compile,m,eye,ships,pods,now:renderNow,height:rtH,
     planes:FRP,sphereVis,hullAxes,compact:modestBlasts(),reduced:reducedMotion,replay:replayState,
-    colors:RACE_DEFS,sideRace,light:starSystem?.light,liveTime:battleTime});
+    colors:RACE_DEFS,sideRace,light:starSystem?.light,liveTime:battleTime,boatPose});
   drawWorlds(m,now,true);
   if(COSMOS)COSMOS.drawTransparent(mSky);
   drawNebula(m);
