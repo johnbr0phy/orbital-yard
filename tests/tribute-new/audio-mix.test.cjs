@@ -368,3 +368,36 @@ test('ionic intake stays local, clears before release and shares the detail cap'
   assert.ok(a.stats().voices<=12);
  }
 });
+
+test('a phone starts in the small speaker mix and both manual stereo choices persist',()=>{
+ const store=new Map(),originalMedia=global.matchMedia,originalStorage=global.localStorage;
+ global.matchMedia=()=>({matches:true});
+ global.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+ try{
+  const {a,ctx}=setup(),g=a._debug.graph(),cut=g.hp.frequency.value;
+  assert.equal(a.output,'phone');assert.equal(a.headphones,false);assert.ok(cut>=100);
+  assert.ok(g.presence.gain.value>0&&g.air.gain.value<0);
+  a.output='headphones';
+  assert.equal(a.headphones,true);assert.equal(setup().a.output,'headphones');
+  assert.ok(g.hp.frequency.events.find(e=>e[0]==='target'&&e[1]<50));
+  a.headphones=false;assert.equal(setup().a.output,'speakers');
+  a.output='phone';assert.equal(setup().a.output,'phone');assert.equal(ctx.created.comp,1);
+  a.output='invalid';assert.equal(a.output,'phone');
+  assert.ok(g.comp.connections.includes(g.master),'master volume follows compression');
+ }finally{
+  if(originalMedia===undefined)delete global.matchMedia;else global.matchMedia=originalMedia;
+  if(originalStorage===undefined)delete global.localStorage;else global.localStorage=originalStorage;
+ }
+});
+
+test('one slow frame still voices its fresh attack but a stalled page cannot replay old shots',()=>{
+ const {a,ctx}=setup();
+ a.shot('pulse',0,0,-22,5,14);ctx.currentTime+=.105;a.update(.105);
+ assert.equal(a.stats().weapons,1);assert.equal(ctx.sources.at(-1).started[1],0);
+ ctx.currentTime+=1;a.update(1);const played=a.stats().played;
+ a.shot('pulse',0,0,-22,5,14);ctx.currentTime+=.35;a.update(.35);
+ assert.equal(a.stats().played,played);
+ a.setListener(10,0,0,0,0,-1);a.update(.05);assert.ok(a._debug.L.vx>0);
+ a.resetListenerMotion();a.setListener(30,0,0,0,0,-1);a.update(.05);
+ assert.equal(a._debug.L.vx,0,'a camera cut cannot be heard as sudden acceleration');
+});

@@ -59,6 +59,27 @@ test('the arrival wake stays behind the visible bell during sub-frame motion',()
  assert.ok(Math.abs(result.glow-result.tip)<1e-4&&Math.abs(result.start-result.tip)<1e-4);
  assert.ok(Math.abs(result.end-result.previous)<1e-4);
 });
+test('batched engine positions match animated hull mounts through a turn',()=>{
+ const b=loadBattle();
+ const error=b.run(`(()=>{
+   warT0=0;
+   const result=new Float64Array(8),ports=[[-10,3,5,1],[-8,-1,-4,.7]];
+   let error=0;
+   for(let race=0;race<RACE_DEFS.length;race++)for(const now of [.35,.89,2.8]){
+     const s={race,x:35,y:3,z:-10,slen:27,delay:.12,roll:now*.7,pitch:now*.21,yaw:now*2,ringX:-9,ringW:3};
+     const pose=drivePose(s,now),center=cinemaPosition(s,now);
+     for(let i=0;i<ports.length;i++){
+       const j=i*3+1;
+       writeDrivePoint(result,j,pose,ports[i]);
+       const expected=gunWorld(s,ports[i],now);
+       expected[0]+=center[0]-s.x;expected[2]+=center[2]-s.z;
+       for(let k=0;k<3;k++)error=Math.max(error,Math.abs(expected[k]-result[j+k]));
+     }
+   }
+   return error;
+ })()`);
+ assert.ok(error<1e-9,`outlet error ${error}`);
+});
 test('fragment wakes travel with the recorded ejecta, respect time and never overrun the shared buffer',()=>{
  const b=loadBattle();
  const result=b.run(`(()=>{

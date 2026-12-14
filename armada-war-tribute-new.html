@@ -633,7 +633,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
     <label class="bcSetting" for="vol_master">Volume<input id="vol_master" type="range" min="0" max="100" value="80"></label>
     <label class="bcSetting" for="vol_sfx">Weapons &amp; impacts<input id="vol_sfx" type="range" min="0" max="100" value="80"></label>
     <label class="bcSetting" for="vol_engines">Engines &amp; ambience<input id="vol_engines" type="range" min="0" max="100" value="80"></label>
-    <label class="bcSetting" for="audioSpace">3D sound<select id="audioSpace"><option value="1">Headphones</option><option value="0">Speakers</option></select></label>
+    <label class="bcSetting" for="audioSpace">Sound mix<select id="audioSpace"><option value="phone">Phone speaker</option><option value="headphones">Headphones</option><option value="speakers">Speakers</option></select></label>
     <label id="camCtl" for="camLook">Zoom sensitivity<input id="camLook" type="range" min="1" max="7" value="2"></label>
     <label class="bcSetting" for="showBattleDetails">Battle details<input id="showBattleDetails" type="checkbox"></label>
     <div class="optionActions"><button id="menuCosmos" type="button">Explore galaxy</button><button id="bRand" type="button" title="New random war (G)">Random war</button><button id="bPal" type="button">Palette</button></div>
@@ -720,7 +720,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="armada-post-new.js?v=orbital-light-2"></script>
 <script src="armada-broadcast-new.js?v=tribute-polish-1"></script>
 <script src="armada-replay-new.js?v=inertial-replay-1"></script>
-<script src="armada-audio-new.js?v=webview-5"></script>
+<script src="armada-audio-new.js?v=perspective-1"></script>
 <script src="armada-cosmos-new.js?v=orbital-light-3"></script>
 <script>
 "use strict";
@@ -17779,13 +17779,17 @@ function ruptureProfile(s){
 function effectLife(kind){return kind===18?.20:kind===17?.075:kind===16?1.05:kind>=30&&kind<36?(kind<31?.7:kind<35?1.8:.55):kind>=10?1.35:kind>2.5?2.15:kind>1.5?1.25:.8;}
 // In the first seconds of an arrival the visible hull slides into place.
 // Apply that same displacement to the hot bells and each historical sample.
-function driveWorld(s,port,now){
-  const p=gunWorld(s,port,now);
-  if(Number.isFinite(warT0)&&now-warT0-(s.delay||0)<2){
-    const center=cinemaPosition(s,now);
-    p[0]+=center[0]-s.x;p[2]+=center[2]-s.z;
-  }
-  return p;
+function drivePose(s,now){
+  const center=warT0!==Infinity&&now-warT0-(s.delay||0)<2?cinemaPosition(s,now):null;
+  return {s,now,axes:hullAxes(s,xPose(s,now)),x:center?center[0]:s.x,y:s.y,z:center?center[2]:s.z};
+}
+// Resolve the hull axes once per ship. Each outlet writes straight to its
+// destination so that a bank of engines needs no temporary world points.
+function writeDrivePoint(out,i,pose,port){
+  const p=animatedMount(pose.s,port,pose.now),a=pose.axes;
+  out[i]=pose.x+a[0][0]*p[0]+a[1][0]*p[1]+a[2][0]*p[2];
+  out[i+1]=pose.y+a[0][1]*p[0]+a[1][1]*p[1]+a[2][1]*p[2];
+  out[i+2]=pose.z+a[0][2]*p[0]+a[1][2]*p[1]+a[2][2]*p[2];
 }
 // Three nested glow samples per outlet; shared flash buffer and draw call, no particles.
 function appendEngineBurns(now,planes,offset){
@@ -17795,12 +17799,14 @@ function appendEngineBurns(now,planes,offset){
     if(now-warT0<(s.delay||0)||!sphereVis(planes,s.x,s.y,s.z,hullBerth(s)))continue;
     const distance=Math.hypot(s.x-cam.ex,s.y-cam.ey,s.z-cam.ez);
     const throttle=Math.max(.03,Math.min(1.4,(s.engineBurn??((s.v||0)/Math.max(1,s.spd||1)))+(s.engineBoost||0)*.35));
+    let pose;
     for(const port of s.exhaust){
       if(count+3>MAX_ENGINE_SPRITES)return offset+count;
       if(port[3]*cvs.height/Math.max(1,distance)<1.2)continue;
+      pose??=drivePose(s,now);
       for(let j=0;j<3;j++){
-        const local=[port[0]-port[3]*j*(.35+throttle*1.65)*.8,port[1],port[2]],pos=driveWorld(s,local,now),i=(offset+count++)*7;
-        flPool[i]=pos[0];flPool[i+1]=pos[1];flPool[i+2]=pos[2];flPool[i+3]=now;
+        const local=[port[0]-port[3]*j*(.35+throttle*1.65)*.8,port[1],port[2]],i=(offset+count++)*7;
+        writeDrivePoint(flPool,i,pose,local);flPool[i+3]=now;
         flPool[i+4]=port[3]*(j===0?7.4:j===1?4.8:3.2)*(.66+.46*throttle)*(1+.04*Math.sin(now*13+(s.wf||0)));
         flPool[i+5]=20+s.race*.01;flPool[i+6]=j/3;
       }
@@ -18647,9 +18653,9 @@ function stepTrails(now){
   if(simFrame%TRAIL.every)return;
   for(const s of ships){
     if(s.dead||!s.vao||!s.arr||s.hulls||(s.slen||20)>TRAIL.maxLen||s.cloaked||s.cloakAmt>.05){if(s.trail)s.trail=null;continue;}
-    const t=s.trail??=driveHistory(s),i=t.head*t.stride;
+    const t=s.trail??=driveHistory(s),i=t.head*t.stride,pose=drivePose(s,now);
     t.data[i]=now;t.data[i+1]=driveIntensity(s);
-    for(let j=0;j<t.ports.length;j++)t.data.set(driveWorld(s,t.ports[j],now),i+2+j*3);
+    for(let j=0;j<t.ports.length;j++)writeDrivePoint(t.data,i+2+j*3,pose,t.ports[j]);
     t.head=(t.head+1)%TRAIL.points;t.count=Math.min(TRAIL.points,t.count+1);
   }
 }
@@ -18702,23 +18708,24 @@ function lightStreak(out,at,a,b,tail,head,w,ink,heat,light){
 const sparkHead=[1,.53,.095],sparkTail=[1,.095,.01];
 function drawTrails(now,planes){
   let at=0;
-  const out=trailVertices,reach=4200,pixelScale=2*Math.tan(.44)/Math.max(1,rtH);
+  const out=trailVertices,p=[0,0,0],reach=4200,pixelScale=2*Math.tan(.44)/Math.max(1,rtH);
   // A fixed-step sample may still be in front of the interpolated hull.
   const renderTime=interp.on?now-(1/30-battleAccumulator):now;
   if(!replayState)for(const s of ships){
+    if(at+16*(TRAIL.points+2)>trailLimit)break;
     const t=s.trail;if(!t?.count||s.dead||s.id===pilotId||s.cloakAmt>.05)continue;
     const d=Math.hypot(s.x-cam.ex,s.y-cam.ey,s.z-cam.ez);
     if(d>reach||!sphereVis(planes,s.x,s.y,s.z,Math.max(220,(s.v||0)+80)))continue;
     const col=s.race===6?driveRose:s.race===9?driveAmber:driveCool;
     const fade=(1-d/reach)*(s.exhaust?.length?1:.88)*(reducedMotion?.42:1);
-    const data=t.data;
+    const data=t.data,pose=drivePose(s,now),intensity=driveIntensity(s);
     for(let j=0;j<t.ports.length;j++){
       const port=t.ports[j];
       if(j&&port[3]<d*pixelScale*(j===1?.25:1.1))break;
       if(at+16*(TRAIL.points+2)>trailLimit)break;
-      const p=driveWorld(s,port,now);
+      writeDrivePoint(p,0,pose,port);
       const start=at,width=Math.max(port[3]*(s.exhaust?.length?2.25:3.5),d*pixelScale*2.65);
-      let x=p[0],y=p[1],z=p[2],age=0,power=driveIntensity(s),sx=0,sy=0,sz=0;
+      let x=p[0],y=p[1],z=p[2],age=0,power=intensity,sx=0,sy=0,sz=0;
       for(let k=0;k<=t.count;k++){
         const slot=((t.head-1-k+2*TRAIL.points)%TRAIL.points)*t.stride,l=slot+2+j*3;
         if(k<t.count&&data[slot]>renderTime)continue;
@@ -18729,7 +18736,7 @@ function drawTrails(now,planes){
         if(!end){
           const vx=cam.ex-x,vy=cam.ey-y,vz=cam.ez-z;
           const a=dy*vz-dz*vy,b=dz*vx-dx*vz,c=dx*vy-dy*vx;
-          const inv=(a*sx+b*sy+c*sz<0?-1:1)/Math.max(1e-6,Math.hypot(a,b,c));
+          const inv=(a*sx+b*sy+c*sz<0?-1:1)/Math.max(1e-6,Math.sqrt(a*a+b*b+c*c));
           sx=a*inv;sy=b*inv;sz=c*inv;
         }
         const w=width*(1-.42*age),light=end?0:power*fade*(1-age)*(1-age);
@@ -22717,11 +22724,13 @@ function audioArrival(s,style,exit){
 // Fly-bys: a ship whose path (relative to the ear) will pass within 70% of its fly-by radius in
 // the next 0.15-0.9 s gets a pass-by whoosh on top of its own engine emitter: at most one per ship
 // per 10 s and one every 1.2 s overall. Camera cuts are ignored.
-const flyPrev=new WeakMap(),flyCam=[0,0,0];
+let flyPrev=new WeakMap();
+const flyCam=[0,0,0];
 function audioFlybys(A,dt,layer){
   const cut=Math.hypot(bc.ear[0]-flyCam[0],bc.ear[1]-flyCam[1],bc.ear[2]-flyCam[2])>Math.max(400,8000*dt);
   [flyCam[0],flyCam[1],flyCam[2]]=bc.ear;
-  if(!(dt>0&&dt<.2)||cut)return;
+  if(cut){flyPrev=new WeakMap();bc.flyAt=0;}
+  if(!(dt>0&&dt<.2))return;
   const w=performance.now();
   for(const s of ships){
     if(s.dead||s.id===pilotId)continue;
@@ -22735,11 +22744,63 @@ function audioFlybys(A,dt,layer){
     if(A.flyby(s.x,s.y,s.z,vx,vy,vz,s.race,s.slen,tca,{layer,ship:s.id})){f.at=w+10000;bc.flyAt=w+(layer?1200:2500);}
   }
 }
-// The ear. Usually the camera; on a wide shot it slides toward the subject being framed (see
-// ArmadaAudio.micBlend), so the moment on screen stays audible while the rest of the war recedes.
+// The manual overview has no director. Listen to an active ship near the
+// centre of the picture and hold it across volleys, even between shots.
+function audioOverview(){
+  const old=bc.overviewEar,held=old?.war===genId&&old.mode===watchMode?old.ship:null;
+  if(held&&!held.dead&&!held.cloaked&&battleTime<old.until)return held;
+  const [f]=camBasis();let best=null,score=0;
+  for(const s of ships){
+    if(!s.vao||!s.arr||s.dead||s.cloaked||s.reliefPending)continue;
+    const x=s.x-cam.ex,y=s.y-cam.ey,z=s.z-cam.ez,depth=x*f[0]+y*f[1]+z*f[2];
+    if(depth<=0)continue;
+    const offset=Math.max(0,(x*x+y*y+z*z)/(depth*depth)-1);
+    const value=(1+cinemaHeat(s,battleTime)+(s===held?2:0))/(1+offset*36);
+    if(value>score){score=value;best=s;}
+  }
+  bc.overviewEar={war:genId,mode:watchMode,ship:best,until:battleTime+3};
+  return best;
+}
 function audioSubject(){
+  if(replayState){
+    const s=ships[replayState.subject],p=replayState.focus;
+    return s?.vao?s:p?{x:p[0],y:p[1],z:p[2]}:null;
+  }
+  if(COSMOS?.driving)return null;
   const id=pilotId??sel??audioFocusId??((watchMode==="broadcast"||watchMode==="action")?actionCamera?.subject:null);
-  const s=id!=null?ships[id]:null;return s&&!s.dead?s:null;
+  if(id==null&&(watchMode==="all"||watchMode==="top"))return audioOverview();
+  const s=ships[id];
+  // The director holds a destroyed subject for the breakup and debris tail.
+  return s&&(!s.dead||battleTime-s.deadT<=3.8)?s:null;
+}
+function audioPerspective(A,s){
+  const directed=watchMode==="action"||watchMode==="broadcast";
+  const shot=directed?actionCamera?.index:null;
+  const key=[genId,watchMode,shot,s?.id,pilotId].join("/");
+  if(bc.earShot!==key||bc.earReplay!==replayState){
+    bc.earShot=key;bc.earReplay=replayState;
+    A.resetListenerMotion?.();flyPrev=new WeakMap();bc.flyAt=0;
+  }
+  bc.earRemote=!replayState&&watchMode==="free"&&(!!COSMOS?.driving||Math.hypot(cam.ex,cam.ey,cam.ez)>sceneR*2);
+  const eye={x:cam.ex,y:cam.ey,z:cam.ez,k:0};
+  if(!s||bc.earRemote||(!replayState&&audioInterior()))return eye;
+  const kind=directed?actionCamera?.kind:watchMode;
+  let x=s.x,y=s.y,z=s.z;
+  // A flagship can be kilometres long. On approach shots its exhaust is a
+  // better reference than the empty middle of the ship.
+  if((kind==="formation"||kind==="arrival")&&s.slen>400&&!replayState){
+    const approach=Math.hypot(x-cam.ex,y-cam.ey,z-cam.ez)/s.slen;
+    const f=battleAI.bodyDirection(s,[1,0,0]),tail=(s.slen*.45-120)*Math.max(0,Math.min(1,approach-.5));
+    x-=f[0]*tail;y-=f[1]*tail;z-=f[2]*tail;
+  }
+  // Preserve the real perspective up close, then compress distance smoothly.
+  // Even a portrait framing of an entire fleet stays within earshot. Wide
+  // overviews retain a little more air than a chase or a close exchange.
+  const dx=x-cam.ex,dy=y-cam.ey,dz=z-cam.ez,d=Math.hypot(dx,dy,dz);
+  const near=200,span=kind==="all"||kind==="top"?270:120;
+  if(d<=near)return eye;
+  const k=1-(near+span*(1-Math.exp(-(d-near)/span)))/d;
+  return {x:cam.ex+dx*k,y:cam.ey+dy*k,z:cam.ez+dz*k,k};
 }
 function audioInterior(){
   if(pilotId!=null){const s=ships[pilotId];return s&&!s.dead?s:null;}
@@ -22786,13 +22847,13 @@ function audioEmitters(A,now){
 }
 function updateAudio(wall,dt){
   const A=audio();if(!A||!A.unlocked)return;
-  const [f,,u]=camBasis(),subj=audioSubject(),mic=ArmadaAudio.micBlend?ArmadaAudio.micBlend(cam.ex,cam.ey,cam.ez,subj?.x,subj?.y,subj?.z):{x:cam.ex,y:cam.ey,z:cam.ez,k:0};
+  const [f,,u]=camBasis(),mic=audioPerspective(A,audioSubject());
   bc.ear=[mic.x,mic.y,mic.z];bc.earBlend=mic.k;
   A.setListener(mic.x,mic.y,mic.z,f[0],f[1],f[2],u[0],u[1],u[2]);
   A.setSlowMo(warClock.slowing||(!!replayState&&replayState.slowAt!=null&&Math.abs(replayState.t-replayState.slowAt)<1.8));
   const S=bc.momentum?.samples,mom=S&&S.length>10?(S[S.length-1].share-S[S.length-11].share)*6:0;
   A.setIntensity(winner!=null||warT0===Infinity?.08:Math.min(1,bc.combat/3),mom);
-  A.setDistant?.(winner!=null||warT0===Infinity?0:(bc.far||0)*Math.min(1,bc.combat/1.5));
+  A.setDistant?.(bc.earRemote||winner!=null||warT0===Infinity?0:(bc.far||0)*Math.min(1,bc.combat/1.5));
   if(!(bc.audioRacesAt>wall)){bc.audioRacesAt=wall+2;const rs=[...new Set(ships.filter(s=>!s.dead).map(s=>s.race))].sort((a,b)=>a-b).join();if(rs!==bc.audioRaces){bc.audioRaces=rs;A.prepare?.(rs.split(",").filter(Boolean).map(Number));}}
   if(A.ships){
     const inside=audioEmitters(A,battleTime);
@@ -22892,7 +22953,7 @@ function syncAudioSliders(){
     if(el&&v[k]!=null)el.value=String(Math.round(v[k]*100));
   }
   const sp=document.getElementById("audioSpace");
-  if(sp&&A.headphones!=null)sp.value=A.headphones?"1":"0";
+  if(sp)sp.value=A.output??(A.headphones?"headphones":"speakers");
 }
 /* ---------- per frame, after the image ---------- */
 function afterFrame(wall,dt){
@@ -22901,7 +22962,6 @@ function afterFrame(wall,dt){
   if(!Number.isFinite(warT0))return;
   updateHud(wall,replayState?replayState.t:battleTime);
   updateTags(battleTime);
-  updateAudio(wall,dt);
   if(winner!=null&&bc.endShownAt==null){bc.endShownAt=wall+4.5;}
   if(bc.endShownAt!=null&&wall>=bc.endShownAt&&!replayState&&!battleMenuOpen()&&document.getElementById("bcEnd").hidden&&!bc.endDone){bc.endDone=true;showEndCard();}
   if(bc.afterReplayCard&&!replayState&&winner!=null&&!battleMenuOpen()){bc.afterReplayCard=false;showEndCard();}
@@ -23183,6 +23243,9 @@ function frame(nowMs){
   if(pilotId==null&&!replayState&&!cosmosDriving)updateWatchCamera(now,elapsed);
   if(worldBodies.length){const end=[cam.ex,cam.ey,cam.ez],move=worldMove(watchMode==='free'&&!cosmosDriving?cameraStart:end,end,3);[cam.ex,cam.ey,cam.ez]=move.position;}
   shakeView(elapsed,cosmosDriving);
+  // Queue attacks against this camera before submitting the GPU work. A
+  // heavy frame used to outlive the short transients waiting to be played.
+  if(Number.isFinite(warT0))updateAudio(wall,elapsed);
   const m=mat(frameVP),eye=[cam.ex,cam.ey,cam.ez];
   // The sky is drawn around the camera, wherever in the galaxy the camera is.
   const mSky=COSMOS?mat(frameRel,true):m;
@@ -23752,7 +23815,7 @@ document.getElementById("showBattleDetails").addEventListener("change",e=>docume
 document.getElementById("qualitySel").value=requestedTier;
 document.getElementById("qualitySel").addEventListener("change",e=>{setQuality(e.target.value);toast("QUALITY · "+(automaticQuality?"AUTO":quality.name.toUpperCase()));});
 for(const k of ["master","sfx","engines"])document.getElementById("vol_"+k)?.addEventListener("input",e=>{const A=audio();if(A){A.setVolume(k,+e.target.value/100);if(k==="master"){if(+e.target.value)unlockAudio();else playbackSession(false);}syncAudioSliders();}});
-document.getElementById("audioSpace")?.addEventListener("change",e=>{const A=audio();if(A)A.headphones=e.target.value==="1";});
+document.getElementById("audioSpace")?.addEventListener("change",e=>{const A=audio();if(A)A.output=e.target.value;});
 document.addEventListener?.("click",e=>{if(e.target.closest&&e.target.closest("button,summary"))ui("click");},{capture:true});
 // Start with a responsive battle size; remember explicit choices. URL overrides remain available.
 {let saved=0;try{saved=+localStorage.getItem("tributeFleetSize");}catch(e){}

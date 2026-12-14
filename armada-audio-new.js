@@ -112,9 +112,14 @@
   const L={x:0,y:0,z:0,fx:0,fy:0,fz:-1,ux:0,uy:1,uz:0,vx:0,vy:0,vz:0,px:null,py:0,pz:0};
   const M={level:0,target:0};
   let budget=opt.budgets||BUDGETS[opt.quality]||BUDGETS.High,drone=null;
-  const perf={hrtf:opt.hrtf!==false,farHall:opt.farHall!==false,limiter:opt.limiter!==false};// switches for measuring render cost
-  // Headphones (HRTF for the nearest few) or speakers (equal-power everywhere: HRTF narrows the image on speakers).
-  try{const s=storage(),v=s&&s.getItem(KEY+'Hrtf');if(v==='0')perf.hrtf=false;}catch(e){}
+  // Keep both choices made by older players. Only a first visit on a touch
+  // device selects the compact mix automatically. A headset is still stereo.
+  const outputs=['phone','speakers','headphones'];
+  let output=root?.matchMedia?.('(pointer: coarse)').matches?'phone':'headphones';
+  try{const v=storage()?.getItem(KEY+'Hrtf');if(v==='0'||v==='1'||v==='phone')output=v==='0'?'speakers':v==='1'?'headphones':'phone';}catch(e){}
+  if(opt.hrtf!=null)output=opt.hrtf?'headphones':'speakers';
+  if(outputs.includes(opt.output))output=opt.output;
+  const perf={hrtf:output==='headphones',farHall:opt.farHall!==false,limiter:opt.limiter!==false};
   try{const s=storage(),saved=s&&JSON.parse(s.getItem(KEY)||'null');if(saved)for(const k in DEFAULTS)if(Number.isFinite(saved[k]))vol[k]=clamp(saved[k],0,1);}catch(e){}
   try{const s=storage(),saved=s&&JSON.parse(s.getItem(KEY_MIX)||'null');if(saved)for(const k in MIX_DEFAULTS)if(Number.isFinite(saved[k]))mixVol[k]=clamp(saved[k],0,1);}catch(e){}
 
@@ -147,16 +152,37 @@
    return ir;
   }
 
+  // The phone speaker wastes headroom on deep bass. Clear it before the
+  // compressor, lift the midrange and round off the shared high-frequency fizz.
+  // Keep the master fader downstream so turning it down always makes things quieter.
+  function tuneOutput(initial=false){
+   if(!graph)return;
+   const {hp,presence,air,comp,trim}=graph,phone=output==='phone',t=now();
+   const tune=(node,key,value)=>{const p=P(node,key);if(initial)set(p,value,t);else glide(p,value,.045);};
+   tune(hp,'frequency',phone?144:30);
+   tune(presence,'gain',phone?2.2:.65);
+   tune(air,'gain',phone?-2.3:-1.1);
+   tune(comp,'threshold',phone?-24:-18);
+   tune(comp,'knee',phone?10:8);
+   tune(comp,'ratio',phone?3.5:2.2);
+   tune(comp,'attack',phone?.007:.015);
+   tune(comp,'release',phone?.18:.21);
+   tune(trim,'gain',phone?1.26:1.2);
+  }
+  function setOutput(mode){
+   if(!outputs.includes(mode))return;
+   output=mode;perf.hrtf=mode==='headphones';tuneOutput();
+   try{storage()?.setItem(KEY+'Hrtf',mode==='phone'?mode:perf.hrtf?'1':'0');}catch(e){}
+  }
   function buildGraph(){
    if(graph)return;
-   const t=now(),master=gain(vol.master),comp=mk('createDynamicsCompressor'),pre=gain(1),hp=filter('highpass',28,.6);
-   if(comp){set(comp.threshold,-10,t);set(comp.knee,5,t);set(comp.ratio,1.5,t);set(comp.attack,.026,t);set(comp.release,.14,t);}
-   const makeup=gain(1),out=gain(1),clip=mk('createWaveShaper');
+   const t=now(),master=gain(vol.master),comp=mk('createDynamicsCompressor'),pre=gain(1),hp=filter('highpass',30,-3);
+   const presence=filter('peaking',920,.75),air=filter('highshelf',4500),trim=gain(1),out=gain(1),clip=mk('createWaveShaper');
    // Soft clipper: the fallback limiter where AudioWorklet is missing (file://, old browsers).
    if(clip)try{const n=2048,c=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;c[i]=Math.tanh(x*1.2)/Math.tanh(1.2)*.84;}clip.curve=c;clip.oversample='4x';}catch(e){}
-   link(pre,hp,master,comp,makeup,out);link(out,clip,ctx.destination);
+   link(pre,hp,presence,air,trim,comp,master,out);link(out,clip,ctx.destination);
    // buses
-   const B={};for(const [k,v] of Object.entries({weapons:1,engines:.72,impacts:.9,explosions:1,ambience:.48,ui:.65}))B[k]=gain(v);
+   const B={};for(const [k,v] of Object.entries({weapons:1,engines:.83,impacts:.87,explosions:.86,ambience:.62,ui:.49}))B[k]=gain(v);
    const D={};for(const k of ['weapons','engines','impacts','ambience','explosions'])D[k]=gain(1);// duck stages
    const sfxVol=gain(vol.sfx),engVol=gain(mixVol.engines);
    const outsideLP=filter('lowpass',20000,.5),outsideG=gain(1),sfxLP=filter('lowpass',slow?900:20000),insideSfx=gain(vol.sfx),insideEng=gain(mixVol.engines),inside=gain(0);
@@ -186,7 +212,8 @@
    // Bus meters for measurement (scripts/capture-audio.cjs --opts '{"meters":true}'): RMS of each bus, post-duck.
    const meters={};if(opt.meters)for(const [k,n] of [['weapons',D.weapons],['engines',D.engines],['impacts',D.impacts],['explosions',B.explosions],['ambience',D.ambience],['master',pre]]){
     const sp=mk('createChannelSplitter',2);if(!sp)continue;link(n,sp);for(const c of [0,1]){const a=mk('createAnalyser');if(a){a.fftSize=2048;try{sp.connect(a,c);}catch(e){}meters[k+(c?'R':'L')]=a;}}}
-   graph={F,exVol,wAuto,meters,master,comp,sfx:sfxVol,wetSfx,sfxLP,sfxIn:B.weapons,verb,B,D,pre,out,clip,outsideLP,outsideG,inside,insideSfx,insideEng,engVol,farIn:far&&perf.farHall?farIn:null,sends,limiter:null};
+   graph={F,exVol,wAuto,meters,master,comp,hp,presence,air,trim,sfx:sfxVol,wetSfx,sfxLP,sfxIn:B.weapons,verb,B,D,pre,out,clip,outsideLP,outsideG,inside,insideSfx,insideEng,engVol,farIn:far&&perf.farHall?farIn:null,sends,limiter:null};
+   tuneOutput(true);
    const sr=num(ctx.sampleRate,44100);
    try{const n=Math.floor(sr*1.5);noise=ctx.createBuffer(1,n,sr);const d=noise.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;}catch(e){noise=null;}
    if(opt.solo!=null)for(const n of [F.ambience,B.ui])set(n.gain,0,t);// measurement: one ship alone
@@ -657,7 +684,11 @@
     const want=held(e)?e.voice.model:perf.hrtf&&hrtfLeft>0&&!e.inside&&e.d<Math.max(300,e.R*.35)&&omega<hold?'HRTF':'equalpower';if(want==='HRTF'&&!held(e))hrtfLeft--;
     if(!e.voice){
      if(t<e.t0-.02)continue;// a whizz waits for its moment
-     const age=t-e.t0,late=!e.loop&&age>.06;if(late){if(!e.list)e.dead=true;continue;}// never start a gun halfway through
+     // Give a newly queued attack one allocation even on a slow phone frame.
+     // Skip stale events after a stall and never restart a stolen voice.
+     const age=t-e.t0,late=!e.loop&&age>(e.seen===frame?.15:.06);
+     if(late){if(!e.list)e.dead=true;continue;}
+     if(!e.loop&&age>.06)e.t0=t;
      e.cur=e.gain*(e.inside?1:e.dg);audibility(e);
      const fade=e.loop?(e.attack??XFADE_IN):0,off=e.loop?(t-e.t0)*e.rate+(e.phase||0):0;
      e.voice=startVoice(e,want,fade,off);if(e.voice){e.voice.fading=fade>0;voiceParams(e,e.voice,true);}continue;}
@@ -1180,8 +1211,11 @@
    onStateChange(listener){stateListeners.add(listener);return ()=>stateListeners.delete(listener);},
    get hasSamples(){return Object.keys(SMP).length>0;},
    set quality(q){budget=BUDGETS[q]||BUDGETS.High;},
+   resetListenerMotion(){L.px=null;L.vx=L.vy=L.vz=0;},
+   get output(){return output;},
+   set output(mode){setOutput(mode);},
    get headphones(){return perf.hrtf;},
-   set headphones(v){perf.hrtf=!!v;try{const s=storage();if(s)s.setItem(KEY+'Hrtf',v?'1':'0');}catch(e){}},
+   set headphones(v){setOutput(v?'headphones':'speakers');},
    get budgets(){return {...budget};},
    volumes:all=>all?{...vol,...mixVol}:{...vol},
    stats(){prune();const g=groupStats();return{voices:voices.filter(v=>!v.killed).length,maxVoices,dropped:stats.dropped,culled:stats.culled,played:stats.played,peak:stats.peak,
