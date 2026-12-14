@@ -26,22 +26,26 @@ test('the YT-1300 sweeps one attached, tapering sheet through a bank and reverse
   })()`);
   for(const [index,{draws,vertices:v,f,ports}] of runs.entries()){
     assert.equal(draws,1);
-    assert.ok(v.length>=144&&v.every(Number.isFinite));
-    assert.equal((v.length+16)%160,0,'whole strips with degenerate joins');
+    assert.equal(ports.length,9);
+    const pair=16,strip=pair*(ports.length+1);
+    assert.ok(v.length>=strip-pair&&v.every(Number.isFinite));
+    assert.equal((v.length+pair)%strip,0,'whole strips with degenerate joins');
     let span=Infinity;
-    for(let i=0;i<v.length;i+=160){
-      for(let j=0;j<9;j++){
-        const a=i+16*j,b=a+8;
-        const ref=i?v.subarray(a-152,a-149):ports[j];
+    for(let i=0;i<v.length;i+=strip){
+      for(let j=0;j<ports.length;j++){
+        const a=i+pair*j,b=a+8;
+        const ref=i?v.subarray(b-strip,b-strip+3):ports[j];
         for(let k=0;k<3;k++)assert.ok(Math.abs(v[a+k]-ref[k])<1e-4,'no gap at the rim or between rows');
         assert.ok(f.reduce((d,x,k)=>d+x*(v[a+k]-v[b+k]),0)>0,'each outlet vents aft');
         assert.ok(v[a+3]>=5&&v[a+3]<=7&&v[b+4]>v[a+4],'one continuous fading sheet');
       }
-      const width=Math.hypot(...[0,1,2].map(k=>v[i+8+k]-v[i+136+k]));
+      const left=i+8,right=left+pair*(ports.length-1);
+      const width=Math.hypot(...[0,1,2].map(k=>v[left+k]-v[right+k]));
       assert.ok(width<span);span=width;
     }
     assert.equal(v.at(-4),1,'the tail fades to zero');
-    const length=f.reduce((d,x,k)=>d+x*(ports[4][k]-v[v.length-72+k]),0);
+    const tail=v.length-pair*4-8;
+    const length=f.reduce((d,x,k)=>d+x*(ports[4][k]-v[tail+k]),0);
     assert.ok(index===0?length>15&&length<40:length<10,'short burn when drifting or braking');
   }
 });

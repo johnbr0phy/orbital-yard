@@ -73,3 +73,33 @@ test('touchend recovers blocked audio without a second download and muted taps s
   assert.equal(b.run('master'),.8);
   assert.equal(b.run('cues'),1);
 });
+
+test('old mission and opening links keep fleets and crew, while AI chooses both tactics',async()=>{
+  const code='1101,8,5,6,-1,-1';
+  const b=loadBattle({modules:true,interactive:true,userAgent:'A real browser',
+    search:'?battle='+code+'&follow=5&crew=99,1&objective=CONVOY&escort=2&plan=HOLD,HOLD'});
+  b.flush();
+  assert.equal(b.run('followRace'),5);
+  assert.equal(b.run('dealCode(currentDeal)'),code);
+  assert.equal(b.run('battleAI.story.objective.kind'),'ANNIHILATE');
+  assert.ok(b.run('ships.every(s=>!s.convoy)'));
+  assert.ok(b.run('!battleAI.story.env.force.plans'));
+  let url;
+  b.context.navigator.clipboard={writeText:async value=>{url=value;}};
+  await b.run("copyDeal(document.getElementById('copyBattle'))");
+  assert.equal(url,'http://localhost/?battle='+code+'&crew=99,1');
+  b.run('battleAI.story.objectiveShare=()=>{throw Error("No mission scoring")};updateHud(1,battleTime)');
+  b.step(1);
+  assert.ok(b.run("!bc.log.events.some(e=>e.type==='warPlan')"));
+});
+
+test('losing a flagship does not end the war until the last opposing ship falls',()=>{
+  const b=page();
+  b.start(0,1,42,8);
+  b.run('endIntro();battleTime=warT0+10;kill(ships[battleAI.story.sides[1].flag],battleTime)');
+  assert.equal(b.run('winner'),null);
+  b.run('for(const s of ships)if(!s.dead&&s.side===1)kill(s,battleTime)');
+  assert.equal(b.run('winner'),0);
+  assert.equal(b.run('winReason'),'annihilation');
+  assert.equal(b.run('counts[1]'),0);
+});

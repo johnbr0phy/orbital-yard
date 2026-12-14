@@ -31,7 +31,7 @@ const libSource = fs.readFileSync(path.join(__dirname, 'motion-lib.cjs'), 'utf8'
   const [w, h] = arg('size', '640x360').split('x').map(Number);
   const {browser, page, server} = await S.openPage({video: true, width: w, height: h, quality: arg('quality', scene.quality || 'high'), dir});
   await page.evaluate(src => { const module = {exports: {}}; (new Function('module', 'require', src))(module, () => ({})); window.MotionLib = module.exports; }, libSource);
-  if (scene.force) await page.evaluate(f => { storyForce = f; }, scene.force);
+  if (scene.force) await page.evaluate(require('./story-scenario.cjs'), scene.force);
   await S.startWar(page, {matchup: scene.matchup, seed: scene.seed, size: scene.size});
   const steps = Math.ceil(scene.seconds * 30) + 4;
   await page.evaluate(({steps, scene}) => {

@@ -5,7 +5,7 @@
    Each scenario starts a fixed seed (optionally with forced plans or an
    objective), runs the real simulation until the named moment happens,
    freezes time right there, frames the subject near, mid or far with the
-   HUD visible (captions, tags, title card), and saves a JPEG (quality 85). The simulation
+   HUD visible (captions and tags), and saves a JPEG (quality 85). The simulation
    decides when the moment happens; nothing is staged except the camera.
    Chromium here renders with SwiftShader (software): these are look checks,
    not performance numbers. */
@@ -29,17 +29,12 @@ const SCENARIOS = [
   {id: 'vendetta-chase', a: 6, b: 5, seed: 2202, seeds: [2202, 1101, 3303], size: 60, until: {event: 'vendetta', alive: true}, after: 2.5, frame: 'pair', views: ['near', 'mid']},
   {id: 'rescue-screen', a: 10, b: 12, seed: 1101, size: 60, until: {event: 'rescueStart'}, after: 4, frame: 'squadAndShip', views: ['mid', 'far']},
   {id: 'rescue-outcome', a: 10, b: 12, seed: 1101, size: 60, until: {event: 'rescue'}, after: .5, frame: 'ship', views: ['mid']},
-  // Each plan twice: the title card at 7.5 s, then the posture from above once the fleets move.
-  {id: 'plan-pincer-card', a: 6, b: 5, seed: 1101, size: 60, force: {plans: ['PINCER', 'HOLD'], objective: 'ANNIHILATE'}, until: {time: 7.5}, frame: 'wide', views: ['far']},
+  // Capture each tactical posture from above once the fleets move.
   {id: 'plan-pincer', a: 6, b: 5, seed: 1101, size: 60, force: {plans: ['PINCER', 'HOLD'], objective: 'ANNIHILATE'}, until: {time: 22}, frame: 'wide', views: ['top']},
-  {id: 'plan-ambush-card', a: 6, b: 5, seed: 3303, size: 60, force: {plans: ['AMBUSH', 'SIEGE'], objective: 'ANNIHILATE'}, until: {time: 7.5}, frame: 'wide', views: ['far']},
   {id: 'plan-ambush', a: 6, b: 5, seed: 3303, size: 60, force: {plans: ['AMBUSH', 'SIEGE'], objective: 'ANNIHILATE'}, until: {event: 'planWorked'}, after: 1.5, frame: 'wide', views: ['top']},
-  {id: 'plan-hold-card', a: 5, b: 6, seed: 1101, size: 60, force: {plans: ['HOLD', 'RAID'], objective: 'ANNIHILATE'}, until: {time: 7.5}, frame: 'wide', views: ['far']},
   {id: 'plan-hold', a: 5, b: 6, seed: 1101, size: 60, force: {plans: ['HOLD', 'RAID'], objective: 'ANNIHILATE'}, until: {time: 24}, frame: 'wide', views: ['top']},
   {id: 'plan-raid', a: 6, b: 5, seed: 2202, size: 60, force: {plans: ['RAID', 'HOLD'], objective: 'ANNIHILATE'}, until: {event: 'raid'}, after: .4, frame: 'squad', views: ['mid', 'far']},
-  {id: 'plan-decapitate-card', a: 6, b: 5, seed: 1101, size: 60, force: {plans: ['DECAPITATE', 'SIEGE'], objective: 'ANNIHILATE'}, until: {time: 7.5}, frame: 'wide', views: ['far']},
   {id: 'plan-decapitate', a: 6, b: 5, seed: 1101, size: 60, force: {plans: ['DECAPITATE', 'SIEGE'], objective: 'ANNIHILATE'}, until: {time: 24}, frame: 'wide', views: ['top']},
-  {id: 'plan-siege-card', a: 12, b: 10, seed: 2202, size: 60, force: {plans: ['SIEGE', 'PINCER'], objective: 'ANNIHILATE'}, until: {time: 7.5}, frame: 'wide', views: ['far']},
   {id: 'plan-siege', a: 12, b: 10, seed: 2202, size: 60, force: {plans: ['SIEGE', 'PINCER'], objective: 'ANNIHILATE'}, until: {time: 24}, frame: 'wide', views: ['top']},
   {id: 'plan-switch', a: 5, b: 6, seed: 2202, size: 60, until: {event: 'planSwitch'}, after: .5, frame: 'wide', views: ['far']},
   {id: 'objective-station', a: 8, b: 7, seed: 1101, size: 60, force: {objective: 'STATION'}, until: {time: 40}, frame: 'station', views: ['far']},
@@ -86,7 +81,8 @@ async function capture(browser, base, sc) {
   await page.goto(`${base}/armada-war-tribute-new.html?autostart=0&quality=${quality}`);
   await page.waitForFunction(() => typeof startWar === 'function');
   await page.addStyleTag({content: '#warMenu,#card,#toast,#watchDock,#bcSpeed,#bcReplayChip{display:none!important}'});
-  await page.evaluate(({a, b, size, force, seed}) => { storyForce = force || null; pickMain = [a, b]; pickAlly = [-1, -1]; perFleet = size; warSeed = seed; document.getElementById('pick').classList.remove('on'); document.body.classList.remove('menu-start'); startWar(false); }, {...sc, seed});
+  if (sc.force) await page.evaluate(require('./story-scenario.cjs'), sc.force);
+  await page.evaluate(({a, b, size, seed}) => { pickMain = [a, b]; pickAlly = [-1, -1]; perFleet = size; warSeed = seed; document.getElementById('pick').classList.remove('on'); document.body.classList.remove('menu-start'); startWar(false); }, {...sc, seed});
   await page.waitForFunction(() => Number.isFinite(warT0), null, {timeout: 300000});
   const found = await page.evaluate(({until, after}) => {
     if (typeof endIntro === 'function' && intro && !intro.done) endIntro();
@@ -180,7 +176,7 @@ async function capture(browser, base, sc) {
       return {distance: Math.round(d), subject: subject ? shipLabel(subject) : null, camera: 'place'};
     }, {frame: sc.frame, view, found: found || {}});
     await page.waitForTimeout(2200);
-    const hud = await page.evaluate(() => ({caption: document.getElementById('bcCaption').textContent, plan: document.getElementById('bcPlan').textContent, objective: document.getElementById('bcObjective').textContent, tags: [...document.querySelectorAll('.bcTag')].filter(e => !e.hidden).map(e => e.textContent)}));
+    const hud = await page.evaluate(() => ({caption: document.getElementById('bcCaption').textContent, tags: [...document.querySelectorAll('.bcTag')].filter(e => !e.hidden).map(e => e.textContent)}));
     const name = `${sc.id}-${view}.jpg`;
     await page.screenshot({path: path.join(out, name), type: 'jpeg', quality: 85});
     shots.push({name, ...info, ...hud});

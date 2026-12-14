@@ -87,7 +87,7 @@ test('one button hides all UI; U toggles it and Esc brings it back',()=>{
 });
 
 test('the swarm has guns: hive ships hunt instead of holding, and spit seeking volleys',()=>{
-  const b=loadBattle();b.start(21,5,1101,40);
+  const b=loadBattle();b.run("storyForce={objective:'STATION'}");b.start(21,5,1101,40);
   const hook=`globalThis.__v={};(()=>{const rf=raceFire;raceFire=function(s,...r){const n=plasmas.length;rf(s,...r);const k=plasmas.length-n;
     if(s.race===21&&k>0){const c=s.slen>=180?'cap':s.slen>=60?'mid':'small';__v[c]=Math.max(__v[c]||0,k);__v.seek=(__v.seek||0)+plasmas.slice(n).filter(p=>p.seek!=null&&p.kind==='spore').length;__v.n=(__v.n||0)+k;}};})()`;
   b.run(hook);b.step(20);

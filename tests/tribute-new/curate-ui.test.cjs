@@ -15,6 +15,8 @@ test('startup offers Curate War without forging a background battle',()=>{
    assert.deepEqual(Array.from(b.elements.get(id).children).slice(start).map(o=>o.textContent),fleets,id);
  }
  assert.equal((html.match(/id="bCurate"/g)||[]).length,1);assert.ok(!html.includes('id="vol_music"'));
+ assert.doesNotMatch(html,/mission(?:Pick|Kind|Dock|Toggle|Panel|Plot)|bcObjective|bcPlan|menuCosmos|assets\/tribute\/map\.js|Explore galaxy|First fleet opening|Second fleet opening/);
+ assert.deepEqual(b.elements.get('pick').querySelectorAll('select').map(e=>e.id),['pickA','pickB','allyA','allyB']);
 });
 
 test('curated fleet and ally selections are used by the actual war setup',()=>{
@@ -25,6 +27,7 @@ test('curated fleet and ally selections are used by the actual war setup',()=>{
  assert.deepEqual(Array.from(b.run('pickMain')),[5,10]);assert.deepEqual(Array.from(b.run('pickAlly')),[-1,-1]);
  b.run('setFleetSize(50,false)');b.elements.get('pickGo').dispatch('click');b.flush();
  assert.ok(b.run('ships.length')>0);assert.deepEqual(Array.from(b.run('sideRace')),[5,10]);
+ assert.equal(b.run('battleAI.story.objective.kind'),'ANNIHILATE');
  assert.ok(!b.elements.get('body').classList.contains('noui'),'primary controls stay available');
  assert.ok(!b.elements.get('pick').classList.contains('on'));assert.ok(!b.elements.get('body').classList.contains('menu-start'));
 });

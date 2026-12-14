@@ -106,7 +106,7 @@ function loadBattle(options = {}) {
       addEventListener:options.interactive?(type,fn)=>{if(!documentEvents.has(type))documentEvents.set(type,[]);documentEvents.get(type).push(fn);}:noop,
       get activeElement(){return element('body').activeElement;},
       documentElement:element('html'),body:element('body'),head:element('head')},
-    location:{hostname:'localhost',protocol:'http:',search:'',pathname:'/'},
+    location:{hostname:'localhost',protocol:'http:',origin:'http://localhost',search:options.search||'',pathname:'/'},
     localStorage:storage,sessionStorage:storage,URLSearchParams,
     navigator:{hardwareConcurrency:options.cores||3,userAgent:options.userAgent},innerWidth:width,innerHeight:height,devicePixelRatio:1,
     addEventListener:(type,fn)=>{if(!events.has(type))events.set(type,[]);events.get(type).push(fn);},requestAnimationFrame:noop,cancelAnimationFrame:noop,
@@ -146,6 +146,8 @@ function loadBattle(options = {}) {
     }
   }
   function start(a,b,seed=42,size=48,allies=[-1,-1]) {
+    // The capture tools and simulation tests share an explicit scenario fixture.
+    if(!three&&context.storyForce)run(`(${require('../../scripts/story-scenario.cjs')})(storyForce)`);
     run(`pickMain=[${a},${b}];pickAlly=${JSON.stringify(allies)};perFleet=${size};warSeed=${seed};startWar(false);`);
     flush();
     return run('ships.length');

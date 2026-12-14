@@ -42,13 +42,13 @@ const ffmpeg = process.env.FFMPEG || '/opt/pw-browsers/ffmpeg-1011/ffmpeg-linux'
   await page.route(/fonts\.(googleapis|gstatic)\.com|goatcounter|gc\.zgo\.at/, r => r.abort());
   await page.goto(`http://localhost:${server.address().port}/armada-war-tribute-new.html?autostart=0&quality=high`);
   await page.waitForFunction(() => typeof startWar === 'function');
-  await page.evaluate(({a, b, seed, size, force}) => {
+  if (force) await page.evaluate(require('./story-scenario.cjs'), force);
+  await page.evaluate(({a, b, seed, size}) => {
     window.requestAnimationFrame = () => 0; // the capture drives frame() itself
-    storyForce = force;
     pickMain = [a, b]; pickAlly = [-1, -1]; perFleet = size; warSeed = seed;
     document.getElementById('warMenu').hidden = true; document.body.classList.remove('menu-start');
     startWar(false); window.__t = 1000; lastT = 0;
-  }, {a, b, seed, size, force});
+  }, {a, b, seed, size});
   if (reelSize) await page.evaluate(n => { bc.reel = ArmadaReplay.createReel(n); }, reelSize);
   // Forging happens in workers; pump frames until the war starts.
   await page.waitForFunction(() => { frame(window.__t += 33.333); return Number.isFinite(warT0); }, null, {timeout: 300000, polling: 50});

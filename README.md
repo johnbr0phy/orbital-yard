@@ -98,11 +98,23 @@ as the war turns.
 
 **[Watch the new broadcast →](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html)**
 
-`armada-war-tribute-new.html` opens at **Curate War**, where you choose the fleets
-before the battle starts. A Broadcast director then films the match, follows
-exchanges and slows time for big kills it can see. The quieter default HUD keeps
-Curate War, Pause, Sound and Options close at hand; Options exposes secondary
-controls, the kill feed and pilots' thoughts. Instant replay remains on `R`, and
+`armada-war-tribute-new.html` opens with **Quick battle** and **Curate War**.
+Quick battle rolls two fleets. Curate War lets you choose both fleets, their
+allies and the size of the battle. The last fleet standing wins. Each new war
+draws fresh squadrons, formations, arrival times and tactics. The camera
+follows incoming ships and switches to the fighting as contact develops.
+**Rematch** rolls another battle between the same opponents. **Replay this start**
+and copied battle links preserve the original draw.
+
+[Follow the Millennium Falcon into battle](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=42,24,6,5,-1,-1,6&follow=6)
+or [turn the freighter in Ship Study](https://johnbr0phy.github.io/orbital-yard/tribute-new-models.html?fleet=6).
+The blue drive follows the curve of the engine bank. Incoming fire lights a
+moving patch of the deflector field. Heat shimmer and hyperspace shock waves
+are disabled with reduced motion.
+
+The HUD keeps Curate War, Pause, Sound and Options close at hand.
+Options exposes secondary controls, the kill feed and pilots' thoughts.
+Instant replay remains on `R`, and
 time runs from pause to 4× (`Space`, `1`–`5`). The result card names an MVP and
 offers highlights you can save as a card or WebM clip. Engines, guns, hits and
 fly-bys form a spatial mix with Doppler and selective HRTF on headphones, with
@@ -130,15 +142,10 @@ or [the Affront hunt the Culture over Kitefall](https://johnbr0phy.github.io/orb
 lets you rotate each hull. Ship sizes, names and the battle sites Kitefall
 and Hunting Weather are game inventions or adaptations.
 
-Each of the 26 fleets has a homeworld in the spiral galaxy, with its own
-sun, air, weather and named cities. A battle happens in low orbit over the defender's capital, so the planet
-fills the sky under the ships and its cities burn as the defence fails. The strip
-along the bottom jumps the camera from homeworld to homeworld; `Tab` shows the
-whole galaxy; or just drive there with `W` (`Shift` is faster), because free
-flight speeds up the further you are from anything. At a world you can fly
-down to any city and through its skyline, or send any fleet to attack it. If
-the attackers win, they hold that world until somebody takes it back. See
-[UNIVERSE-NEW.md](UNIVERSE-NEW.md). `?cosmos=0` turns the galaxy off.
+Each of the 26 fleets has a homeworld with its own sun, atmosphere and cities.
+Battles take place in low orbit. Planetary artillery can fire into the fight.
+The outcome of a war leaves saved galaxy ownership unchanged. For the original
+galaxy design, see [UNIVERSE-NEW.md](UNIVERSE-NEW.md).
 
 The First Ones are not a navy. Eight unique giants — the Traveller, the
 Lordship, Thoughtforce, the Triumviron, Dark Knife, Lorien's vessel, Kosh's

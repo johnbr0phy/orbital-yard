@@ -641,25 +641,25 @@ function vantage(s){
   return add(s.planet,mul(dir,s.R*3.3));
 }
 function jump(i,then){
-  const s=G.systems[i];if(!s||anim)return;
+  const s=G.systems[i];if(H.battleOnly||!s||anim)return;
   H.freeCam();beginExploring();galaxyView=false;
   const to=vantage(s);
   anim={kind:"jump",t:0,sys:s,to,from:eyeG(),dir:norm(sub(to,eyeG())),yaw0:H.cam.yaw,pitch0:H.cam.pitch,v:0,then};
   H.sound?.("jump");
 }
 function showGalaxy(){
-  if(anim)return;H.freeCam();beginExploring();galaxyView=true;
+  if(H.battleOnly||anim)return;H.freeCam();beginExploring();galaxyView=true;
   const to=[0,U.SPAN*2.5,U.SPAN*.7];
   anim={kind:"jump",t:0,sys:null,to,from:eyeG(),dir:norm(sub(to,eyeG())),yaw0:H.cam.yaw,pitch0:H.cam.pitch,v:0,look:[0,0,0]};
 }
 function descend(s,city){
-  if(anim)return;H.freeCam();beginExploring();galaxyView=false;
+  if(H.battleOnly||anim)return;H.freeCam();beginExploring();galaxyView=false;
   const centre=add(s.planet,mul(city.dir,s.R)),sunFlat=norm(sub(s.sunDir,mul(city.dir,dot(s.sunDir,city.dir))));
   const side=cross(city.dir,sunFlat),back=norm(add(mul(side,.8),mul(sunFlat,.6)));
   const to=add(add(centre,mul(city.dir,Math.max(650,2600*(city.scale||1)))),mul(back,(city.capital?19000:10000)*(city.scale||1)));
   anim={kind:"fly",t:0,T:3.4,sys:s,from:eyeG(),to,look:add(centre,mul(city.dir,(city.capital?1900:900)*(city.scale||1))),label:city.name};
 }
-function orbit(s){if(anim)return;H.freeCam();beginExploring();galaxyView=false;anim={kind:"fly",t:0,T:2.6,sys:s,from:eyeG(),to:vantage(s),look:s.planet};}
+function orbit(s){if(H.battleOnly||anim)return;H.freeCam();beginExploring();galaxyView=false;anim={kind:"fly",t:0,T:2.6,sys:s,from:eyeG(),to:vantage(s),look:s.planet};}
 function stepAnim(dt){
   const a=anim;a.t+=dt;
   if(a.kind==="fly"){
@@ -994,7 +994,7 @@ function drawOpaque(m,wall){guard(()=>{
     if(v.body===v.s)homeworldDraws++;
   }
   if(near&&nearAlt<near.R*.5)drawCities(m,near,e,wall,view);
-  placeTags(m,e);
+  if(!H.battleOnly)placeTags(m,e);
 });}
 function drawTransparent(m){guard(()=>{
   const B=basis(),p=P.sky;let bound=false;
@@ -1033,17 +1033,19 @@ function save(){try{localStorage.setItem("tributeCosmos1",JSON.stringify({owners
 // The engine asks where this war is. Every war is over somebody's homeworld.
 function siteFor(attacker,defender,replaySite){
   site=U.siteFor(owners,attacker,defender,replaySite??pending);pending=null;
+  if(H.battleOnly)burn=[];
   origin=G.systems[site].site.slice();site0=site;resultFor=-1;anim=null;lastEye=null;galaxyView=false;resetExploring();
   return U.engineSystem(site,H.sceneR,window.ArmadaSystems&&window.ArmadaSystems.battlefield);
 }
 function invade(race,world){
-  if(anim)return;
+  if(H.battleOnly||anim)return;
   if(owners[world]===race){H.toast(short(race).toUpperCase()+" ALREADY HOLD "+G.systems[world].name.toUpperCase());return;}
   chooser=false;flash=1;pending=world;
   H.toast(short(race).toUpperCase()+" JUMP FOR "+G.systems[world].name.toUpperCase());
   H.invade(race,owners[world]);
 }
 function onWinner(side){
+  if(H.battleOnly)return;
   const st=H.state();if(site0==null||resultFor===site0)return;resultFor=site0;
   const s=G.systems[site0],attacker=st.sideRace[0];
   if(side===0){owners=U.conquer(owners,site0,attacker);save();burn[site0]=Math.max(burn[site0]||0,.8);
@@ -1121,6 +1123,8 @@ function dom(){
   const style=document.createElement("style");style.textContent=CSS;document.head.appendChild(style);
   const mk=(tag,id,html)=>{const e=document.createElement(tag);e.id=id;if(html)e.innerHTML=html;document.body.appendChild(e);return e;};
   fx=mk("canvas","uniFx");fx.setAttribute("aria-hidden","true");mk("div","uniFlash").setAttribute("aria-hidden","true");
+  // Battle-only hosts keep the sky and flight effects without world navigation.
+  if(H.battleOnly)return;
   const tags=mk("div","uniTags");
   G.systems.forEach(s=>{const b=document.createElement("button");b.className="uniTag";b.type="button";b.dataset.w=s.i;b.innerHTML="<span></span><i></i>";b.style.display="none";tags.appendChild(b);s.tag=b;});
   tags.addEventListener("click",e=>{const b=e.target.closest(".uniTag");if(b)jump(+b.dataset.w);});
@@ -1153,8 +1157,9 @@ function chips(){
   }).join("");
 }
 function refreshUi(){
-  if(!el("uniDock"))return;
-  const {st,live}=warState(),e=eyeG(),away=Math.hypot(H.cam.ex,H.cam.ey,H.cam.ez)>60000||!st.ships||!st.ships.length;
+  const {st,live}=warState();
+  if(H.battleOnly||!el("uniDock"))return;
+  const e=eyeG(),away=Math.hypot(H.cam.ex,H.cam.ey,H.cam.ez)>60000||!st.ships||!st.ships.length;
   document.body.classList.toggle("away",away);
   // status line
   const inSys=near&&nearAlt<near.R*60;
@@ -1240,7 +1245,7 @@ function drawFx(dt){
   }
 }
 function key(k,e){
-  if(!H||H.state().menuOpen||document.body.classList.contains("menu-start"))return false;
+  if(!H||H.battleOnly||H.state().menuOpen||document.body.classList.contains("menu-start"))return false;
   if(k==="tab"){e.preventDefault();if(galaxyView&&!anim)watchBattle();else showGalaxy();return true;}
   if(k==="enter"){const p=el("uniPrompt");if(p&&!p.hidden&&p.dataset.race){invade(+p.dataset.race,+p.dataset.world);return true;}}
   if((k==="pagedown"||k==="pageup"||k==="."||k===",")&&H.state().pilotId==null){
@@ -1251,7 +1256,8 @@ function key(k,e){
   return false;
 }
 function init(host){
-  H=host;gl=host.gl;G=U.galaxy();load();
+  H=host;gl=host.gl;G=U.galaxy();
+  if(!host.battleOnly)load();
   try{dom();}catch(err){console.error("cosmos ui",err);}
   return api;
 }

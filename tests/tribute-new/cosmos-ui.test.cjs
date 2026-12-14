@@ -9,7 +9,7 @@ const cosmos=fs.readFileSync(path.join(__dirname,'../../armada-cosmos-new.js'),'
 
 // Run the actual universe, navigation and UI updates. Only DOM painting and
 // the host camera are stubbed, so no WebGL context or battle simulation is needed.
-function setup(saved=null){
+function setup(saved=null,battleOnly=false){
   const elements=new Map(),noop=()=>{};
   const drawing=new Proxy({},{get:(_,key)=>key==='measureText'?()=>({width:0}):noop});
   let document;
@@ -49,7 +49,7 @@ function setup(saved=null){
   const state={ships:[{race:0},{race:1}],spawned:[1,1],counts:[1,1],sideRace:[0,1],
     winner:null,pilotId:null,watchMode:'broadcast',menuOpen:false,quality:'low'};
   const cam={ex:0,ey:0,ez:0,yaw:0,pitch:0};
-  const host={cam,sceneR:36000,state:()=>state,setFrame:noop,toast:noop,
+  const host={battleOnly,cam,sceneR:36000,state:()=>state,setFrame:noop,toast:noop,
     RACE_DEFS:U.WORLDS.map((_,i)=>({name:'Fleet '+i,beam:[.4,.7,.9]})),
     fleetTitle:name=>name,fleetEmblem:()=>'',invade:noop,
     freeCam(){state.watchMode='free';state.pilotId=null;},
@@ -72,6 +72,20 @@ function setup(saved=null){
   tick();
   return {C,U,state,cam,panel,elements,document,tick,finish,click,moveToWorld};
 }
+
+test('battle-only hosts keep the sky and flight effects without navigation or conquest',()=>{
+  const b=setup(JSON.stringify({owners:[1,1]}),true);
+  assert.equal(b.C.siteFor(1,0).name,b.U.WORLDS[0].world);
+  assert.equal(b.C.owners[0],0);
+  b.state.watchMode='free';b.cam.ex=120000;b.tick();
+  for(const id of ['uniDock','uniTags','uniPanel','uniPrompt','uniGalaxy'])assert.equal(b.elements.has(id),false,id);
+  assert.ok(b.elements.has('uniFx'));
+  for(const k of ['tab','enter','pageup','pagedown','.',',','l'])
+    assert.equal(b.C.key(k,{preventDefault(){assert.fail(k)}}),false);
+  b.C.onWinner(0);
+  assert.equal(b.C.owners[0],0);
+  assert.equal(b.C.driving,false);
+});
 
 test('previous conquests survive when new homeworlds join the campaign',()=>{
   const owners=Array.from({length:23},(_,i)=>i);

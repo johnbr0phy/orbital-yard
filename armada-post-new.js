@@ -256,6 +256,16 @@ void main(){
         gl.bindFramebuffer(gl.FRAMEBUFFER, S.msaa || S.resolve);
         gl.viewport(0, 0, S.w, S.h);
       },
+      // MSAA resolves require matching source and destination coordinates.
+      // Borrow the existing target for this rectangle, then resume the scene.
+      // A single-sample target is still attached and cannot be sampled in place.
+      resolveRegion(x, y, w, h) {
+        if (!S.msaa) return null;
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, S.resolve);
+        gl.blitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, S.msaa);
+        return S.color;
+      },
       // Fullscreen nebula; call right after clearing, before stars.
       drawSky(invVP) {
         const k = api.sky.k * (TIERS[api.settings.tier] || TIERS.high).nebula;

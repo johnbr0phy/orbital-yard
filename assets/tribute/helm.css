@@ -67,7 +67,7 @@
 .flightHelp{bottom:var(--bottom);width:calc(100% - 80px);line-height:1.6;color:#d0e1ec}
 #flightTouch{display:none}
 @media(max-width:820px),(max-height:540px),(pointer:coarse){
-  body.piloting #bcTop,body.piloting #bcTags,body.piloting #bcObjective,body.piloting #bcFeed,body.piloting #bcTicker,
+  body.piloting #bcTop,body.piloting #bcTags,body.piloting #bcFeed,body.piloting #bcTicker,
   .flightHelp,#flightExit kbd{display:none}
   #cockpitHud{
     --edge:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
