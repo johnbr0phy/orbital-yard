@@ -17219,7 +17219,8 @@ function newWarSeed(previous){
   const seed=random?globalThis.crypto.getRandomValues(new Uint32Array(1))[0]|0:(Math.random()*4294967296)|0;
   return seed===previous?(seed+1)|0:seed;
 }
-let perFleet=600,warSeed=newWarSeed();
+const DEFAULT_FLEET_SIZE=600;
+let perFleet=DEFAULT_FLEET_SIZE,warSeed=newWarSeed();
 let genId=0,forged=0,total=0,warT0=Infinity,winner=null;
 let counts=[0,0];
 /* five fleets share this sky; every war deals two of them. Each race is a
@@ -19539,7 +19540,7 @@ function dealCode(deal){
 function playDeal(deal){
   if(!deal)return;
   pickMain=deal.main.slice();pickAlly=deal.allies.slice();warSeed=deal.seed;
-  setFleetSize(deal.size,false);buildPicker();
+  setFleetSize(deal.size,false,true);buildPicker();
   document.getElementById("pick").classList.remove("on");
   setNoUi(false);startWar(false,deal.seat,deal);
 }
@@ -26010,7 +26011,8 @@ function maybeCallAlly(now){
     const rd=RACE_DEFS[ally];
     if(rd.unique){for(let i=0;i<8;i++)add(FO_HULLS[i],null).fo=i;}
     else{
-      const n=Math.max(Math.min(perFleet,rd.fleetMin||48),Math.round(perFleet*(rd.fleetK||1))),sm=Math.max(SQN,n-3),mix=rd.mix||[.72,.18,.10];
+      const size=currentDeal?.size??perFleet;
+      const n=Math.max(Math.min(size,rd.fleetMin||48),Math.round(size*(rd.fleetK||1))),sm=Math.max(SQN,n-3),mix=rd.mix||[.72,.18,.10];
       const fighters=Math.max(SQN,Math.floor(sm*mix[0]/SQN)*SQN);let capitals=Math.max(1,Math.round(sm*mix[2])),escorts=sm-fighters-capitals;
       if(escorts<0){capitals=Math.max(1,capitals+escorts);escorts=Math.max(0,sm-fighters-capitals);}
       add(50,null);add(ally===13?25:10,null);add(10,null);
@@ -29005,8 +29007,11 @@ function noteSimCost(ms,steps){
   try{localStorage.setItem("tributeSimSpeed",JSON.stringify(simSpeed));}catch(e){}
   describeSizes(simSpeed.f);
 }
-let sizeChosen=false;
-function setFleetSize(n,restart){
+// Shared wars and their rematches have a local size. A new war goes
+// back to the session preference even when it follows a tiny replay.
+let preferredFleetSize=DEFAULT_FLEET_SIZE;
+function setFleetSize(n,restart,forDeal=false){
+  if(!forDeal)preferredFleetSize=n;
   perFleet=n;
   document.querySelectorAll("#bar [data-n], #pick .sizes [data-n]").forEach(b=>{
     b.classList.toggle("on",+b.dataset.n===n);b.setAttribute("aria-pressed",String(+b.dataset.n===n));
@@ -29014,7 +29019,7 @@ function setFleetSize(n,restart){
   if(restart){toast("FLEETS INBOUND");startWar(true);}
 }
 document.querySelectorAll("#bar [data-n], #pick .sizes [data-n]").forEach(b=>{
-  b.addEventListener("click",()=>{sizeChosen=true;try{localStorage.setItem("tributeFleetSize",b.dataset.n);}catch(e){}setFleetSize(+b.dataset.n,b.closest("#bar")!=null);});
+  b.addEventListener("click",()=>{try{localStorage.setItem("tributeFleetSize",b.dataset.n);}catch(e){}setFleetSize(+b.dataset.n,b.closest("#bar")!=null);});
 });
 let camGear=2,camLook=0.28;
 function setCamGear(n){
@@ -29030,6 +29035,7 @@ function setCamGear(n){
   if(el){el.value=String(camGear);el.addEventListener("input",()=>setCamGear(+el.value));}
 })();
 function randomWar(){
+  setFleetSize(preferredFleetSize,false);
   pickMain=[-1,-1];pickAlly=[-2,-2];buildPicker();
   document.getElementById("pick").classList.remove("on");
   toast("FLEETS INBOUND");startWar(true);
@@ -29154,7 +29160,7 @@ function dismissTopMenu(){
 }
 function showWarMenu(){closeOptions();closeHelp();hideEndCard();cancelBattleInput();setNoUi(false);document.getElementById("pick").classList.remove("on");document.getElementById("warMenu").hidden=false;document.body.classList.add("menu-start");document.getElementById("menuCurate").focus?.();}
 function closePicker(){document.getElementById("pick").classList.remove("on");if(!ships.length)showWarMenu();else document.getElementById("bCurate").focus?.();}
-function openPicker(){setNoUi(false);closeOptions();closeHelp();hideEndCard();cancelBattleInput();document.getElementById("warMenu").hidden=true;document.getElementById("pick").classList.add("on");document.getElementById("pickBack").focus?.();}
+function openPicker(){setFleetSize(preferredFleetSize,false);setNoUi(false);closeOptions();closeHelp();hideEndCard();cancelBattleInput();document.getElementById("warMenu").hidden=true;document.getElementById("pick").classList.add("on");document.getElementById("pickBack").focus?.();}
 document.getElementById("menuCurate").addEventListener("click",()=>{
   if(pickMain.every(i=>i<0))dealMatch(true);
   openPicker();
@@ -29180,6 +29186,7 @@ for(const b of document.querySelectorAll("#pick [data-call]"))b.addEventListener
 document.getElementById("pickGo").addEventListener("click",()=>{
   document.getElementById("pick").classList.remove("on");
   bc.pendingCall=pickCall;
+  setFleetSize(preferredFleetSize,false);
   startWar(true,selectedSeat());
 });
 document.getElementById("pickFate").addEventListener("click",()=>randomWar());
@@ -30560,7 +30567,7 @@ document.addEventListener?.("click",e=>{
     const last=currentDeal;
     hideEndCard();
     pickMain=sideRace.slice();pickAlly=last.allies.slice();
-    setFleetSize(last.size,false);buildPicker();startWar(true,last.seat);
+    setFleetSize(last.size,false,true);buildPicker();startWar(true,last.seat);
   }
   else if(k==="next"){hideEndCard();spectacleWar(true);}
   else if(k==="choose"){hideEndCard();openPicker();}
@@ -31023,6 +31030,7 @@ function bcReset(){
 }
 // The opening war and "next war": fate deals both fleets and both allies.
 function spectacleWar(fresh){
+  setFleetSize(preferredFleetSize,false);
   pickMain=[-1,-1];pickAlly=[-2,-2];
   buildPicker();
   document.getElementById("pick").classList.remove("on");
@@ -31930,9 +31938,9 @@ document.addEventListener?.("click",e=>{
   if(!b||b.matches?.("#menuSound,#quickMute,#soundTest,#menuQuick,#pickGo,#pickFate,#bRand,#quickPause,[data-rate],[data-end]"))return;
   ui(b.id==="menuCurate"||b.id==="bCurate"?"open":b.id==="pickBack"||b.id==="optionsClose"?"close":"click");
 },{capture:true});
-// Start with a responsive battle size; remember explicit choices. URL overrides remain available.
+// The largest battle is the default. Explicit choices and URL overrides win.
 {let saved=0;try{saved=+localStorage.getItem("tributeFleetSize");}catch(e){}
- const f=measureSimSpeed(),requested=location.search.match(/[?&]size=(\d+)/),n=requested?Math.max(1,Math.min(600,+requested[1])):FLEET_SIZES.includes(saved)?saved:150;
+ const f=measureSimSpeed(),requested=location.search.match(/[?&]size=(\d+)/),n=requested?Math.max(1,Math.min(600,+requested[1])):FLEET_SIZES.includes(saved)?saved:DEFAULT_FLEET_SIZE;
  setFleetSize(n,false);describeSizes(f);}
 // The galaxy: every war gets a homeworld under it. ?cosmos=0 turns it off.
 if(window.ArmadaCosmos&&!/[?&]cosmos=0/.test(location.search))COSMOS=window.ArmadaCosmos.init({

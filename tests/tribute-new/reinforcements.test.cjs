@@ -7,7 +7,7 @@ function call(ally = 20, size = 150, original = 6) {
   const b = loadBattle();
   b.start(original, 5, 42, 24, [ally, -1]);
   b.run(`
-    battleTime=30; perFleet=${size};
+    battleTime=30; perFleet=currentDeal.size=${size};
     for(const s of ships){s.arr=true;s.grace=false;s.delay=-1;}
     var oldCount=ships.length;
     const own=ships.filter(s=>s.side===0);

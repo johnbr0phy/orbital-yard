@@ -63,7 +63,7 @@ test('a Tyranid capital touching terrain clears the rock instead of braking fore
 
 test('a full Tyranid relief wave brings its escort organisms into the fight', t => {
   const b = native.loadBattle({modules:true});b.start(6,5,42,24,[21,-1]);
-  b.run(`endIntro();battleTime=30;warT0=0;perFleet=150;
+  b.run(`endIntro();battleTime=30;warT0=0;perFleet=currentDeal.size=150;
     for(const s of ships){s.arr=true;s.grace=false;s.delay=-1;}
     for(const s of ships.filter(s=>s.side===0).slice(0,-2)){s.dead=true;counts[0]--;}
     maybeCallAlly(30);`);

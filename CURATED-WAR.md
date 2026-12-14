@@ -60,8 +60,9 @@ battle changes integrated in its Three port.
    building a battle. The default battle HUD is quieter, with one primary
    Curate War action, Pause, Sound and Options. Secondary controls and battle
    details are available through Options. The first-run fleet setting is
-   **150 per side**. Choices are **50, 100, 150, 200, 300, 450 and 600**, and an
-   explicit choice is remembered. Existing URL size overrides remain available.
+   **600 per side** before faction scaling. Choices are **50, 100, 150, 200, 300, 450 and 600**, and an
+   explicit choice is remembered. A shared battle keeps its own size for replays
+   and rematches. The next new war uses your chosen size or the session’s `?size=` override.
 
 ## Flight controls added in this release
 

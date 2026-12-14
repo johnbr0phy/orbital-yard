@@ -4,7 +4,7 @@ const html=fs.readFileSync(path.join(__dirname,'../../armada-war-tribute-new.htm
 const setup=()=>loadBattle({modules:true,interactive:true,userAgent:'A real browser'});
 
 test('startup offers Curate War without forging a background battle',()=>{
- const b=setup();assert.equal(b.run('ships.length'),0);assert.equal(b.run('warT0'),Infinity);assert.equal(b.run('perFleet'),150);
+ const b=setup();assert.equal(b.run('ships.length'),0);assert.equal(b.run('warT0'),Infinity);assert.equal(b.run('perFleet'),600);
  assert.equal(b.elements.get('warMenu').hidden,false);
  assert.equal(b.elements.get('body').activeElement.id,'menuCurate');
  b.elements.get('menuCurate').dispatch('click');

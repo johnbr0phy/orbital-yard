@@ -15819,7 +15819,7 @@ function yardTrack(path,isEvent){
 })();
 let keepTitle=false;
 function startWar(fresh){
-  currentDeal={allies:pickAlly.slice()};
+  currentDeal={size:perFleet,allies:pickAlly.slice()};
   closeOptions();closeHelp();dismissWorldPanel();cancelBattleInput();
   if(!keepTitle){document.getElementById("warMenu").hidden=true;document.body.classList.remove("menu-start");}
   // A war the viewer starts opens on the battle alone: U, Esc or the corner chip bring the UI back.
@@ -18574,7 +18574,8 @@ function maybeCallAlly(now){
     const rd=RACE_DEFS[ally];
     if(rd.unique){for(let i=0;i<8;i++)add(FO_HULLS[i],null).fo=i;}
     else{
-      const n=Math.max(Math.min(perFleet,rd.fleetMin||48),Math.round(perFleet*(rd.fleetK||1))),sm=Math.max(SQN,n-3),mix=rd.mix||[.72,.18,.10];
+      const size=currentDeal?.size??perFleet;
+      const n=Math.max(Math.min(size,rd.fleetMin||48),Math.round(size*(rd.fleetK||1))),sm=Math.max(SQN,n-3),mix=rd.mix||[.72,.18,.10];
       const fighters=Math.max(SQN,Math.floor(sm*mix[0]/SQN)*SQN);let capitals=Math.max(1,Math.round(sm*mix[2])),escorts=sm-fighters-capitals;
       if(escorts<0){capitals=Math.max(1,capitals+escorts);escorts=Math.max(0,sm-fighters-capitals);}
       add(50,null);add(ally===13?25:10,null);add(10,null);
