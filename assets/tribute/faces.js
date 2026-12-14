@@ -155,6 +155,7 @@ function PilotFace(p){
        if(last)join(last,row,i===4&&!pale?'#c5b7ac':sclera);
        last=row;
      }
+     const irisStart=mesh.length;
      let ring;
      const center=-.65+side*(m[0]-.5)*2.4;
      for(const [radius,d,color] of [[3.78,.24,ink],[3.25,.36,ink],[2.05,.57,iris],[1.5,.64,'#12141e']]){
@@ -168,6 +169,7 @@ function PilotFace(p){
      cap(ring,eye(center/eyeW,.4,.8),'#0b111c');
      const glint=eye((center-side*1.18)/eyeW,min(h*.51,1.26),1.03);
      oval(...glint,.92,.93,.35,'#c6efff',6,3,'light');
+     for(let i=irisStart;i<mesh.length;i++)mesh[i].iris=true;
      const closeLine=x=>eyeY+tilt*(abs(x)-eyeX)/eyeW-.57;
      for(let i=eyeStart;i<mesh.length;i++)mesh[i].eyeY=mesh[i].v.map(v=>closeLine(v[0]));
      for(const upper of [true,false]){
@@ -213,6 +215,13 @@ function PilotFace(p){
    if(blue)sweep(sign([[16,40,3,5],[19,53,5,4],[22,65,9,2.4],[24,70,13,4.1],[25,72,17,2.8]]),skin,9);
    if(tails)sweep(sign([[16,30,-12,17],[30,27,-18,18],[42,12,-22,16],[46,-6,-19,14],[48,-28,-11,11],[53,-48,0,8],[55,-65,12,4],[53,-75,18,.5]]),skin,12);
  }
+ // Distribute the lip movement across the actual width of each mouth.
+ // Wider species need an arc that extends to the edge of their muzzle.
+ function mouthMotion(first,width,drop){
+   for(let i=first;i<mesh.length;i++){
+     mesh[i].mouth=mesh[i].v.map(v=>max(.65,drop)*sat(abs(v[0])/width)**2);
+   }
+ }
  // Cupid's bow and a separate lip roll over the groove above the chin.
  if(!mon&&!sul){
    const mouthStart=mesh.length;
@@ -227,7 +236,9 @@ function PilotFace(p){
      });
      if(last)join(last,row,color);last=row;
    }
-   for(let i=mouthStart;i<mesh.length;i++)mesh[i].mouth=true;
+   // Match movement to the resting expression. A stern officer already
+   // has downturned lips and only needs to tense them slightly.
+   mouthMotion(mouthStart,mouthW,smile+1.3);
  }
  if(rock)sweep([[0,42,18,3],[0,32,32,5],[0,23,35,5.6],[0,12,37,4],[0,1,39,2]],bone,9);
  // A fitted hairline rises over the temples and turns down behind the
@@ -347,18 +358,24 @@ function PilotFace(p){
      const first=mesh.length;
      oval(x,y,z+10,a*.79,b*.77,8,scales,14,7);
      oval(x,y,z+12,a*.69,b*.68,8,mon?tint('#e2ae57',iris,.37):'#221e26',14,8);
+     const irisStart=mesh.length;
      oval(x,y,z+19,(mon?4:6)+(p.brow-1),b*.5,2,'#11151c',10,6);
      oval(x-2,y+4,z+21,1.67,1.74,.72,'#d4f8ff',7,4,'light');
+     for(let i=irisStart;i<mesh.length;i++)mesh[i].iris=true;
      for(let i=first;i<mesh.length;i++)mesh[i].eyeY=[y,y,y];
    }
    if(mon){
      oval(0,-21,25,29+jaw*.45,21+chin*.6,21,skin,16,9);
+     const mouthStart=mesh.length;
      for(const [y,w,z,col] of [[-25,4,44,shade],[-27,2,46,ink],[-30,3,45,skin]]){
        sweep(range(11,i=>{let t=(i-5)/5;return [t*(10+mouthW),y+(2+smile)*t*t,z-10*t*t,w*(1.15-.78*t*t)];}),col);
      }
+     mouthMotion(mouthStart,10+mouthW,3+smile);
    }else{
      oval(0,-20,32,19+jaw*.4,14,11,shade,14,8);
+     const mouthStart=mesh.length;
      for(let j=0;j<4;j++)sweep(range(9,i=>{let t=(i-4)/4;return [t*(8+mouthW-j*1.4),-10-j*6+(3+smile)*t*t,43-12*t*t,3.7-1.5*t*t];}),j%2?shade:skin);
+     mouthMotion(mouthStart,7+mouthW,4+smile);
      oval(0,-6,42,noseW+2.7,4,4,crease);
    }
  }

@@ -12,7 +12,7 @@ layout(location=2) in vec3 color;
 layout(location=3) in float kind;
 layout(location=4) in vec3 feature;
 uniform vec3 pose;
-uniform vec2 expression;
+uniform vec4 expression; // blink, tension, gaze, recoil
 uniform float suit;
 out vec3 P,N,C,L;
 flat out float mat;
@@ -23,10 +23,22 @@ void main(){
   mat3 roll=mat3(c.z,s.z,0,-s.z,c.z,0,0,0,1);
   mat3 m=roll*pitch*yaw;
   vec3 q=position;
-  // A blink brings the upper and lower lids together at the pilot's own
-  // eye line. A hit raises the brows and pulls the mouth corners down.
+  // The iris glances sideways under the lids. Both lids meet at the
+  // pilot's own eye line. The brow furrows and the lip corners drop.
   q.y+=feature.x*expression.x;
-  q.y+=expression.y*(feature.y*2.8-feature.z*min(2.,abs(q.x)*.13));
+  if(feature.y<0.)q.x+=expression.z*(1.-expression.x);
+  if(feature.y>0.){
+    float inner=1.-smoothstep(6.,26.,abs(q.x));
+    q.y+=expression.y*mix(-1.2,1.25,inner);
+    q.x-=sign(q.x)*expression.y*inner*1.45;
+  }
+  float corner=feature.z*expression.y;
+  q.y-=corner;
+  q.z+=corner*.15;
+  // The seat restrains the shoulders. The head travels farther, then
+  // settles independently, including on helmets and nonhuman rigs.
+  q.z-=expression.w*mix(6.,1.7,suit);
+  q.y-=expression.w*mix(2.,.5,suit);
   P=m*q;
   L=position;
   N=m*normal;C=color;
@@ -181,19 +193,32 @@ function makeRenderer(){
      gl.uniform3fv(loc.tint,rgb(p.color));
      prev=p;
    }
-   const phase=p.marks[1]*Math.PI*2,steer=Math.max(-.26,Math.min(.26,(state.turn||0)*.85));
-   const base=mode==='portrait'?(open?.16:.28):mode==='cockpit'?(open?.89:1.12):.38;
-   const cycle=(time+phase)%(3.5+p.marks[3]*1.3);
-   const blink=time?Math.max(0,1-Math.abs(cycle-.34)*8):0;
-   gl.uniform2f(loc.expression,blink,Math.min(1,e.hurt+e.fear*.75));
-   const yaw=base+(state.look||0)+(.1+.05*e.fear)*Math.sin(time*.7+phase)+steer;
-   const pitch=.025+.038*Math.sin(time*1.3+phase)+e.hurt*.11;
+   const motion=pilotMotion(p,state,time,mode,e,open);
+   const {base,yaw,pitch,steer,bank,blink,tension,glance,recoil}=motion;
+   gl.uniform4f(loc.expression,blink,tension,glance,recoil);
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
    gl.uniform4f(loc.state,time,e.hurt,state.firing?.78+.22*Math.sin(time*31):0,e.fear);
    draw(body,bodyCount,1,base*(suited?.65:.88),0,-steer*.16);
-   draw(head,headCount,0,yaw,pitch,-steer*.38+Math.sin(time*.93+phase)*.021);
+   draw(head,headCount,0,yaw,pitch,bank);
    return stage;
  };
+}
+// Keep reactions deterministic on replay. The game reports impact intensity
+// as a linear decay over 1.5 seconds, so no per-frame timer is needed.
+function pilotMotion(p,state,time,mode,e,open){
+ const phase=p.marks[1]*Math.PI*2,steer=Math.max(-.26,Math.min(.26,(state.turn||0)*.85));
+ const base=mode==='portrait'?(open?.16:.28):mode==='cockpit'?(open?.89:1.12):.38;
+ const cycle=(time+phase)%(3.5+p.marks[3]*1.3);
+ const age=(1-e.hurt)*1.5;
+ const recoil=time&&e.hurt?Math.exp(-age*7)*Math.sin(age*20)*1.55:0;
+ const reflex=time&&e.hurt?Math.max(0,1-Math.abs(age-.073)*10):0;
+ const blink=time?Math.max(reflex,1-Math.abs(cycle-.34)*8,.18*e.hurt):0;
+ const tension=Math.min(1,Math.max(e.hurt*1.52,e.fear,state.firing?.38:0));
+ const glance=time?Math.tanh(10*Math.sin(time*1.17+phase))*.75+steer*1.8:0;
+ const yaw=base+(state.look||0)+(.1+.05*e.fear)*Math.sin(time*.7+phase)+steer;
+ const pitch=.025+.038*Math.sin(time*1.3+phase)+e.hurt*.11-.15*recoil;
+ const bank=-steer*.38+Math.sin(time*.93+phase)*.021+recoil*(p.marks[6]>.5?.053:-.053);
+ return {base,yaw,pitch,steer,bank,blink,tension,glance,recoil};
 }
 function rgb(col){
  const v=parseInt(col.slice(1),16);
@@ -228,7 +253,7 @@ function pack(mesh){
      data.set(f.v[k],i);data[i+3]=n[0]/len;data[i+4]=n[1]/len;data[i+5]=n[2]/len;
      data.set(col,i+6);data[i+9]=material[f.material]??material.skin;
      data[i+10]=f.eyeY?f.eyeY[k]-f.v[k][1]:0;
-     data[i+11]=f.brow?1:0;data[i+12]=f.mouth?1:0;i+=13;
+     data[i+11]=f.brow?1:f.iris?-1:0;data[i+12]=f.mouth?f.mouth[k]:0;i+=13;
    }
  }
  return data;
@@ -274,7 +299,7 @@ function paint(canvas,p,state,time,mode){
  return true;
 }
 if(typeof module==='object'&&module.exports){
-  module.exports={buildPilot,pack};return;
+  module.exports={buildPilot,pack,pilotMotion};return;
 }
 if(!crew)return;
 const fallback={draw:crew.draw,drawInterior:crew.drawInterior};

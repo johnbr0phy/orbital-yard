@@ -81,18 +81,18 @@ button:hover,select:hover,input:hover{border-color:var(--amber)}
 </div>
 </main>
 <script src="armada-crew-new.js?v=crew-2"></script>
-<script src="assets/tribute/faces.js"></script>
+<script src="assets/tribute/faces.js?v=2"></script>
 <script src="assets/tribute/officers.js"></script>
 <script src="assets/tribute/helmet.js"></script>
 <script src="assets/tribute/suit.js"></script>
 <script src="assets/tribute/headgear.js"></script>
 <script src="assets/tribute/xeno.js"></script>
 <script src="assets/tribute/canopy.js"></script>
-<script src="assets/tribute/flightdeck.js"></script>
+<script src="assets/tribute/flightdeck.js?v=2"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id),canvas=$('portrait'),query=new URLSearchParams(location.search);
-let pilot,flight=false,angle=0,drag=null,t=4,timer=0;
+let pilot,flight=false,angle=0,drag=null,t=4,timer=0,impactAt=0;
 // Pick a representative pilot for each thumbnail. Entering an identity
 // manually still gives the same pilot as the corresponding ship in battle.
 const sample=r=>r===9?1169:42;
@@ -111,7 +111,8 @@ for(let r=0;r<23;r++){
 }
 function paint(){
   const v=$('feeling').value,hit=v==='hit';
-  ArmadaCrew.draw(canvas,pilot,{fear:hit?.65:Number(v),hit:hit?1:0,turn:.14,look:angle,hull:hit?.34:1,speed:278},t);
+  const strength=timer?Math.max(0,1-((t-impactAt)%3)/1.5):1;
+  ArmadaCrew.draw(canvas,pilot,{fear:hit?.65:Number(v),hit:hit?strength:0,turn:.14,look:angle,hull:hit?.34:1,speed:278},t);
 }
 function selectPilot(){
   const r=Number($('race').value),seed=Number($('seed').value)>>>0;
@@ -148,7 +149,7 @@ canvas.onpointermove=e=>{
   if(!timer)paint();
 };
 canvas.onlostpointercapture=()=>{drag=null};
-$('feeling').onchange=paint;$('seed').onchange=selectPilot;
+$('feeling').onchange=()=>{impactAt=t;paint()};$('seed').onchange=selectPilot;
 $('race').onchange=()=>{flight=false;selectPilot()};
 $('next').onclick=()=>{$('seed').value=(Number($('seed').value)+7919)>>>0;selectPilot()};
 $('duty').onclick=()=>{flight=!flight;selectPilot()};

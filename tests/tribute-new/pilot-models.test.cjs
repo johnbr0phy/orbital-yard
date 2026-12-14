@@ -5,7 +5,7 @@ const crew = require('../../armada-crew-new.js');
 for (const name of ['faces', 'officers', 'helmet', 'suit', 'headgear', 'xeno']) {
   require('../../assets/tribute/' + name + '.js');
 }
-const {buildPilot, pack} = require('../../assets/tribute/flightdeck.js');
+const {buildPilot, pack, pilotMotion} = require('../../assets/tribute/flightdeck.js');
 
 // The vertex shader reads position, normal, RGB, material and three expression channels.
 const stride = 13, visor = 6;
@@ -18,7 +18,7 @@ function inspect(mesh, label) {
   // Compare front and side outlines in horizontal bands. Ignore paint, triangle
   // ordering, repeated vertices and sub-unit differences in surface detail.
   const bands = new Map();
-  let sealed = false, upper = false, lower = false, brow = false, mouth = false;
+  let gaze = false, sealed = false, upper = false, lower = false, brow = false, mouth = false;
   for (let i = 0; i < data.length; i += stride) {
     const x = Math.round(data[i]), y = Math.floor(data[i + 1] / 5), z = Math.round(data[i + 2]);
     if (!bands.has(y)) bands.set(y, [x, x, z, z]);
@@ -31,11 +31,12 @@ function inspect(mesh, label) {
     upper ||= data[i + 10] < 0;
     lower ||= data[i + 10] > 0;
     brow ||= data[i + 11] === 1;
-    mouth ||= data[i + 12] === 1;
+    gaze ||= data[i + 11] === -1;
+    mouth ||= data[i + 12] > 0;
   }
   const shape = JSON.stringify([...bands].sort(([a], [b]) => a - b));
   const digest = createHash('sha256').update(data).digest('hex');
-  return {shape, digest, sealed, upper, lower, brow, mouth};
+  return {shape, digest, gaze, sealed, upper, lower, brow, mouth};
 }
 
 // Cache summaries only. A complete model can contain tens of thousands of vertices.
@@ -65,10 +66,10 @@ test('all 23 fleets have finite, distinct head and uniform or body geometry', ()
   }
 });
 
-test('open faces carry both blink directions, brow and mouth expression channels', () => {
+test('open faces carry both blink directions, gaze, brow and mouth expression channels', () => {
   for (const race of [3, 6, 9, 10, 14, 18, 19, ...officers]) {
     const {kind, head} = command(race);
-    assert.ok(!head.sealed && head.upper && head.lower && head.brow && head.mouth, kind);
+    assert.ok(!head.sealed && head.upper && head.lower && head.gaze && head.brow && head.mouth, kind);
   }
 });
 
@@ -95,4 +96,20 @@ test('bridge officers swap the expressive face and open collar for sealed flight
     assert.notEqual(helmet.shape, bridge.head.shape, p.kind + ' helmet');
     assert.notEqual(inspect(flight.body, p.kind + ' flight suit').shape, bridge.body.shape, p.kind + ' collar');
   }
+});
+
+test('a hit closes the eyes and moves the head before it settles, including during replay', () => {
+  const p = crew.profile(42, 10);
+  function at(age, reduced = false) {
+    const state = {hit: Math.max(0, 1 - age / 1.5)};
+    return pilotMotion(p, state, reduced ? 0 : 4 + age, 'captain', crew.emotion(state), true);
+  }
+  const peak = at(.073), recovery = at(.5), still = at(.073, true);
+  assert.ok(peak.blink > .95 && peak.recoil > .8 && peak.tension > .9);
+  assert.ok(Math.abs(recovery.recoil) < .05);
+  assert.equal(still.recoil, 0);
+  assert.equal(still.glance, 0);
+  assert.equal(still.blink, 0);
+  assert.deepEqual(at(.073), peak);
+  assert.equal(at(1.5).tension, 0);
 });
