@@ -69,7 +69,7 @@ test('a live gap run and a predicted pass below a capital can both win a cut',()
   })()`)),[1,0,0]);
 });
 
-test('a titan gets its arrival, a dead ship can frame reentry and manual cameras keep ownership',()=>{
+test('a titan gets its arrival, manual cameras keep ownership and reentry never steals the view',()=>{
   const b=pursuit();
   const result=b.run(`(()=>{
     sel=0;cinemaEvent(ships[1],20,'titan',10,ships[0]);sel=null;
@@ -79,12 +79,12 @@ test('a titan gets its arrival, a dead ship can frame reentry and manual cameras
     for(let i=0;i<85;i++)tick(.1);
     const held=track.index===start&&track.feature.kind==='titan';
     ships[3].dead=true;ships[3].vao=null;
-    window.reentryView=()=>({eye:[7,8,9],focus:[3,1,4],far:8000});
     for(let i=0;i<60;i++)tick(.1);
-    cinemaEvent(ships[3],battleTime,'reentry',7);tick(.1);
-    return [ignored,held,track.feature?.kind,cam.ex,cam.ey,cam.ez];
+    const before=track.index;
+    cinemaEvent(ships[3],battleTime,'reentry',7);
+    return [ignored,held,!track.pending,track.index===before];
   })()`);
-  assert.deepEqual(Array.from(result),[true,true,'reentry',7,8,9]);
+  assert.deepEqual(Array.from(result),[true,true,true,true]);
 });
 
 test('a carrier shot opens out along the launch lane and keeps departing fighters on screen',()=>{
@@ -150,14 +150,14 @@ test('a turning carrier keeps the launch lane centred as the doors open',()=>{
   assert.ok(result[1]>.999&&result[2]>200,JSON.stringify(result));
 });
 
-test('the same planetary volley cannot interrupt or recut the end of a reentry or mothership shot',()=>{
+test('a planetary volley cannot interrupt or recut the end of a mothership shot',()=>{
   const b=pursuit();
   const n=b.run(`(()=>{
     let calls=0;
     window.OrbitalStrike={view(){calls++;return {look:[0,1,0],eye:[2,3,4],far:1000}}};
-    for(const priority of [2,3]){
+    {
       const q={origin:[0,1,0]};
-      track.feature={priority};frameSurfaceStrike(20,q);
+      track.feature={priority:3};frameSurfaceStrike(20,q);
       track.feature=null;frameSurfaceStrike(21,{...q});
     }
     frameSurfaceStrike(40,{origin:[0,1,0]});

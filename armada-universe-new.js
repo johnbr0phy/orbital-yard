@@ -4,7 +4,7 @@
    can be as large as they like. armada-cosmos-new.js renders it. */
 (function(root){
  const LY=1e9;                 // one displayed light-year, in galaxy metres
- const ALT=.14;                // a battle is fought this many planet radii above the capital
+ const ALT=.14;                // nominal high orbit above the capital, in planet radii
  const ATMO=.05;               // atmosphere depth, in planet radii
  function random(seed){return()=>{seed|=0;seed=seed+0x6d2b79f5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
  const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
@@ -125,21 +125,31 @@
 
  /* Every solid thing in the galaxy, placed relative to one battle site, in
     the shape the war engine already collides against. */
- function bodies(siteIndex,sceneR){
-  const G=galaxy(),o=G.systems[siteIndex].site,out=[];
+ function battleOrigin(siteIndex,seed){
+  const s=galaxy().systems[siteIndex];
+  // Sample the altitude independently of fleet composition and AI dice.
+  // A low orbit still starts above the air. A dive may cross the limb.
+  if(seed!=null&&s.biome.atmoK>0){
+   const r=random(seed^0x37b9ae61);
+   if(r()<.36)return add(s.planet,[0,s.R*(1+ATMO)+1600+4200*r(),0]);
+  }
+  return s.site.slice();
+ }
+ function bodies(siteIndex,sceneR,origin){
+  const G=galaxy(),o=origin||G.systems[siteIndex].site,out=[];
   for(const s of G.systems){
-   const put=(center,radius,name,kind,base,role)=>{const c=sub(center,o);out.push({kind,center:c,radius,name,base,accent:base,p:c.map(v=>v/sceneR),phase:0,bands:4,cosmos:true,sys:s.i,role});};
-   put(s.planet,s.R,s.name,2,s.biome.l1,"home");
+   const put=(center,radius,name,kind,base,role,atmoK=0)=>{const c=sub(center,o);out.push({kind,center:c,radius,name,base,accent:base,p:c.map(v=>v/sceneR),phase:0,bands:4,cosmos:true,sys:s.i,role,atmoK});};
+   put(s.planet,s.R,s.name,2,s.biome.l1,"home",s.biome.atmoK);
    put(s.pos,s.sunR,s.star,5,s.sunCol,"sun");
-   for(const x of s.extras)put(x.pos,x.R,x.name,x.biome.gas?0:1,x.biome.l1,"extra");
+   for(const x of s.extras)put(x.pos,x.R,x.name,x.biome.gas?0:1,x.biome.l1,"extra",x.biome.atmoK);
   }
   return out;
  }
  /* The star system the war engine is told it is fighting in. The engine draws
     none of these bodies itself; it lights hulls by the sun and eclipses them
     behind the world. */
- function engineSystem(siteIndex,sceneR,battlefield){
-  const s=galaxy().systems[siteIndex],all=bodies(siteIndex,sceneR),here=all.filter(b=>b.sys===siteIndex);
+ function engineSystem(siteIndex,sceneR,battlefield,origin){
+  const s=galaxy().systems[siteIndex],all=bodies(siteIndex,sceneR,origin),here=all.filter(b=>b.sys===siteIndex);
   const sun=here.find(b=>b.role==="sun"),R=random((siteIndex+11)*0x51ED27);
   const style=siteIndex%8;
   return {seed:(siteIndex+1)*7919,style,name:s.name,bodies:here,light:sun.p.slice(),starCount:2400,starTint:[.84,.9,1],
@@ -346,7 +356,7 @@
   }
   return {position,hit};
  }
- const api={continent,dry,LY,ALT,ATMO,WORLDS,BIOME,SPAN,galaxy,bodies,engineSystem,flightSpeed,fmtDist,fmtSpeed,freshOwners,siteFor,conquer,holdings,skyline,skylineCount,cityCollisionIndex,cityMove,tangent,random,
+ const api={continent,dry,LY,ALT,ATMO,WORLDS,BIOME,SPAN,galaxy,battleOrigin,bodies,engineSystem,flightSpeed,fmtDist,fmtSpeed,freshOwners,siteFor,conquer,holdings,skyline,skylineCount,cityCollisionIndex,cityMove,tangent,random,
   v:{add,sub,mul,dot,len,norm,cross}};
  if(typeof module==='object')module.exports=api;else root.ArmadaUniverse=api;
 })(typeof window==='object'?window:globalThis);

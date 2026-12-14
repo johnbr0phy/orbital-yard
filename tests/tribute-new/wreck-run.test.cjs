@@ -50,11 +50,11 @@ test('a fighter banks through two tumbling sections on thrust and uses their sha
   assert.ok(r.peakMove<8&&r.peakAccel<240&&r.peakRoll>.03&&Math.abs(r.at-22.8)<.1,JSON.stringify(r));
 });
 
-test('closing debris, changes of orders, reentry and manual control take priority over cover',()=>{
+test('closing debris, changes of orders, hot wrecks and manual control take priority over cover',()=>{
   const b=field();
   assert.ok(b.run('pass()?.partner!=null'));
-  assert.equal(b.run('wrecks[0].reentry={};pass()'),null);
-  assert.equal(b.run('wrecks[0].reentry=null;fighter.wreckScan=0;pilotId=fighter.id;pass()'),null);
+  assert.equal(b.run('wrecks[0].entry={heat:.7};pass()'),null);
+  assert.equal(b.run('wrecks[0].entry=null;fighter.wreckScan=0;pilotId=fighter.id;pass()'),null);
   assert.equal(b.run('pilotId=null;fighter.deckRun={};pass()'),null);
   assert.equal(b.run('fighter.deckRun=null;fighter.breakaway={};pass()'),null);
   assert.ok(b.run('fighter.breakaway=null;pass()'));

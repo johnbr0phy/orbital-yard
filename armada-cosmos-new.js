@@ -1031,11 +1031,11 @@ function load(){
 }
 function save(){try{localStorage.setItem("tributeCosmos1",JSON.stringify({owners}));}catch(e){}}
 // The engine asks where this war is. Every war is over somebody's homeworld.
-function siteFor(attacker,defender,replaySite){
+function siteFor(attacker,defender,replaySite,seed){
   site=U.siteFor(owners,attacker,defender,replaySite??pending);pending=null;
   if(H.battleOnly)burn=[];
-  origin=G.systems[site].site.slice();site0=site;resultFor=-1;anim=null;lastEye=null;galaxyView=false;resetExploring();
-  return U.engineSystem(site,H.sceneR,window.ArmadaSystems&&window.ArmadaSystems.battlefield);
+  origin=U.battleOrigin(site,seed);site0=site;resultFor=-1;anim=null;lastEye=null;galaxyView=false;resetExploring();
+  return U.engineSystem(site,H.sceneR,window.ArmadaSystems&&window.ArmadaSystems.battlefield,origin);
 }
 function invade(race,world){
   if(H.battleOnly||anim)return;
@@ -1189,7 +1189,7 @@ function refreshUi(){
       h="<div class=\"eyebrow\">"+esc(s.star)+" system · homeworld of "+esc(short(s.i))+"</div><h2>"+esc(s.name)+"</h2>"+
         "<div class=\"own"+(taken?" fallen":"")+"\">"+H.fleetEmblem(o,26)+"<span>"+(taken?"Occupied by "+esc(short(o)):"Held by "+esc(short(o)))+"</span></div>"+
         "<p>"+esc(s.def.blurb)+"</p><dl><dt>Capital</dt><dd>"+esc(s.def.capital)+"</dd><dt>People</dt><dd>"+esc(s.def.pop)+"</dd><dt>Radius</dt><dd>"+U.fmtDist(s.R)+"</dd></dl>";
-      if(battle)h+="<p><b>"+esc(short(st.sideRace[0]))+"</b> are attacking. The battle is "+U.fmtDist(s.R*U.ALT)+" above "+esc(s.def.capital)+".</p><div class=\"row\"><button data-act=\"watch\" class=\"primary\">⚔ Watch the battle</button><button data-act=\"orbit\">Orbit</button></div>";
+      if(battle)h+="<p><b>"+esc(short(st.sideRace[0]))+"</b> are attacking. The battle is "+U.fmtDist(len(sub(origin,s.planet))-s.R)+" above "+esc(s.def.capital)+".</p><div class=\"row\"><button data-act=\"watch\" class=\"primary\">⚔ Watch the battle</button><button data-act=\"orbit\">Orbit</button></div>";
       else h+="<div class=\"row\"><button data-act=\"invade\" class=\"primary\">"+(chooser?"Cancel":"⚔ Send a fleet")+"</button><button data-act=\"orbit\">Orbit</button></div>";
       if(chooser&&!battle)h+="<div class=\"eyebrow\" style=\"margin-top:10px\">Who jumps for "+esc(s.name)+"?</div><div class=\"fleets\">"+H.RACE_DEFS.map((r,i)=>i===o?"":"<button data-act=\"fleet\" data-r=\""+i+"\">"+H.fleetEmblem(i,20)+"<span>"+esc(short(i))+"</span></button>").join("")+"</div>";
       h+="<div class=\"eyebrow\" style=\"margin-top:12px\">Fly down to a city</div><div class=\"row cities\">"+s.cities.map((c,i)=>"<button data-act=\"city\" data-c=\""+i+"\">"+(c.capital?"★ ":"")+esc(c.name)+"</button>").join("")+"</div>";

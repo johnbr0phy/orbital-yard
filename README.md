@@ -110,10 +110,16 @@ and copied battle links preserve the original draw.
 At 1×, watch the surface around 11 seconds. Regions light up in sequence
 before the beams reach the fleet. More regions join in on later volleys.
 
-[Watch Eclipse arrive](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=48,16,7,9,-1,-1,1).
-At 1×, look for a burning wreck around 33 seconds and the jump around 47.
+[Watch Eclipse arrive](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=124,16,7,9,-1,-1,1).
+At 1×, look for the jump around 48 seconds.
 In a random war, one in ten draws gives Eclipse a chance to join. The fleets
 must still be closely matched after heavy losses, with room for its arrival.
+
+Some wars begin in low orbit. On a world with air, try taking the helm,
+cruising toward the horizon and pulling up as the heat rises. Air gets denser
+with depth. A fast dive can cost you the hull. A shallow pass lets you climb
+back into space and cool down. Wreckage falls under gravity and can break
+apart under pressure. The camera stays with the battle.
 
 [Watch the flight deck](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=1101,48,5,6,-1,-1).
 Look for the second wing around 14–19 seconds. Fighters held aboard a
