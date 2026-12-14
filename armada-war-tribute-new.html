@@ -340,13 +340,11 @@ body.bcAllied #bcTicker{top:78px}
 #bcPlan b{display:block;font:600 11px "IBM Plex Mono",monospace;letter-spacing:.2em;text-transform:uppercase;color:#aebfcb;margin-bottom:6px}
 #bcPlan p{margin:0;font:600 clamp(15px,2.1vw,22px)/1.35 "Saira Condensed",system-ui;letter-spacing:.02em;text-shadow:0 2px 10px #000,0 0 3px #000}
 #bcPlan p+p{margin-top:6px;font:500 13px/1.4 system-ui;color:#cfdae1}
-#bcObjective{position:fixed;left:20px;top:140px;z-index:6;font:600 10px "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:#d7e1e7;background:#0b1218b8;padding:5px 9px;border-radius:3px;pointer-events:none;max-width:220px}
-#bcObjective:empty{display:none}
 #bcTags{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
 .bcTag{position:absolute;left:0;top:0;font:600 10px "IBM Plex Mono",monospace;letter-spacing:.08em;color:var(--c);text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap;transform:translate(-50%,-100%);will-change:transform}
 .bcTag.flag{font-size:11px}
 .bcIcon.flag::before{content:"⚑";margin-right:2px;font-size:10px}
-body.replaying #bcTags,body.replaying #bcPlan,body.replaying #bcObjective,body.ending #bcTags,body.ending #bcObjective,body.menu-start #bcTags,body.menu-start #bcPlan,body.menu-start #bcObjective,body.piloting #bcPlan{display:none}
+body.replaying #bcTags,body.replaying #bcPlan,body.ending #bcTags,body.menu-start #bcTags,body.menu-start #bcPlan,body.piloting #bcPlan{display:none}
 #bcMomentum{position:fixed;left:20px;top:78px;z-index:6;width:150px;height:38px;border-radius:4px;opacity:.85;box-shadow:0 0 0 1px #0007;pointer-events:none}
 #bcMomentumLabel{position:fixed;left:20px;top:120px;z-index:6;font:10px system-ui;letter-spacing:.1em;color:#b8c6cf;text-transform:uppercase;pointer-events:none}
 #bcSpeed{position:fixed;right:16px;bottom:70px;z-index:9;display:flex;align-items:center;gap:3px;padding:5px;background:#14202cf2;border:1px solid #516371;border-radius:10px;font:12px system-ui;color:#dce5ec}
@@ -465,7 +463,7 @@ body:not(.menu-start) #brand{display:none}
 #bar .optionActions button,#bar .optionActions #bRand{grid-column:auto;min-height:40px}
 body.menu-start #quickBar,body.piloting #quickBar{display:none}
 body.intro #quickBar{opacity:0;pointer-events:none}
-body:not(.battle-details) #bcFeed,body:not(.battle-details) #bcTicker,body:not(.battle-details) #bcCaption,body:not(.battle-details) #bcPlan,body:not(.battle-details) #bcObjective,body:not(.battle-details) #bcTags,body:not(.battle-details) #bcMomentum,body:not(.battle-details) #bcMomentumLabel,body:not(.battle-details) #bcReplayChip,body:not(.battle-details) .bcIcons,body:not(.battle-details) .bcAlly{display:none!important}
+body:not(.battle-details) #bcFeed,body:not(.battle-details) #bcTicker,body:not(.battle-details) #bcCaption,body:not(.battle-details) #bcPlan,body:not(.battle-details) #bcTags,body:not(.battle-details) #bcMomentum,body:not(.battle-details) #bcMomentumLabel,body:not(.battle-details) #bcReplayChip,body:not(.battle-details) .bcIcons,body:not(.battle-details) .bcAlly{display:none!important}
 #bcTop{top:calc(20px + env(safe-area-inset-top));width:min(540px,calc(100vw - 32px));grid-template-columns:1fr 96px 1fr;gap:14px;background:#0b121bc9;padding:10px 16px;box-sizing:border-box;border-radius:10px}
 .bcSide{flex-wrap:nowrap;gap:7px}.bcSide b{font:600 12px system-ui;letter-spacing:0;text-transform:none}.bcSide b.long{font-size:11px;letter-spacing:0}.bcCount{font:600 15px system-ui}.bcBar{height:4px;border-radius:2px}.bcBar em{display:none}.bcBar{grid-column:auto;order:0}
 body.battle-details .bcSide{flex-wrap:wrap}
@@ -604,7 +602,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
   .warMenuChoices .total-war-link{flex-wrap:wrap;gap:3px}
 }
 </style>
-<link rel="stylesheet" href="assets/tribute/launch.css">
+<link rel="stylesheet" href="assets/tribute/launch.css?v=missions-1">
 <link rel="icon" href="assets/tribute/orbit.svg">
 </head>
 <body class="menu-start">
@@ -651,12 +649,14 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 
 <div id="cockpitHud" hidden><div class="cockpitBeam"></div><button id="helmLeave">Autopilot · Esc</button><div class="crosshair">┼</div><canvas id="flightInstruments" aria-label="Flight attitude and target bearing"></canvas><div id="flightReadouts"></div><div id="flightTarget"></div><canvas id="helmPortrait" width="520" height="300" aria-label="Your captain reacting on the bridge"></canvas><div id="flightStatus">At the helm</div><div class="flightHelp">Drag sky to steer · W/S throttle · A/D yaw · ↑/↓ pitch · Q/E roll · Hold Z drift · Shift boost · C cruise · X brake · T target · Space fire · Esc autopilot</div><div id="flightTouch"><button data-flight="w" aria-label="Increase throttle">Faster</button><button data-flight="s" aria-label="Decrease throttle">Slower</button><button data-flight="a" aria-label="Turn left">←</button><button data-flight="d" aria-label="Turn right">→</button><button data-flight="arrowup" aria-label="Pitch up">↑</button><button data-flight="arrowdown" aria-label="Pitch down">↓</button><button data-flight="q" aria-label="Roll left">Roll left</button><button data-flight="e" aria-label="Roll right">Roll right</button><button data-flight="z" aria-label="Inertial drift">Drift</button><button data-flight="shift" aria-label="Boost">Boost</button><button data-flight="x" aria-label="Brake">Brake</button><button id="flightCruise">Cruise</button><button id="flightNext">Target</button><button data-flight=" " aria-label="Fire">Fire</button><button id="flightExit">Autopilot</button></div></div>
 <div id="card" aria-label="Ship and crew"></div>
-<div id="bcTop" aria-live="off"></div>
+<div id="bcTop" aria-live="off">
+  <div id="bcScore"></div>
+  <div id="bcObjective" hidden></div>
+</div>
 <div id="bcFeed" aria-live="polite" aria-label="Kill feed"></div>
 <div id="bcTicker" aria-live="polite"></div>
 <div id="bcCaption"></div>
 <div id="bcPlan" aria-live="polite"></div>
-<div id="bcObjective" aria-live="off"></div>
 <div id="bcTags" aria-hidden="true"></div>
 <canvas id="bcMomentum" width="300" height="76" aria-label="Momentum over time"></canvas><div id="bcMomentumLabel">Momentum</div>
 
@@ -699,13 +699,26 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
   <fieldset class="sizes"><legend>Ships per side</legend>
     <button type="button" data-n="50">50</button><button type="button" data-n="100">100</button><button type="button" data-n="150">150</button><button type="button" data-n="300">300</button><button type="button" data-n="600">600</button>
   </fieldset>
+  <div class="missionPick">
+    <label for="missionKind">Mission</label>
+    <select id="missionKind">
+      <option value="">Random mission</option>
+      <option value="ANNIHILATE">Last fleet standing</option>
+      <option value="FLAGSHIP">Destroy the flagship</option>
+      <option value="STATION">Hold the station</option>
+      <option value="CONVOY0">First fleet convoy</option>
+      <option value="CONVOY1">Second fleet convoy</option>
+    </select>
+    <p id="missionHint" aria-live="polite"></p>
+  </div>
   <fieldset class="launchSeat">
     <legend>Join the battle</legend>
     <label><input type="radio" name="seat" value="-1" id="seatWatch" checked>Watch</label>
     <label><input type="radio" name="seat" value="0" id="seatA">Fly first fleet</label>
     <label><input type="radio" name="seat" value="1" id="seatB">Fly second fleet</label>
   </fieldset>
-  <details id="pickMore"><summary>Allies &amp; predictions</summary>
+  <details id="pickMore"><summary>Battle plans, allies &amp; predictions</summary>
+    <div class="cols"><label class="ally" for="planA">First fleet opening<select id="planA"></select></label><label class="ally" for="planB">Second fleet opening<select id="planB"></select></label></div>
     <div class="cols"><label class="ally" for="allyA">First fleet ally<select id="allyA"></select></label><label class="ally" for="allyB">Second fleet ally<select id="allyB"></select></label></div>
     <div class="call" role="group" aria-label="Predict the winner"><span>Winner</span><button type="button" data-call="0">First</button><button type="button" data-call="1">Second</button><button type="button" data-call="-1" class="on">No prediction</button><span id="pickOdds"></span></div>
     <button id="pickFate" type="button">Surprise me</button>
@@ -715,7 +728,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="armada-systems-new.js?v=muted-worlds-1"></script>
 <script src="armada-universe-new.js?v=city-blocks-3"></script>
 <script src="armada-crew-new.js?v=action-interiors-1"></script>
-<script src="armada-battle-ai-new.js?v=flank-stations-2"></script>
+<script src="armada-battle-ai-new.js?v=missions-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
 <script src="armada-post-new.js?v=orbital-light-2"></script>
 <script src="armada-broadcast-new.js?v=tribute-polish-1"></script>
@@ -16935,7 +16948,7 @@ function boardWhenReady(){
   if(winner!=null||sel!=null||watchMode!=="action"||pilotId!=null){boardingSide=-1;return;}
   if(replayState||battleMenuOpen())return;
   const ready=s=>s.side===boardingSide&&s.arr&&s.vao&&!s.grace&&!s.dead&&!s.disabled;
-  const ship=ships.find(s=>ready(s)&&!s.hulls)||ships.find(ready);
+  const ship=ships.find(s=>ready(s)&&!s.hulls&&!s.convoy)||ships.find(s=>ready(s)&&!s.convoy)||ships.find(ready);
   if(!ship)return;
   boardingSide=-1;
   select(ship.id,false);setWatchView("fly");
@@ -16943,11 +16956,38 @@ function boardWhenReady(){
 function selectedSeat(){
   return document.getElementById("seatA").checked?0:document.getElementById("seatB").checked?1:-1;
 }
+// Only store explicit choices. Automatic plans and objectives use the seed.
+const PLAN_NAMES={PINCER:"Pincer",AMBUSH:"Ambush",HOLD:"Hold the line",RAID:"Hit and run",DECAPITATE:"Strike the flagship",SIEGE:"Siege"};
+const MISSION_HINTS={
+  ANNIHILATE:"Eliminate the opposing fleet.",
+  FLAGSHIP:"Destroy the enemy flagship before yours falls.",
+  STATION:"Build a lead inside the control zone. First to 90 points wins.",
+  CONVOY0:"The first fleet must get half its convoy to the jump point.",
+  CONVOY1:"The second fleet must get half its convoy to the jump point."
+};
+function battleOrders(objective,plans,escort){
+  const mission=["ANNIHILATE","FLAGSHIP","STATION","CONVOY"].includes(objective)?objective:null;
+  const pair=[0,1].map(i=>ArmadaBattleAI.PLANS.includes(plans?.[i])?plans[i]:null);
+  if(!mission&&!pair.some(Boolean))return null;
+  return {objective:mission,plans:pair,convoySide:mission==="CONVOY"&&(escort===0||escort===1)?escort:null};
+}
+function selectedOrders(){
+  const key=document.getElementById("missionKind").value;
+  const convoy=key==="CONVOY0"||key==="CONVOY1";
+  return battleOrders(convoy?"CONVOY":key,["planA","planB"].map(id=>document.getElementById(id).value),convoy?+key.slice(-1):null);
+}
+function orderQuery(force){
+  if(!force)return "";
+  let suffix=force.objective?"&objective="+force.objective:"";
+  if(force.convoySide!=null)suffix+="&escort="+(force.convoySide+1);
+  if(force.plans?.some(Boolean))suffix+="&plan="+force.plans.join(",");
+  return suffix;
+}
 function readDeal(value){
   if(!/^\d{1,10},\d{1,3},-?\d{1,2},-?\d{1,2},-?\d{1,2},-?\d{1,2}(?:,\d{1,2})?$/.test(value))return null;
   const [seed,size,...slots]=value.split(",").map(Number);
   if(seed>0xffffffff||size<1||size>600||slots.some((v,i)=>v<(i<2?-1:-2)||v>=RACE_DEFS.length))return null;
-  return {seed:seed|0,size,main:slots.slice(0,2),allies:slots.slice(2,4),world:slots[4]};
+  return {seed:seed|0,size,main:slots.slice(0,2),allies:slots.slice(2,4),world:slots[4],force:storyForce};
 }
 function dealCode(deal){
   const code=[deal.seed>>>0,deal.size,...deal.main,...deal.allies];
@@ -16963,7 +17003,7 @@ function playDeal(deal){
 }
 async function copyDeal(button){
   if(!currentDeal)return;
-  const url=location.origin+location.pathname+"?battle="+dealCode(currentDeal);
+  const url=location.origin+location.pathname+"?battle="+dealCode(currentDeal)+orderQuery(currentDeal.force);
   try{
     await navigator.clipboard.writeText(url);
     const label=button.textContent;
@@ -16995,7 +17035,7 @@ function forgeProgress(reset=false){
   document.getElementById("musterCount").textContent=forged+" / "+total;
 }
 
-function startWar(fresh,seat=-1,rematch=null){
+function startWar(fresh,seat=-1,rematch=null,orders=storyForce){
   boardingSide=seat;
   closeOptions();closeHelp();dismissWorldPanel();cancelBattleInput();
   document.getElementById("warMenu").hidden=true;document.body.classList.remove("menu-start");
@@ -17013,7 +17053,7 @@ function startWar(fresh,seat=-1,rematch=null){
   ships=[];beams=[];flashes=[];squads=[];streaks=[];
   bcReset();bc.prediction=bc.pendingCall!=null&&bc.pendingCall>=0?bc.pendingCall:null;bc.pendingCall=null;
   if(fresh)warSeed=(Math.random()*4294967296)|0;
-  currentDeal={seed:warSeed,size:perFleet,seat,practice:!!rematch,world:rematch?.world,main:pickMain.slice(),allies:pickAlly.slice()};
+  currentDeal={seed:warSeed,size:perFleet,seat,practice:!!rematch,force:rematch?rematch.force:orders,world:rematch?.world,main:pickMain.slice(),allies:pickAlly.slice()};
   const R=mulberry32(warSeed|0);
   battleAI.reset(warSeed);combatRandom=ArmadaBattleAI.random(warSeed^0xC0BA7);debrisRandom=ArmadaBattleAI.random(warSeed^0xDEB215);
   storyRandom=ArmadaBattleAI.random(warSeed^0x5709E);escaped=[0,0];pods=[];tows=[];winReason=null;ramHits.clear();battleAI.story.host=STORY_HOST;
@@ -17151,7 +17191,7 @@ function startWar(fresh,seat=-1,rematch=null){
   }
   counts=[built[0],built[1]];
   spawned=[built[0],built[1]];
-  battleAI.story.setup({ships,squads,sideRace,field:starSystem?.field||null,force:storyForce});
+  battleAI.story.setup({ships,squads,sideRace,field:starSystem?.field||null,force:currentDeal.force});
   forgeProgress(true);
   ensureWorkers();
   postForgeJobs(jobs);
@@ -19294,7 +19334,12 @@ function kill(t,now){
    Everything here is simulation: seeded, stepped with the war clock. */
 let escaped=[0,0],pods=[],tows=[],storyRandom=ArmadaBattleAI.random(3),winReason=null;
 // Forced plans / objective for review and tests: ?plan=PINCER,HOLD&objective=STATION
-let storyForce=(()=>{try{const q=new URLSearchParams(location.search),p=q.get("plan"),o=q.get("objective");return p||o?{plans:p?p.toUpperCase().split(","):null,objective:o?o.toUpperCase():null}:null;}catch(e){return null;}})();
+let storyForce=(()=>{
+  try{
+    const q=new URLSearchParams(location.search);
+    return battleOrders(q.get("objective")?.toUpperCase(),q.get("plan")?.toUpperCase().split(","),Number(q.get("escort"))-1);
+  }catch{return null;}
+})();
 const VICTORY_LINE={annihilation:"HOLDS THE SKY",withdrawal:"HOLDS THE SKY",flagship:"TAKES THE FLAGSHIP",convoy:"WINS THE CONVOY RUN",station:"HOLDS THE STATION"};
 function declareWinner(side,reason,now){
   if(winner!=null)return;
@@ -19315,7 +19360,8 @@ function declareWinner(side,reason,now){
 }
 // Leave the battle alive: the fleet's arrival effect in reverse, or off the edge.
 function leaveBattle(s,now,how){
-  if(!s||s.dead||!s.vao||s.id===pilotId||!s.convoyHome)return false;
+  if(!s||s.dead||!s.vao||!s.convoyHome)return false;
+  if(s.id===pilotId)leaveHelm();
   // Only a convoy completing its explicit delivery objective may depart.
   // Fleets without a jump drive have to actually reach the edge of the field.
   if(how==="edge"&&Math.hypot(s.x,s.z)<6500)return false;
@@ -21525,12 +21571,21 @@ document.getElementById("menuCosmos").addEventListener("click",()=>{
 
 document.getElementById("pickBack").addEventListener("click",()=>closePicker());
 document.getElementById("pick").addEventListener("click",e=>{if(e.target.id==="pick")closePicker();});
+for(const id of ["planA","planB"]){
+  const el=document.getElementById(id);
+  for(const [value,name] of Object.entries({"":"Admiral’s choice",...PLAN_NAMES})){
+    const opt=document.createElement("option");opt.value=value;opt.textContent=name;el.appendChild(opt);
+  }
+}
+document.getElementById("missionKind").addEventListener("change",e=>{
+  document.getElementById("missionHint").textContent=MISSION_HINTS[e.target.value]||"";
+});
 let pickCall=-1;
 for(const b of document.querySelectorAll("#pick [data-call]"))b.addEventListener("click",()=>{pickCall=+b.dataset.call;for(const x of document.querySelectorAll("#pick [data-call]"))x.classList.toggle("on",x===b);});
 document.getElementById("pickGo").addEventListener("click",()=>{
   document.getElementById("pick").classList.remove("on");
   bc.pendingCall=pickCall;
-  startWar(true,selectedSeat());
+  startWar(true,selectedSeat(),null,selectedOrders());
 });
 document.getElementById("pickFate").addEventListener("click",()=>randomWar());
 function toast(t){
@@ -22373,7 +22428,7 @@ function scoreCounts(){
 }
 function updateHud(wall,now){
   if(!bc.log||wall-bc.hudAt<.12)return;bc.hudAt=wall;
-  const top=document.getElementById("bcTop");if(!top)return;
+  const top=document.getElementById("bcScore");if(!top)return;
   const T=now-warT0,str=objectiveStrength(BC.strength(ships,s=>s.vao&&T-s.delay>=0)),total=str[0]+str[1],share=total?str[0]/total:.5;
   const {alive,allyAlive,allyInbound}=scoreCounts(),caps=[[],[]];
   for(const s of ships){
@@ -22427,15 +22482,21 @@ function updatePlanCard(now){
   if(el.dataset.h!==html){el.dataset.h=html;el.innerHTML=html;}
   el.classList.toggle("on",!!show&&T>.4&&T<8.2);
 }
-function updateObjectiveChip(now){
-  const el=document.getElementById("bcObjective"),st=battleAI.story;if(!el||!st.ready)return;
-  const o=st.objective;let t="";
-  if(o&&!replayState){
-    if(o.kind==="FLAGSHIP"){const f=[0,1].map(i=>ships[st.sides[i].flag]);t="Objective · kill the flagship"+(f[0]&&f[1]&&!f[0].dead&&!f[1].dead?" · "+SIDE_SHAPE[0]+" "+pct(f[0])+" "+SIDE_SHAPE[1]+" "+pct(f[1]):"");}
-    else if(o.kind==="CONVOY")t="Objective · convoy "+SIDE_SHAPE[o.side]+" · "+o.saved+"/"+o.need+" through · "+o.lost+" lost";
-    else if(o.kind==="STATION")t="Objective · hold the station · "+SIDE_SHAPE[0]+" "+Math.round(o.progress[0])+" "+SIDE_SHAPE[1]+" "+Math.round(o.progress[1])+" / 90";
-    else t="Objective · last fleet flying";
+function missionStatus(st){
+  const o=st.objective;
+  if(o.kind==="FLAGSHIP"){
+    const hp=st.sides.map(x=>{const f=ships[x.flag];return f&&!f.dead?pct(f):"0%";});
+    return "Flagships   ▲ "+hp[0]+"   ◆ "+hp[1];
   }
+  if(o.kind==="CONVOY")return SIDE_SHAPE[o.side]+" Convoy · "+o.saved+"/"+o.need+" safe · "+o.lost+" lost";
+  if(o.kind==="STATION")return "Station · ▲ "+Math.floor(o.progress[0])+"   ◆ "+Math.floor(o.progress[1])+"  / 90";
+  return "Last fleet standing";
+}
+function updateObjectiveChip(now){
+  const el=document.getElementById("bcObjective"),st=battleAI.story;
+  el.hidden=!st.ready||!st.objective||!!replayState||!Number.isFinite(warT0)||winner!=null;
+  if(el.hidden)return;
+  const t=missionStatus(st);
   if(el.textContent!==t)el.textContent=t;
 }
 // Floating tags over what the viewer should be able to find: aces, the two
@@ -23005,7 +23066,8 @@ function bcReset(){
   if(replayState){replayRestore();replayState=null;document.body.classList.remove("replaying");}
   warClock.setRate(1);warClock.slowT=-1;syncPauseButton();
   hideEndCard();
-  const top=document.getElementById("bcTop");if(top)top.dataset.frame="";
+  const top=document.getElementById("bcScore");if(top)top.dataset.frame="";
+  document.getElementById("bcObjective").hidden=true;
 }
 // The opening war and "next war": fate deals both fleets and both allies.
 function spectacleWar(fresh){
@@ -23857,7 +23919,7 @@ syncAudioSliders();
 // An explicit battle link or capture request bypasses the title.
 if(typeof navigator!=="undefined"&&navigator.userAgent&&!/[?&]bench=1/.test(location.search)){
   const linked=readDeal(new URLSearchParams(location.search).get("battle"));
-  if(linked)playDeal(linked);
+  if(linked){storyForce=null;playDeal(linked);}
   else if(/[?&]autostart=1/.test(location.search))spectacleWar(false);
 }
 requestAnimationFrame(frame);

@@ -893,8 +893,15 @@
       const forced=env.force&&env.force.objective;if(forced&&OBJECTIVES.some(o=>o[0]===forced))kind=forced;
       const o={kind,side:-1,ids:[],point:null,progress:[0,0],saved:0,lost:0,need:0,done:false};
       if(kind==='CONVOY'){
-        const side=r()<.5?0:1,dir=side?-1:1;
+        const draw=r()<.5?0:1,side=env.force?.convoySide??draw,dir=side?-1:1;
         const pool=ships.filter(s=>s.side===side&&!s.hero&&!(s.hulls>0)&&s.band===1);
+        // A player can request a convoy even from a fleet with no escort class.
+        // Keep random battles unchanged, and keep the flagship on the field.
+        if(forced==='CONVOY'&&pool.length<3){
+          const reserves=ships.filter(s=>s.side===side&&!s.hero&&s.id!==this.sides[side].flag&&!pool.includes(s));
+          reserves.sort((a,b)=>a.hulls-b.hulls||a.id-b.id);
+          pool.push(...reserves.slice(0,4-pool.length));
+        }
         const ids=[];for(let i=0;i<pool.length&&ids.length<4;i+=Math.max(1,Math.floor(pool.length/4)))ids.push(pool[i].id);
         if(ids.length<3){kind='ANNIHILATE';o.kind=kind;}
         else{o.side=side;o.ids=ids;o.need=Math.ceil(ids.length/2);o.point=[dir*2600,0,(r()<.5?-1:1)*(5200+r()*1400)];

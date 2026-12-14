@@ -97,3 +97,14 @@ body:not(.battle-details) #toast{top:calc(85px + env(safe-area-inset-top));max-w
 @media(max-height:500px){body:not(.battle-details) #toast{top:64px}}
 .soundCheck{display:flex;align-items:center;gap:12px;color:#bfd4e4;font:13px/1.4 system-ui}
 #bar #soundTest{flex:none;min-height:44px;font:600 14px system-ui;letter-spacing:0;background:#ffc16d;color:#08131e;border:0;border-radius:5px;opacity:1}
+
+/* Mission setup and live score */
+#pick .missionPick{margin-top:16px;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:16px}
+#pick .missionPick label{margin:0;color:#abbfd1;font:14px system-ui;letter-spacing:0}
+#pick .missionPick select,#pickMore .ally select{font:16px system-ui;min-height:44px}
+#missionHint{grid-column:1/-1;margin:6px 0 0;color:#b3c8da;font:13px/1.4 system-ui}
+#missionHint:empty{display:none}
+#bcScore{display:contents}
+#bcObjective{position:absolute;left:50%;top:100%;transform:translateX(-50%);width:max-content;max-width:100%;box-sizing:border-box;border:1px solid #aecdea38;border-top:0;border-radius:0 0 9px 9px;background:#07111de8;color:#fbd49b;padding:6px 15px;font:550 12px system-ui;font-variant-numeric:tabular-nums;letter-spacing:.015em;text-align:center;white-space:pre}
+body.piloting #bcObjective,body.away #bcObjective{display:none}
+body.battle-details #bcTicker{top:calc(134px + env(safe-area-inset-top))}
