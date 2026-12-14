@@ -204,3 +204,18 @@ test('squad framing keeps nearby wingmates on screen without following a distant
   assert.deepEqual(Array.from(result),['1,2,3',true,true,true]);
  }
 });
+
+test('a distant loss releases the chase to a live opponent ahead',()=>{
+  const b=scene();
+  assert.ok(b.run(`(()=>{
+    warT0=-100;updateActionCamera(20,0);
+    const a=actionCamera,s=ships[2],d=ships[6],next=ships[5];d.x=1500;
+    cinemaStart(a,{kind:'chase',subject:2,partner:6},ships,20);
+    d.dead=true;d.deadT=20;
+    const f=[-Math.cos(a.az)*Math.cos(a.el),-Math.sin(a.el),-Math.sin(a.az)*Math.cos(a.el)];
+    [next.x,next.y,next.z]=V.add([s.x,s.y,s.z],V.mul(f,700));
+    beams=[{from:s.id,target:next.id,t0:21.45,life:.42,coherent:true}];
+    a.clock+=1.5;updateActionCamera(21.5,.033);
+    return !a.payoff&&a.partner===next.id;
+  })()`));
+});

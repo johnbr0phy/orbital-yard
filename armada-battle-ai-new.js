@@ -452,6 +452,12 @@
         return a.plan={goal:this.avoidField(s,goal),boost:1.2,mode:'SEARCH',target:a.target,
           reason:a.reason,recovering:true,slot:null,orbit:null,station:false};
       }
+      // A flight call changes navigation, never the sensors or firing rules.
+      if(!capital&&sq?.fm?.call&&!warning&&!s.routing&&!s.reliefGoal&&!a.response&&!s.vendetta&&
+        (!order||order.kind==='GUARD')&&mode!=='EVADE'&&!(mode==='RETREAT'&&(s.hp<s.hpMax*.45||a.fear>.7))){
+        const flight=this.flightPlan(s,sq.fm,now,c);
+        if(flight)return a.plan=flight;
+      }
       if(order&&a.orderKind===order.kind&&!warning){
         const kind=order.kind,dir=s.side?-1:1;
         if(kind==='ROUT'){goal=order.point?order.point.slice():[s.x-dir*600,s.y,s.z];boost=1.3;mode='ROUT';}
@@ -584,7 +590,8 @@
       // carrying the slot round its arc), corrected by the pilot toward the slot. The correction
       // along the heading is floored, so a wingman ahead of its slot eases off; it never turns round.
       // The slot moves along the leader's track at the leader's pace.
-      const sv=lead.v||0,fx=p0[4],fz=p0[5],svx=fx*sv,svz=fz*sv;
+      let sv=lead.v||0;
+      const fx=p0[4],fz=p0[5],svx=fx*sv,svz=fz*sv;
       const rx=p[0]-s.x,rz=p[2]-s.z,along=rx*fx+rz*fz,side=-rx*fz+rz*fx,off=Math.hypot(rx,rz);
       const k=(.12+.18*h.reform)*(off>p[3]*1.5?1.6:1),spd=s.spd||20,top=s.spdMax||spd*1.3;
       // Far from the slot: fly an intercept on where it will be, at full pace, and ignore its turns.
@@ -600,6 +607,12 @@
         const want=clamp(sv+(.25+.25*h.reform)*off,spd*.35,Math.min(top,Math.max(sv*1.6,spd*.7)));
         return {goal:[s.x+dx/dn*reach,p[1],s.z+dz/dn*reach],point:p,along,off,want,spacing:p[3],reform:h.reform,far:true};
       }
+      // Wheel with the leader. The outer rank has a longer arc to fly (v = ωr).
+      // Lead the turn by part of the stick response so the bank travels down
+      // the line before a large slot error develops. Leave wide rejoins alone.
+      const wheel=!s.gunboat&&!capital(s)&&s.slen<120&&lead.slen<120&&fm.phase!=='BREAK'
+        ?clamp(lead.yawV||0,-fm.turnCap,fm.turnCap)*clamp(2.5-off/p[3]) : 0;
+      sv-=clamp(wheel*p0[6],-sv*.30,sv*.30);
       // Easing off to let the slot come back is for small corrections; a real rejoin is flown at pace, as an arc.
       // Ahead of its slot, a wingman drops right back and lets the formation come to it.
       // A big hull (80 m or more) turns only with way on, so it never eases off below four-fifths of the formation's pace.
@@ -613,9 +626,9 @@
       const va=clamp(sv+corr,floor,Math.min(top,Math.max(sv*1.45+spd*.1,spd*.5))),lmax=va*(off<p[3]*1.2?.35:.7),vl=clamp(side*k,-lmax,lmax);
       // Each pilot's own slow wander on the line: a squadron never flies as one autopilot.
       const wander=(.044+.061*(1-this.hand(lead).tight))*Math.sin(now*(.4+.5*h.breath)+h.ph[4]);
-      const reach=Math.max(60,(s.slen||20)*2,va*1.2),ang=Math.atan2(vl,va)+wander;
+      const reach=Math.max(60,(s.slen||20)*2,va*1.2),ang=Math.atan2(vl,va)+wander+wheel*(.5+h.smooth);
       const gx=Math.cos(ang)*fx-Math.sin(ang)*fz,gz=Math.sin(ang)*fx+Math.cos(ang)*fz;
-      return {goal:[s.x+gx*reach,p[1],s.z+gz*reach],point:p,along,off,want:Math.min(top,Math.hypot(va,vl)),spacing:p[3],reform:h.reform};
+      return {goal:[s.x+gx*reach,p[1],s.z+gz*reach],point:p,along,off,wheel,want:Math.min(top,Math.hypot(va,vl)),spacing:p[3],reform:h.reform};
     }
     // Pass around rocks and moons: if the leg to the goal clips one, fly to a
     // point on its near flank first. Only the first obstruction ahead counts.
@@ -774,7 +787,7 @@
     describe(s) {
       const a=this.seedShip(s);
       return {traits:{...a.traits},budget:a.budget.slice(),fear:a.fear,confidence:a.confidence,
-        action:a.action,reason:a.reason,contacts:a.contacts.size,visible:[...a.contacts.values()].filter(c=>c.direct).length,sensors:this.senses(s)};
+        action:a.plan?.manoeuvre?a.plan.mode:a.action,reason:a.plan?.manoeuvre?a.plan.reason:a.reason,contacts:a.contacts.size,visible:[...a.contacts.values()].filter(c=>c.direct).length,sensors:this.senses(s)};
     }
   }
   /* ------------------------------- doctrine -------------------------------
@@ -1684,19 +1697,102 @@
       const log=a.goalLog||(a.goalLog=[]);log.push({t:+now.toFixed(2),from,to,why});if(log.length>16)log.shift();
     },
     /* ----- living formations ----- */
+    // Read the leader's local picture at the existing half-second muster.
+    // Keep a bearing for the whole pass: a crossing target must not flip the
+    // wings from port to starboard, or reset the second element's departure.
+    flightCall(sq,lead,now){
+      const fm=sq.fm,a=lead.ai,old=fm.call;
+      fm.call=null;
+      if(lead.gunboat||capital(lead)||lead.slen>=120||sq.state==='routing'||sq.rescue||sq.recovery||
+        lead.vendetta||a.response||a.order&&a.order.until>now&&a.order.kind!=='GUARD')return;
+      let friends=1,foes=0,anchor=null,mark=null,closest=null,best=Infinity;
+      for(const ally of a.friends){
+        if(!alive(ally))continue;
+        const gap=surface(lead,ally);
+        if(gap<1100)friends++;
+        if(!fm.n||!capital(ally)||gap>2400||now-(ally.hurtT??-Infinity)>4||ally.lastHit==null)continue;
+        const c=a.contacts.get(ally.lastHit);
+        if(!c||c.casualtyReport||now-c.seen>1.6||c.side===lead.side||surface(lead,c)>2600)continue;
+        if(!anchor||ally.hp/ally.hpMax<anchor.hp/anchor.hpMax){anchor=ally;mark=c;}
+      }
+      for(const c of a.contacts.values()){
+        if(c.casualtyReport||now-c.seen>1.6||c.side===lead.side)continue;
+        const t=this.byId.get(c.id);if(!t||!alive(t))continue;
+        const gap=surface(lead,c);
+        if(gap<1100)foes++;
+        if(gap<best){best=gap;closest=c;}
+      }
+      // A battered remnant fights through the nearest part of the ring.
+      // A single large foe or a rumour from a lost ship cannot start a stand.
+      const own=this.story.sides[lead.side],enemy=this.story.sides[1-lead.side];
+      const remnant=sq.lost>0&&own.center&&enemy.center&&own.center.n*2<=Math.min(own.alive0,enemy.center.n);
+      const surrounded=foes>=Math.max(3,friends*2);
+      const battered=sq.lost>0||now-(lead.hurtT??-Infinity)<4||a.pressure>1.5;
+      const stand=(remnant&&best<1500)||(surrounded&&battered);
+      const kind=stand?'stand':anchor?'intercept':null;
+      if(!kind)return;
+      if(stand){mark=closest;anchor=null;}
+      // Finish a committed turn if another ship briefly edges closer or
+      // several attackers trade hits on the same capital in quick succession.
+      if(old&&old.kind===kind&&old.anchor===anchor?.id&&old.lead===lead.id&&now-old.since<3){
+        const previous=a.contacts.get(old.target),t=this.byId.get(old.target);
+        if(previous&&!previous.casualtyReport&&now-previous.seen<1.6&&t&&alive(t)&&surface(lead,previous)<surface(lead,mark)+350)mark=previous;
+      }
+      const target=this.byId.get(mark.id);
+      if(!target||!alive(target))return;
+      if(old&&old.kind===kind&&old.target===mark.id&&old.anchor===anchor?.id&&old.lead===lead.id){
+        fm.call=old;return;
+      }
+      const h=this.hand(lead),dx=mark.x-lead.x,dz=mark.z-lead.z,n=Math.hypot(dx,dz)||1;
+      fm.call={kind,target:mark.id,anchor:anchor?.id,lead:lead.id,since:now,
+        ux:dx/n,uz:dz/n,hand:a.orbit,interval:1.3+h.react*1.5+.8*(1-h.tight),
+        width:clamp(fm.cruise*1.8,120,340)*GEOMETRY[h.geometry].r,
+        rise:h.geometry==='dive'?.85:h.geometry==='swarm'?.55:.28};
+    },
+    flightPlan(s,fm,now,current){
+      if(s.gunboat||s.slen>=120||s.hp<s.hpMax*.3||s.id!==fm.lead&&!fm.rank.has(s.id))return null;
+      const call=fm.call,a=s.ai,rank=s.id===fm.lead?0:1+fm.rank.get(s.id);
+      const mark=a.contacts.get(call.target),target=this.byId.get(call.target);
+      if(!mark||mark.casualtyReport||now-mark.seen>1.6||!target||!alive(target))return null;
+      if(call.anchor!=null){
+        const cap=this.byId.get(call.anchor);
+        if(!cap||!alive(cap)||now-(cap.hurtT??-Infinity)>4)return null;
+      }
+      const gap=surface(s,mark);
+      // Do not abandon a live pass for a distant call.
+      if(current&&current.id!==mark.id&&now-current.seen<1.5&&surface(s,current)<650&&gap>850)return null;
+      const stand=call.kind==='stand',wave=stand?0:rank>>1;
+      const delay=wave*call.interval-(now-call.since);
+      const wide=clamp(delay)*clamp((gap-850)/400);
+      // A pair cuts in first while the next pair banks high around it.
+      // Collapse each lane before the firing pocket; then the ordinary gun
+      // pass and the ship's own helm take over on the shared contact.
+      let side=call.hand;
+      if(rank)side=Math.sign(fm.offsets[rank-1][2])||side;
+      else if(stand&&fm.n)side=-Math.sign(fm.offsets[0][2])||side;
+      const spread=clamp((gap-320)/700),lane=side*Math.min(fm.d*(rank===0?.25:1+.3*rank),gap*.24)*spread;
+      const sweep=call.width*wide*call.hand+lane;
+      const age=now-mark.seen+Math.min(1.6,gap/Math.max(40,s.spdMax||s.spd||40)*.32);
+      const goal=[mark.x+(mark.vx||0)*age-call.uz*sweep,
+        mark.y+(mark.vy||0)*age+call.width*call.rise*wide+lane*.25,
+        mark.z+(mark.vz||0)*age+call.ux*sweep];
+      return {goal:this.avoidField(s,goal),mode:wide?'FLANK':'ATTACK',target:mark.id,boost:stand?1.3:1.18,
+        reason:stand?'Outnumbered. Breaking through together':wide?'Covering the first pair from above':'Intercepting the attack on a capital',
+        manoeuvre:call.kind,wave,wide,breakSide:stand?side:0,slot:null,station:false,orbit:null};
+    },
     formations(squads,now){
       const frame=Math.round(now*30);
       for(const sq of squads){
         if((frame+sq.id)%15!==0)continue;
         const members=[];for(const id of sq.mem){const m=this.byId.get(id);if(m&&alive(m)&&m.arr)members.push(m);}
         const fm=sq.fm||(sq.fm={phase:'FORM',since:now,calm:now,lead:-1,hdg:null});
-        if(!members.length){fm.lead=-1;continue;}
+        if(!members.length){fm.lead=-1;fm.call=null;continue;}
         const busy=m=>m.reliefGoal||m.ai?.order&&now<m.ai.order.until&&SOLO_ORDERS.has(m.ai.order.kind);
         const available=members.filter(m=>!busy(m));
         if(!available.length){
           const phase=sq.state==='routing'?'BREAK':'REFORM';
           if(fm.phase!==phase){fm.phase=phase;fm.since=now;}
-          fm.lead=-1;fm.calm=now;continue;
+          fm.lead=-1;fm.calm=now;fm.call=null;continue;
         }
         // Elect in roster order on each muster. A ship that jumped in early should
         // yield to its designated flight leader once that leader reaches the line.
@@ -1721,6 +1817,7 @@
           fm.turnCap=clamp(.35*slow*.9/Math.max(40,lat),.05,.35);
           fm.span=Math.max(Math.max(42,lens[lens.length-1]*3)*(1+.5*ranked.length),back/1.2);
         }
+        this.flightCall(sq,lead,now);
         // Only a fight at close quarters breaks a formation (or a rout): about half the squadron within
         // fighting range of its targets (the leader counts one and a half). Frigates fight as a line and do not break at all. A formation under long-range
         // fire keeps its shape; the pilot who is hit evades on their own and comes back.
@@ -1731,7 +1828,7 @@
           const r=600*GEOMETRY[h.geometry].r;let k=0;
           for(const m of ranked){
             const a=m.ai;if(!a||m.gunboat||capital(m)||!['ATTACK','FLANK','STRIKE','EVADE'].includes(a.plan?.mode))continue;
-            const c=a.contacts.get(a.target);if(c&&now-c.seen<2&&surface(m,c)<r)k++;
+            const c=a.contacts.get(a.plan.target);if(c&&now-c.seen<2&&surface(m,c)<r)k++;
           }
           engaged=k>=Math.ceil(ranked.length/2);
         }
@@ -1777,7 +1874,7 @@
       while(T.length>2&&top-T[1][3]>keep)T.shift();
       return T;
     },
-    /* A wingman's slot: [x, y, z, spacing, tangent x, tangent z]. It sits on the leader's own track,
+    /* A wingman's slot: [x, y, z, spacing, tangent x, tangent z, lateral offset]. It sits on the leader's own track,
        set back by the slot's depth, and out to the side of the track's direction there, so in a turn
        the squadron flows round the curve like lanes on a road. With no track yet (just formed), it
        hangs off the leader's heading. */
@@ -1805,7 +1902,7 @@
         if(w>0){let cx=lead.x-px,cz=lead.z-pz;const cn=Math.hypot(cx,cz);
           if(cn>1){cx/=cn;cz/=cn;px+=(lead.x-cx*back-px)*w;pz+=(lead.z-cz*back-pz)*w;py+=(lead.y-py)*w*.5;tx+=(cx-tx)*w;tz+=(cz-tz)*w;const t2=Math.hypot(tx,tz)||1;tx/=t2;tz/=t2;}}
       }else{tx=Math.cos(fm.hdg);tz=Math.sin(fm.hdg);px=lead.x-tx*back;py=lead.y;pz=lead.z-tz*back;}
-      return [px-tz*side,py+up,pz+tx*side,d,tx,tz];
+      return [px-tz*side,py+up,pz+tx*side,d,tx,tz,side];
     },
     /* ----- the helm: pilot filter and physics limits ----- */
     // Reaction delay: the stick sees the demanded point late, by the pilot's own delay. Only ever

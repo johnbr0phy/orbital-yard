@@ -38,3 +38,18 @@ test('a lethal hit walks moving fractures on the simulation clock and sends near
   assert.equal(b.run('flashes.filter(f=>f.c===2).length'),5);
   assert.ok(b.run('beams.length<=20&&wrecks.every(w=>!w.rupture)&&wrecks.length<=32'));
 });
+
+test('simultaneous losses keep the pending blasts while recycling ordinary shards',()=>{
+  const b=loadBattle();b.start(24,1,77,14);
+  const counts=b.run(`(()=>{
+    const cap=ships.find(s=>s.slen>400&&s.fragReady&&s.fragData[0].section),counts=[];
+    const fighter=ships.find(s=>s.slen<60&&s.fragData?.length);
+    for(const ship of [cap,cap,cap,fighter]){
+      spawnBreakup({...ship,destruction:'catastrophic'},10);
+      counts.push([debrisQueue.filter(w=>w.rupture).length,debrisQueue.length]);
+    }
+    return counts;
+  })()`);
+  assert.deepEqual(Array.from(counts,r=>r[0]),[4,8,12,12]);
+  assert.ok(counts.every(r=>r[1]<=64));
+});

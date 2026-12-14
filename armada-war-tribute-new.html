@@ -807,7 +807,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="assets/tribute/orbital-strike.js?v=3"></script>
 <script src="assets/tribute/orbital-light.js?v=1"></script>
 <script src="assets/tribute/flightdeck.js?v=banks-1"></script>
-<script src="armada-battle-ai-new.js?v=banks-1"></script>
+<script src="armada-battle-ai-new.js?v=flight-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
 <script src="armada-post-new.js?v=drive-heat-1"></script>
 <script src="armada-broadcast-new.js?v=tribute-polish-1"></script>
@@ -20803,7 +20803,7 @@ function fighterPassGoal(s,t,now){
     /* a hard break (66-80 degrees, by the pilot's overshoot) and a short extension (by their commitment):
        the next run comes in across the last one, never back down it, and just as soon */
     const hd=battleAI.hand(s),ext=1.2+.6*hd.commit;
-    const distance=Math.max(160,(s.v||s.spd)*ext),brk=s.yaw+(s.brkS||1)*(1.15+.25*hd.overshoot);
+    const distance=Math.max(160,(s.v||s.spd)*ext),brk=s.yaw+(s.ai?.plan?.breakSide||s.brkS||1)*(1.15+.25*hd.overshoot);
     s.passGoal=[s.x+Math.cos(brk)*distance,s.y+(s.vy||0)*ext,s.z+Math.sin(brk)*distance];
     s.passUntil=now+ext*battleAI.extendK(s);
     return s.passGoal;
@@ -21785,8 +21785,19 @@ function spawnBreakup(s,now){
   // Recycle ordinary debris first so a capital loss never removes a hulk.
   const reserve=s.fragReady&&fr[0].section?Math.min(DEBRIS_BREAKUP,fr.length):2;
   while(debrisQueue.length>64-reserve||wrecks.length+debrisQueue.length>DEBRIS_LIMIT-reserve){
-    const k=debrisQueue.length>64-reserve?-1:wrecks.findIndex(w=>!w.disabled);
-    const w=k<0?debrisQueue.shift()||wrecks.shift():wrecks.splice(k,1)[0];
+    // Sections waiting for their secondary blast go to the front of the
+    // upload queue. Preserve them on simultaneous kills by recycling plain
+    // shards first. In an all-section queue the oldest loss is at the back.
+    const k=debrisQueue.length>64-reserve?-1:wrecks.findIndex(w=>!w.disabled&&!w.rupture);
+    let w;
+    if(k>=0)w=wrecks.splice(k,1)[0];
+    else if(debrisQueue.length){
+      const shard=debrisQueue.findIndex(q=>!q.rupture);
+      w=shard<0?debrisQueue.pop():debrisQueue.splice(shard,1)[0];
+    }else{
+      const section=wrecks.findIndex(q=>!q.disabled);
+      w=wrecks.splice(Math.max(0,section),1)[0];
+    }
     if(w.vao){gl.deleteVertexArray(w.vao);gl.deleteBuffer(w.vbo);gl.deleteBuffer(w.ibo);if(w.ebo)gl.deleteBuffer(w.ebo);}
     w.gone=true;dustBurst(w.x,w.y,w.z,w.vx||0,w.vy||0,w.vz||0,3,now);
   }
@@ -22669,7 +22680,7 @@ function simStep(now,dt){
     let liningUp=false,passing=weaponProfile(s).fixed&&['ATTACK','FLANK'].includes(plan.mode)&&!plan.slot;
     if(passing){
       const target=ships[plan.target];
-      if(target&&!target.dead&&battleAI.fireable(s,target,now)&&gapTo(s,target)<1250){
+      if(!plan.wide&&target&&!target.dead&&battleAI.fireable(s,target,now)&&gapTo(s,target)<1250){
         goal=fighterPassGoal(s,target,now);liningUp=now>=(s.passUntil||0);
       }
     }
@@ -23990,7 +24001,7 @@ function updateActionCamera(now,dt){
       const occluded=!cinemaInteriorKind(a.kind)&&cinemaObstructed(a,[cam.ex,cam.ey,cam.ez],[a.cx,a.cy,a.cz],live,now);
       a.blocked=occluded?a.blocked+.65:0;
       const held=a.clock-a.started,quiet=cinemaHeat(s,now)+(partner?cinemaHeat(partner,now):0)<.1;
-      if(a.kind==='chase'&&held>1.3&&!a.payoff&&partner&&!partner.dead){
+      if(a.kind==='chase'&&held>1.3&&!a.payoff){
         // A pursuing pilot can change targets. Pan to a new exchange only if
         // it lies ahead, otherwise finish the shot without swinging around.
         const next=cinemaExchanges(live,now).get(s.id)?.other;

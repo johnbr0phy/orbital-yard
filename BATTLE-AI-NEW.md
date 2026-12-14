@@ -155,6 +155,13 @@ Each pilot then gets their own hand around the row, from a random stream seeded 
 - **Wingmen keep station on the slot's velocity**, corrected toward the slot. A wingman ahead of its slot eases off and never turns round for it; a hull of 80 m or more never eases below 0.8 of the formation's pace, because it turns only with way on. Near the slot a wingman flies at most 1.45× the formation's pace; one far off flies an intercept that slows as it arrives, at most 1.6× the formation's pace. A formation leader loiters at 0.8 of cruise on a circle at least the squadron's depth / 1.2 rad.
 - **A pilot hit, evading an ion lock, on its own order** (a ram, a tow, a rescue of pods), on a vendetta, in its own fight or flight, or breaking away to cover a damaged friend leaves the formation. It rejoins afterwards.
 
+### Fighter turns and counterattacks
+
+- In a turn, the outside wing adds speed and the inside wing eases off. Each fighter anticipates part of its own steering delay. Distant wingmen keep flying their rejoin.
+- If a nearby capital takes a hit, a flight that can see the attacker can intercept in pairs. The first pair cuts in while successive pairs take a higher, wider line. The fleet’s handling sets the width, height and timing. At 850 m the ordinary firing pass takes priority.
+- Battered fighters outnumbered at least two to one locally can concentrate on a single nearby contact and split to opposite sides after the pass. A flight that has taken losses can also do this if its side has lost half its numbers and faces at least twice as many active enemies.
+- The leader checks conditions twice a second. Each participating fighter needs its own recent contact. An ion warning, rescue, rout, severe damage or individual emergency takes priority. A changing bearing leaves the original turn direction and departure times intact.
+
 ## Fleet profiles
 
 Profiles are deliberately overlapping distributions, not rules that force every
@@ -187,7 +194,7 @@ still matter. These are simulation design choices rather than canonical stats.
 Run with Node, without installing dependencies:
 
 ```sh
-node --test tests/tribute-new/battle-ai.test.cjs
+node --test tests/tribute-new/battle-ai.test.cjs tests/tribute-new/flight-manoeuvres.test.cjs
 node tests/tribute-new/fleet-balance.cjs
 ```
 
