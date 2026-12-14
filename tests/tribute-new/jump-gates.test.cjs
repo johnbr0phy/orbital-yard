@@ -1,0 +1,61 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {loadBattle}=require('./headless-battle.cjs');
+
+function view(options){
+  const b=loadBattle(options);
+  b.run(`
+    warT0=0;rtH=720;cam.ex=120;cam.ey=0;cam.ez=560;
+    var hull={id:0,x:10,y:21,z:100,race:7,slen:180,exY:97,exZ:41,yaw:.7,roll:.4,pitch:.3,
+      seed:81,vao:{},hero:true,arr:false,delay:1};
+    ships=[hull];sphereVis=()=>true;
+    var uploads=[],draws=[];
+    gl.bufferData=(mode,data)=>uploads.push([...data]);
+    gl.drawArraysInstanced=(mode,first,n,count)=>draws.push({n,count});
+  `);
+  return b;
+}
+
+test('a jump opens ahead of time, stays fixed in 3D as its hull banks, and disappears after closure',()=>{
+  const b=view();
+  b.run(`
+    drawJumpGates(.1,[]);drawJumpGates(.8,[]);
+    hull.arr=true;arrivalEffect(hull,1);
+    var g=hull.gate;
+    var delta=V.sub([hull.x,hull.y,hull.z],g.center);
+    hull.x+=610;hull.roll=-1;hull.yaw=2;cam.ez=-500;
+    drawJumpGates(1.45,[]);drawJumpGates(2.8,[]);
+  `);
+  assert.ok(b.run('!flashes.length&&draws.length===2&&uploads[0][3]<0&&uploads[1][3]>0'));
+  assert.ok(b.run('V.dot(delta,g.f)>107&&Math.abs(V.dot(delta,g.r))<1e-6&&Math.abs(V.dot(g.u,g.f))<1e-6'));
+  assert.ok(b.run('uploads[0].every((v,i)=>i===3||i===19||v===uploads[1][i])&&g.radius>Math.hypot(97,41)'));
+  b.run('replayState={};drawJumpGates(1.45,[])');
+  assert.ok(b.run('JSON.stringify(uploads[1])===JSON.stringify(uploads[2])'));
+});
+
+test('jump, rift and conduit arrivals and departures have independent geometry and no screen-space vortex',()=>{
+  for(const [race,kind] of [[7,1],[9,1],[8,2],[12,3],[21,2],[24,1],[25,2]]){
+    const b=view();
+    const info=b.run(`(()=>{
+      hull.race=${race};hull.arr=true;arrivalEffect(hull,1);drawJumpGates(1.1,[]);
+      departureEffect(hull,4,'jump');drawJumpGates(4.2,[]);
+      return [uploads[0][15],uploads[1][15],flashes.length,uploads.flat().every(Number.isFinite)];
+    })()`);
+    assert.deepEqual([...info],[kind,-kind,0,true]);
+  }
+});
+
+test('mass crossings bound instance counts, give the selected ship priority and honour reduced motion',()=>{
+  for(const coarse of [false,true]){
+    const b=view({coarse});
+    b.run(`
+      ships=Array.from({length:600},(_,id)=>({...hull,id,x:id,arr:true}));
+      for(const s of ships)arrivalEffect(s,1);
+      sel=599;drawJumpGates(1.4,[]);
+    `);
+    assert.equal(b.run('draws.length'),1);
+    assert.equal(b.run('draws[0].count'),coarse?9:24);
+    assert.ok(b.run('gateBatch.some(q=>q.g.id===sel)&&uploads[0].every(Number.isFinite)'));
+  }
+  const reduced=view({reducedMotion:true});
+  assert.ok(reduced.run("arrivalEffect(hull,1);departureEffect(hull,1,'jump');drawJumpGates(1.4,[]);!draws.length&&!hull.gate&&!flashes.length"));
+});

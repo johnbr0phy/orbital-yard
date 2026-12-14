@@ -106,6 +106,10 @@ follows incoming ships and switches to the fighting as contact develops.
 **Rematch** rolls another battle between the same opponents. **Replay this start**
 and copied battle links preserve the original draw.
 
+[See a Minbari jump from the bow](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=25,24,7,9,-1,-1,7).
+The ship crosses a fixed opening. Fly around it to see the throat and
+streams of light behind the rim. Rifts and conduits have their own profiles.
+
 [Watch the first volley over Yavin 4](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=77,50,5,6,-1,-1).
 At 1×, watch the surface around 11 seconds. Regions light up in sequence
 before the beams reach the fleet. More regions join in on later volleys.

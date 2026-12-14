@@ -14396,6 +14396,7 @@ layout(location=2) in float aBio;flat out float vBio;
 uniform mat4 uVP;uniform vec3 uPos;uniform vec2 uYaw;uniform vec4 uRot;
 uniform vec4 uAnim;uniform float uT;uniform float uCloak;
 uniform mat3 uSunAxes;uniform vec4 uShadowTile;
+uniform vec4 uGatePlane;out float vGate;
 out vec3 vShadow;
 out vec3 vW;out vec3 vLocal;out float vGrain;out float vEdge;
 ${hiveFlexGLSL}
@@ -14463,6 +14464,9 @@ void main(){
   }
   vec3 relative=vec3(uYaw.x*p.x-uYaw.y*p.z,p.y,uYaw.y*p.x+uYaw.x*p.z);
   vec3 w=relative+uPos;
+  // Signed distance to the fixed jump mouth, in hull lengths. Compute
+  // this after articulation so even a moving fin cuts the plane cleanly.
+  vGate=dot(relative,uGatePlane.xyz)+uGatePlane.w;
   vShadow=uSunAxes*relative*uShadowTile.z;
   vW=w;
   vGrain=fract(sin(dot(aP,vec3(12.9898,78.233,37.719)))*43758.5453);
@@ -14474,6 +14478,7 @@ const shipProg=compile(hullVertex,`#version 300 es
 precision highp float;
 in vec3 vW;in vec3 vLocal;in float vGrain;in float vEdge;
 in vec3 vShadow;flat in float vBio;
+in float vGate;uniform vec3 uGateTint;
 uniform highp sampler2DShadow uShadow;
 uniform vec4 uShadowTile;
 uniform vec3 uEye,uInk,uBg,uTrim,uAccent,uPaintOffset,uPos;
@@ -14584,7 +14589,7 @@ void main(){
   bool mechanical=painted&&(uMaterial.x<.5||uMaterial.x>4.5)&&style!=14.;
   vec2 metal=vec2(.76,0.);
   if(mechanical)metal=armour(p,localNormal,N);
-  if(vGrain>uIn)discard;
+  if(vGate<0.||vGrain>uIn)discard;
   // The caster has its own depth tile. Do not project a second shadow
   // across its decks as the penumbra widens.
   float sunSeen=titanUmbra.w>0.&&distance(titanUmbra.xyz,uPos)<64.?1.:titanSun(vW,uSunDir);
@@ -14985,6 +14990,13 @@ void main(){
     vec3 ember=mix(vec3(.74,.024,.002),vec3(2.5,.59,.033),smoothstep(.12,.65,load));
     col+=ember*load+vec3(1.48,1.42,.72)*smoothstep(.61,1.29,load);
   }
+  // Light spills a short way down the plating from the line of contact.
+  // The rest of the fleet has a zero plane and receives no gate light.
+  if(vGate>0.&&vGate<.10){
+    float rim=1.-smoothstep(0.,.012,vGate);
+    float spill=1.-smoothstep(0.,.10,vGate);
+    col+=uGateTint*(.38*spill*spill+1.14*rim)+vec3(.54)*rim*rim;
+  }
   float a=1.0;
   if(uCloak>0.001){
     /* predator glass: the hull is mostly the sky, a crawling interference
@@ -15012,6 +15024,8 @@ function rayUniforms(program,u){
   u.rayCol=gl.getUniformLocation(program,"uRayCol[0]");
 }
 rayUniforms(shipProg,SU);
+SU.gatePlane=gl.getUniformLocation(shipProg,'uGatePlane');
+SU.gateTint=gl.getUniformLocation(shipProg,'uGateTint');
 const beamProg=compile(`#version 300 es
 layout(location=0) in vec3 aP;
 uniform mat4 uVP;
@@ -15055,7 +15069,7 @@ flat out float vA;flat out float vC;flat out float vO;flat out float vSeed;
 void main(){
   float age=uT-aF.w;
   float kind=aS.y;
-  float life=kind==18.0?.20:kind>16.5&&kind<17.5?.075:kind>15.5&&kind<16.5?1.05:kind>=29.5&&kind<35.5?(kind<30.5?.7:kind<34.5?1.8:.55):kind>=10.0?1.35:kind>2.5?2.15:kind>1.5?1.25:0.8;
+  float life=kind==18.0?.20:kind>16.5&&kind<17.5?.075:kind>15.5&&kind<16.5?1.05:kind==35.?.55:kind>=10.0?1.35:kind>2.5?2.15:kind>1.5?1.25:0.8;
   if(age<0.0||age>life){gl_Position=vec4(2.0,2.0,2.0,1.0);gl_PointSize=0.0;vA=0.0;vC=0.0;vO=0.0;vSeed=0.0;return;}
   gl_Position=uVP*vec4(aF.xyz,1.0);
   float o2=age/life;
@@ -15092,7 +15106,7 @@ void main(){
     gl_PointSize=clamp(aS.x*(.72+.75*o2)*uPx/max(gl_Position.w,1.0),16.0,360.0);
   }
   if(kind>11.5&&kind<12.5)gl_PointSize=clamp(aS.x*(1.1-.7*o2)*uPx/max(gl_Position.w,1.0),1.0,240.0);
-  if(kind>29.5&&kind<35.5){vA=1.0;gl_PointSize=clamp(aS.x*(kind<30.5?.35+1.65*o2:kind<34.5?.9+.2*o2:.6+.5*o2)*uPx/max(gl_Position.w,1.0),1.0,720.0);}
+  if(kind==35.)vA=1.0;
   if(kind>=20.0&&kind<29.5){vA=1.0;gl_PointSize=clamp(aS.x*uPx/max(gl_Position.w,1.0),1.0,kind<20.5?128.0:72.0);}
   if(kind>36.5&&kind<37.5){vA=1.0;gl_PointSize=clamp(aS.x*uPx/max(gl_Position.w,1.0),22.0,720.0);}
   if(kind==38.0){
@@ -15159,21 +15173,12 @@ void main(){
     float glow=exp(-r*r*3.0)*(1.0-smoothstep(.85,1.0,r)),mid=exp(-r*r*12.0),f=1.0-vO*.8;
     o=vec4(mix(lc,vec3(1.0),mid*.55)*(1.0+uHdr*2.0*mid*f),(glow*.34+mid*.4)*f);return;
   }
-  if(vC>29.5&&vC<35.5){
+  if(vC==35.){
     if(r>1.0)discard;
-    if(vC<30.5){ // shockwave: a thin ring racing outward, fading as it grows
-      float ring=exp(-pow((r-.86)/.07,2.0));o=vec4(vec3(1.0,.93,.82)*(1.0+uHdr*.8),ring*pow(1.0-vO,1.6)*.85);return;}
-    if(vC>34.5){
-      vec3 tint=vec3(floor(vSeed/256.),mod(floor(vSeed/16.),16.),mod(vSeed,16.))/15.;
-      float core=exp(-r*r*31.),bloom=exp(-r*r*4.);
-      float glint=exp(-abs(d.y)*54.-r*r*2.8);
-      o=vec4(mix(tint,vec3(.96,.99,1.),core)*1.38,(core+.44*bloom+.66*glint)*exp(-vO*7.5));return;
-    }
-    // arrival vortex: a turning ring that opens, holds and closes
-    vec3 vc=vC<31.5?vec3(.45,.7,1.0):vC<32.5?vec3(.25,1.0,.4):vC<33.5?vec3(.75,.3,1.0):vec3(1.0,.72,.32);
-    float open=smoothstep(0.0,.18,vO)*(1.0-smoothstep(.55,1.0,vO)),swirl=.55+.45*sin(a*3.0-r*9.0+vO*14.0+vSeed*6.0);
-    float band=exp(-pow((r-.78)/.16,2.0))*swirl,core=exp(-r*r*9.0)*.35;
-    o=vec4(vc*(1.0+uHdr*.6*band),(band+core)*open);return;
+    vec3 tint=vec3(floor(vSeed/256.),mod(floor(vSeed/16.),16.),mod(vSeed,16.))/15.;
+    float core=exp(-r*r*31.),bloom=exp(-r*r*4.);
+    float glint=exp(-abs(d.y)*54.-r*r*2.8);
+    o=vec4(mix(tint,vec3(.96,.99,1.),core)*1.38,(core+.44*bloom+.66*glint)*exp(-vO*7.5));return;
   }
   if(vC>20.5){
     if(r>1.0)discard;
@@ -19105,6 +19110,7 @@ function musterFleet(rd,side,R,nCap,nEsc,nFtr){
 }
 function disposeShips(){
   disposeDistantHulls();
+  closedGates.length=gateBatch.length=0;
   shearPieces.length=0;shearFrame=-1;
   if(shearBank){gl.deleteVertexArray(shearBank.vao);gl.deleteBuffer(shearBank.vbo);shearBank=null;}
   for(const s of ships)if(s.vao){gl.deleteVertexArray(s.vao);gl.deleteBuffer(s.vbo);gl.deleteBuffer(s.ibo);}
@@ -20072,11 +20078,36 @@ function ruptureProfile(s){
   return {style,kind:deathEffectKind(s.race),fragmentK:crystal?1.28:organic?.8:reactor?1.12:1,
     thermal:organic?.72:reactor?.85:1,variant:((s.seed||0)>>>11)%4,pattern:((s.seed||0)>>>7)%4};
 }
-function effectLife(kind){return kind===18?.20:kind===17?.075:kind===16?1.05:kind>=30&&kind<36?(kind<31?.7:kind<35?1.8:.55):kind>=10?1.35:kind>2.5?2.15:kind>1.5?1.25:.8;}
-// In the first seconds of an arrival the visible hull slides into place.
-// Apply that same displacement to the hot bells and each historical sample.
+function effectLife(kind){return kind===18?.20:kind===17?.075:kind===16?1.05:kind===35?.55:kind>=10?1.35:kind>2.5?2.15:kind>1.5?1.25:.8;}
+// A gate crossing finishes inside the one-second arrival grace period.
+// Use its recorded instant on replay, independent of the live grace flag.
+const GATE_TRANSIT=.85;
+function crossingGate(s,now){
+  const g=s.gate;
+  return g&&!g.out&&!reducedMotion&&!s.dead&&(!s.deckRun||replayState)&&now<g.at+GATE_TRANSIT?g:null;
+}
+function gatePosition(s,now){
+  if(s.dead||reducedMotion||s.gate?.out)return null;
+  // The director can frame an incoming ship before its arrival tick.
+  // Predict the same mouth then, but never give a carrier launch a gate.
+  let g=s.gate;
+  if(!g){
+    const style=ARRIVAL_STYLE[s.race];
+    if(s.titan||s.deckRun||!Number.isFinite(s.delay)||!isGateStyle(style))return null;
+    g=jumpGate(s,warT0+s.delay,style);
+  }
+  const p=[s.x,s.y,s.z];
+  if(now>=g.at+GATE_TRANSIT||s.deckRun&&!replayState)return p;
+  // Start with the bow through the mouth. Blend to the moving,
+  // interpolated pose with zero residual speed at the handoff.
+  const start=V.sub(g.center,V.mul(g.f,(s.nose||s.slen*.5)-s.slen*.018));
+  const t=Math.max(0,(now-g.at)/GATE_TRANSIT);
+  return V.lerp(start,p,t*(.6+t*(1.8-1.4*t)));
+}
+// Hot bells, wakes, shadow selection and camera all follow the visible hull.
 function driveCenter(s,now){
-  if(warT0===Infinity||now-warT0-(s.delay||0)>=4)return s;
+  if(s.gate&&!reducedMotion){if(!crossingGate(s,now))return s;}
+  else if(warT0===Infinity||now-warT0-(s.delay||0)>=4)return s;
   const p=cinemaPosition(s,now);
   return {x:p[0],y:p[1],z:p[2]};
 }
@@ -20499,18 +20530,19 @@ function drawHyperspace(now,planes){
     const age=(now-warT0-s.delay)*(s.titan?.24:1);
     if(!(age>-.36&&age<.94)||!s.vao||s.dead||s.jumped||s.reliefPending||s.cloaked||s.cloakAmt>.05||s.id===pilotId)continue;
     const style=s.titan?"hyper":ARRIVAL_STYLE[s.race],warp=style==="warp";
-    if(style!=="hyper"&&!warp)continue;
+    if(isGateStyle(style)||style==="rocket")continue;
+    const impulse=!warp&&style!=="hyper";
     const center=driveCenter(s,now),d=Math.hypot(center.x-cam.ex,center.y-cam.ey,center.z-cam.ez);
     const pixel=Math.max(.001,d*scale),pixels=s.slen/pixel;
     if(pixels<1.5||d<s.slen*.45||!sphereVis(planes,center.x,center.y,center.z,s.slen*1.6))continue;
-    const size=Math.max(s.slen,pixel*10)*(warp?.76:1);
+    const size=Math.max(s.slen,pixel*10)*(impulse?.64:warp?.76:1);
     const [f,u,r]=hullAxes(s,xPose(s,now));
     const data=(hyperRenderer??=makeHyperRenderer()).data,i=count*20;
     data[i]=center.x;data[i+1]=center.y;data[i+2]=center.z;data[i+3]=age;
     data.set(f,i+4);data[i+7]=size;data.set(u,i+8);data[i+11]=pixel/size;
     data.set(r,i+12);data[i+15]=(s.id*2.39996)%6.283;
-    data.set(s.titan?[1,.52,.11]:warp?RACE_DEFS[s.race].beam:hyperTint[s.race],i+16);
-    data[i+19]=Math.min(1,pixels/16,d/s.slen)*(warp?.61:1);
+    data.set(s.titan?[1,.52,.11]:impulse||warp?RACE_DEFS[s.race].beam:hyperTint[s.race],i+16);
+    data[i+19]=Math.min(1,pixels/16,d/s.slen)*(impulse?.44:warp?.61:1);
     if(++count===max)break;
   }
   if(!count)return;
@@ -20523,28 +20555,212 @@ function drawHyperspace(now,planes){
   gl.depthMask(true);gl.disable(gl.BLEND);if(cull)gl.enable(gl.CULL_FACE);
   gl.bindVertexArray(null);
 }
+// A crossing is a position and an attitude in space, not an effect that
+// follows either the ship or the spectator after the jump. Keep its pose
+// on the ship so that playback uses exactly the same mouth and cut plane.
+const closedGates=[],gateBatch=[],gateColors={
+  7:[.075,.46,1],9:[1,.32,.04],24:[.04,.88,.84],
+  8:[.83,.09,.92],12:[.11,1,.32],21:[.55,.17,1],25:[.85,.24,.09]
+};
+function isGateStyle(style){return style==='jump'||style==='rift'||style==='conduit';}
+function jumpGate(s,at,style,out=false){
+  const [f,u,r]=hullAxes(s,xPose(s,at));
+  const length=s.slen||20;
+  const span=Math.hypot(s.meta?.height*.5||s.exY||length*.21,s.meta?.beam*.5||s.exZ||length*.28);
+  const radius=Math.max(length*.44,1.18*span);
+  const center=V.add([s.x,s.y,s.z],V.mul(f,length*(out?.5:-.60)));
+  return {at,center,f,u,r,radius,style,out,id:s.id,seed:((s.seed??s.id??0)>>>0)%416/66,
+    tint:gateColors[s.race]||[.16,.65,1]};
+}
+let gateRenderer;
+function makeGateRenderer(){
+  // Coaxial sections carry a swept membrane, a curled rim and separate
+  // helical streams. Each vertex has its own depth, including edge-on.
+  const program=compile(`#version 300 es
+precision highp float;
+uniform mat4 vp;
+uniform int steps;
+layout(location=0) in vec4 centerAge;
+layout(location=1) in vec4 forwardSize;
+layout(location=2) in vec4 upSeed;
+layout(location=3) in vec4 sideKind;
+layout(location=4) in vec4 tintGain;
+out vec3 uv;
+flat out vec3 tint;
+flat out vec4 state;
+flat out int layer;
+const float TAU=6.283185307;
+float hash(float x){return fract(sin(x*1.377)*4317.31);}
+void main(){
+  int cell=gl_VertexID/6,i=gl_VertexID%6;
+  int band=cell/steps;
+  float x=(float(cell%steps)+float(i==1||i==2||i==4))/float(steps);
+  float y=float(i==2||i==4||i==5);
+  float seed=upSeed.w,kind=abs(sideKind.w),age=centerAge.w;
+  float dir=sign(sideKind.w),t=age*dir;
+  bool rift=kind==2.,conduit=kind==3.;
+  float close=smoothstep(.83,1.65,age);
+  float open=smoothstep(-.48,-.025,age)*(1.-close*close);
+  float gain=smoothstep(-.46,-.19,age)*(1.-smoothstep(1.29,1.65,age));
+  float a=TAU*x,radial,axial;
+  if(band<12){
+    // A deep trumpet-shaped throat twists into the distance. Its spine
+    // pinches off first as the rim folds in on itself.
+    layer=0;
+    float v=(float(band)+y)/12.;
+    radial=.045+.955*(conduit?pow(v,.55):v*(.71+.29*v));
+    axial=-(conduit?2.25:1.58)*pow(1.-v,1.32);
+    axial+=sin(a*4.+v*7.+seed-4.*t)*.105*v*(1.-v);
+    uv=vec3(a,v,0.);
+  }else if(band<20){
+    layer=1;
+    float b=TAU*(float(band-12)+y)/8.;
+    float curl=b+sin(a*5.+t*3.+seed)*.23;
+    radial=1.+(.153+.041*sin(a*7.-t*6.))*cos(curl);
+    axial=.141*sin(curl);
+    uv=vec3(a,cos(b),sin(b));
+  }else{
+    layer=2;
+    float j=float(band-20),pk=hash(j+seed);
+    float h=(x-.5)*2.;
+    // Long twisted strands wrap the throat; short crests break over its
+    // lip. They thread in front of, then behind, their neighbouring arcs.
+    a=seed+j*2.39996+x*(j<7.?4.8:1.5)+t*(.64+pk*.93);
+    float thick=(.014+pk*.032)*sin(3.14159*x);
+    radial=.13+1.16*x+.065*sin(a*3.+t+j)+thick*(2.*y-1.);
+    axial=-1.48*(1.-x)*(1.-x)+.085*sin(a*3.+seed);
+    if(j>=7.){
+      radial=1.02+pk*.36+.078*sin(a*3.+t*4.+j)+thick*(y-.5)*2.;
+      axial=.38*h+.13*sin(a*4.+seed+j+2.*t)+.03*(2.*y-1.);
+    }
+    uv=vec3(x,y*2.-1.,pk);
+  }
+  float twist=a+seed+t*1.12;
+  float roll=sin(3.*twist)+.4*sin(9.*twist-5.*t);
+  float crack=sin(11.*a+seed+2.*t)+.43*sin(19.*a-3.*t);
+  axial+=radial*(.087*roll+.05*sin(5.*a-2.*t));
+  radial*=1.+.046*roll+.018*crack;
+  if(rift){radial*=1.+.09*crack;axial+=.07*crack;}
+  if(conduit)radial*=.97+.043*cos(a*8.);
+  vec3 spoke=sideKind.xyz*cos(a)*(rift?.83:1.)+upSeed.xyz*sin(a)*(rift?1.46:1.);
+  vec3 p=spoke*radial*open+forwardSize.xyz*(axial*open-close*.25)*dir;
+  gl_Position=vp*vec4(centerAge.xyz+p*forwardSize.w,1.);
+  tint=tintGain.rgb;
+  state=vec4(seed,t,kind,tintGain.a*gain);
+}`,`#version 300 es
+precision highp float;
+in vec3 uv;
+flat in vec3 tint;
+flat in vec4 state;
+flat in int layer;
+out vec4 o;
+void main(){
+  float a=uv.x,v=uv.y,seed=state.x,t=state.y,k=state.z;
+  vec3 pearl=mix(vec3(.82,.95,1.),tint,.21);
+  vec3 rgb;float opacity;
+  if(layer==0){
+    float p=a+seed*.61+t*1.21+log(.19+v)*2.22;
+    float swirl=sin(3.*p+.6*sin(7.*p-4.*v+t));
+    float mist=.5+.5*sin(11.*p+2.7*swirl-v*6.);
+    float silk=.5+.5*cos(31.*p+swirl*5.+mist*1.6+v*8.);
+    float braid=pow(max(0.,.5+.5*swirl),4.)*(.22+.45*mist+.33*silk);
+    if(k==2.)braid*=.67+.52*sin(11.*a+seed+v*8.+t*4.);
+    if(k==3.)braid=.14*mist+.7*pow(max(0.,cos(39.*v-t*9.)),12.);
+    float fade=smoothstep(.04,.47,v);
+    float lip=smoothstep(.73,.94,v)*(1.-smoothstep(.94,1.,v));
+    float dust=.48+.52*cos(49.*p+mist*3.4+sin(3.*p+t));
+    float flame=(.085+.16*mist+.88*braid)*(.22+.78*v)*(.84+.16*dust);
+    // The soft extinction of the throat keeps the planet from shining
+    // through the centre. Do not extinguish its outline or the hull.
+    rgb=(tint*(flame+.35*lip)+pearl*(.31*braid*braid))*fade;
+    opacity=(.41+.21*(1.-v))*(1.-smoothstep(.83,1.,v))*fade;
+  }else if(layer==1){
+    float pulse=.5+.5*cos(a*3.+seed+3.*t+sin(8.*a-2.*t)*.54);
+    float phase=a*9.+seed-5.*t+1.25*sin(4.*a+t*3.);
+    float flow=v+.29*sin(phase)+.13*sin(3.*phase+t*5.);
+    float knot=.48+.52*sin(17.*a+v*9.+phase+t*5.);
+    float seam=exp(-abs(flow)*8.);
+    float thread=exp(-abs(flow+.16*sin(phase*2.+v*9.))*21.);
+    float lace=.5+.5*sin(a*37.+12.*flow+t*6.+3.*knot);
+    float mist=exp(-v*v*4.)*(.22+.6*pulse+.32*knot)*(.72+.28*lace);
+    rgb=tint*(mist*.85+seam*.60)+pearl*(seam*.62+thread*.87)*(.25+pulse);
+    opacity=.085*mist;
+  }else{
+    float fade=sin(3.14159*a);
+    rgb=(.4*pearl+tint)*fade*fade*(.6+uv.z)*exp(-abs(v)*4.);
+    opacity=0.;
+  }
+  o=vec4(rgb,opacity)*state.w;
+}`);
+  const vao=gl.createVertexArray(),vbo=gl.createBuffer();
+  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
+  for(let j=0;j<5;j++){
+    gl.enableVertexAttribArray(j);gl.vertexAttribPointer(j,4,gl.FLOAT,false,80,16*j);gl.vertexAttribDivisor(j,1);
+  }
+  gl.bindVertexArray(null);
+  return {program,vao,vbo,data:new Float32Array(24*20),vp:gl.getUniformLocation(program,'vp'),steps:gl.getUniformLocation(program,'steps')};
+}
+function drawJumpGates(now,planes){
+  if(reducedMotion||!Number.isFinite(warT0))return;
+  const small=modestBlasts(),limit=small?9:24,focus=sel??actionCamera?.subject;
+  const scale=2*Math.tan(.44)/Math.max(1,rtH);
+  let count=0;
+  function offer(g){
+    const age=now-g.at;
+    if(age<=-.48||age>=1.65)return;
+    const [x,y,z]=g.center,d=Math.hypot(x-cam.ex,y-cam.ey,z-cam.ez);
+    const pixels=g.radius/Math.max(.001,d*scale);
+    if(pixels<2||!sphereVis(planes,x,y,z,g.radius*2.8))return;
+    const q=gateBatch[count++]??={};
+    q.g=g;q.d=d;q.age=age;q.pixels=pixels;
+    q.rank=pixels+(g.id!=null&&g.id===focus?1000000:0);
+  }
+  for(const s of ships){
+    if(s.gate){offer(s.gate);continue;}
+    if(s.dead||s.arr||!s.vao||s.reliefPending||s.cloaked||s.titan||s.id===pilotId)continue;
+    const style=ARRIVAL_STYLE[s.race],at=warT0+s.delay;
+    if(isGateStyle(style)&&now<at&&at-now<.48)offer(jumpGate(s,at,style));
+  }
+  for(const g of closedGates)offer(g);
+  gateBatch.length=count;
+  if(!count)return;
+  if(count>limit){gateBatch.sort((a,b)=>b.rank-a.rank);gateBatch.length=count=limit;}
+  gateBatch.sort((a,b)=>b.d-a.d);
+  const h=gateRenderer??=makeGateRenderer(),data=h.data;
+  for(let j=0;j<count;j++){
+    const {g,d,age,pixels}=gateBatch[j],i=j*20;
+    data.set(g.center,i);data[i+3]=age;
+    data.set(g.f,i+4);data[i+7]=g.radius;
+    data.set(g.u,i+8);data[i+11]=g.seed;
+    data.set(g.r,i+12);data[i+15]=(g.out?-1:1)*(g.style==='rift'?2:g.style==='conduit'?3:1);
+    data.set(g.tint,i+16);data[i+19]=Math.min(1,pixels/11,d/(g.radius*1.4));
+  }
+  const cull=gl.isEnabled(gl.CULL_FACE),steps=small?56:88;
+  gl.useProgram(h.program);gl.uniformMatrix4fv(h.vp,false,frameVP);gl.uniform1i(h.steps,steps);
+  gl.bindVertexArray(h.vao);gl.bindBuffer(gl.ARRAY_BUFFER,h.vbo);
+  gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,count*20),gl.STREAM_DRAW);
+  gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+  gl.drawArraysInstanced(gl.TRIANGLES,0,steps*(small?29:33)*6,count);
+  gl.depthMask(true);gl.disable(gl.BLEND);if(cull)gl.enable(gl.CULL_FACE);
+  gl.bindVertexArray(null);
+}
 let streaks=[];
 const ARRIVAL_STYLE={5:"hyper",6:"hyper",7:"jump",8:"rift",9:"jump",10:"warp",11:"warp",12:"conduit",18:"warp",19:"warp",21:"rift",22:"rocket",23:"warp",24:"jump",25:"rift"};
 function arrivalEffect(s,now){
   const style=s.titan?"hyper":ARRIVAL_STYLE[s.race];
-  // Hyperspace has its own bow glint. The old side-coloured flash at the
-  // simulation centre could appear hundreds of metres ahead of the hull.
-  if(style!=="hyper"&&style!=="warp")flash(s.x,s.y,s.z,now,Math.max(26,s.slen*1.3),s.side);
+  if(isGateStyle(style)&&!reducedMotion)s.gate=jumpGate(s,now,style);
   if(!style){
     if(s.slen>=40||s.hero||actionCamera?.subject===s.id)audioArrival(s,"rocket",false);
     return;
   }
   if(s.slen<40&&!s.hero&&Math.random()>.3)return; // fighters arrive in swarms: sample them
   audioArrival(s,style,false);
-  if(reducedMotion&&(style==="hyper"||style==="warp"))return;
-  const c=Math.cos(s.yaw||0),n=Math.sin(s.yaw||0),L=Math.max(260,s.slen*(style==="hyper"?7:3.5)),size=Math.max(60,s.slen*2.4);
+  if(reducedMotion||isGateStyle(style))return;
+  const L=Math.max(260,s.slen*(style==="hyper"?7:3.5));
   const streak=col=>{if(streaks.length<256)streaks.push({a:[0,0,0],b:[0,0,0],arrival:s,length:L,t0:now,life:style==="hyper"?.45:.3,col,id:s.id});};
   if(style==="hyper")streak([.75,.88,1]);
   else if(style==="warp")streak([.8,.9,1]);
-  else if(style==="jump")flash(s.x+c*s.slen*.4,s.y,s.z+n*s.slen*.4,now-.25,size,34);
-  else if(style==="conduit")flash(s.x,s.y,s.z,now-.25,size,32);
-  else if(style==="rift")flash(s.x,s.y,s.z,now-.25,size,33);
-  else if(style==="rocket"){streak([1,.62,.28]);flash(s.x-c*s.slen*.5,s.y,s.z-n*s.slen*.5,now,Math.max(24,s.slen*.9),2);}
+  else if(style==="rocket")streak([1,.62,.28]);
 }
 // Deflector hits live in the existing flash log so replays, pause and time
 // dilation follow the battle clock. Store the contact on the moving hull.
@@ -21305,7 +21521,7 @@ function drawBarrels(now,m,planes){
   if(!barrelRenderer)barrelRenderer=initBarrelRenderer();
   const r=barrelRenderer;for(const g of Object.values(r.groups))g.count=0;
   for(const s of ships){
-    if(s.dead||!s.vao||!s.arr||s.grace||s.cloakAmt>.98)continue;
+    if(s.dead||!s.vao||!s.arr||s.grace||s.cloakAmt>.98||crossingGate(s,now))continue;
     if(!sphereVis(planes,s.x,s.y,s.z,hullBerth(s)))continue;
     const distance=Math.hypot(s.x-cam.ex,s.y-cam.ey,s.z-cam.ez);
     if(distance>barrelShape(s).length*450)continue; // Subpixel mounts need no draw.
@@ -21628,7 +21844,7 @@ void main(){
 }
 function drawFlightDecks(now,m,planes){
   for(const c of flightDecks){
-    if(c.dead||!c.arr||c.grace||c.cloaked||c.id===pilotId)continue;
+    if(c.dead||!c.arr||c.grace||c.cloaked||c.id===pilotId||crossingGate(c,now))continue;
     const h=c.hangar,p=deckPoint(c,now),distance=Math.hypot(p[0]-cam.ex,p[1]-cam.ey,p[2]-cam.ez);
     if(!sphereVis(planes,...p,h.width*1.4)||distance>h.width*cvs.height/10)continue;
     const r=deckRenderer??=makeDeckRenderer(),mesh=r.meshFor(flightDeckDesign(c)),cull=gl.isEnabled(gl.CULL_FACE);
@@ -21904,7 +22120,7 @@ function driveIntensity(s){
 }
 function driveVisible(s,now){
   return s.vao&&s.arr&&!s.dead&&!s.jumped&&!s.reliefPending&&!s.cloaked&&!(s.cloakAmt>.05)
-    &&(warT0===Infinity||now-warT0>=(s.delay||0));
+    &&(warT0===Infinity||now-warT0>=(s.delay||0))&&!crossingGate(s,now);
 }
 function stepTrails(now){
   const sample=simFrame%TRAIL.every===0;
@@ -23030,16 +23246,18 @@ function leaveBattle(s,now,how){
 function departureEffect(s,now,how){
   const style=how==="edge"?null:ARRIVAL_STYLE[s.race];
   audioArrival(s,style,true);
-  const c=Math.cos(s.yaw||0),n=Math.sin(s.yaw||0),L=Math.max(260,s.slen*(style==="hyper"?7:3.5)),size=Math.max(60,s.slen*2.4);
+  if(reducedMotion||!style)return;
+  if(isGateStyle(style)){
+    if(closedGates.length>=128)closedGates.shift();
+    closedGates.push(jumpGate(s,now,style,true));
+    return;
+  }
+  const c=Math.cos(s.yaw||0),n=Math.sin(s.yaw||0),L=Math.max(260,s.slen*(style==="hyper"?7:3.5));
   // The arrival streak runs forward out of the ship instead of in to it.
   const streak=col=>{if(streaks.length<256)streaks.push({a:[s.x,s.y,s.z],b:[s.x+c*L,s.y,s.z+n*L],t0:now,life:style==="hyper"?.45:.3,col,id:s.id});};
   if(style==="hyper")streak([.75,.88,1]);
   else if(style==="warp")streak([.8,.9,1]);
-  else if(style==="jump")flash(s.x+c*s.slen*.4,s.y,s.z+n*s.slen*.4,now,size,34);
-  else if(style==="conduit")flash(s.x,s.y,s.z,now,size,32);
-  else if(style==="rift")flash(s.x,s.y,s.z,now,size,33);
-  else if(style==="rocket"){streak([1,.62,.28]);flash(s.x-c*s.slen*.5,s.y,s.z-n*s.slen*.5,now,Math.max(24,s.slen*.9),2);}
-  else flash(s.x,s.y,s.z,now,Math.max(20,s.slen*.6),4);
+  else if(style==="rocket")streak([1,.62,.28]);
 }
 // Raiders reposition by flying the flank, so combatants stay visible in the war.
 function flankRaid(s,now,point,gap){
@@ -24916,6 +25134,9 @@ function arrivalSlide(age){
   return age<4?SLIDE*Math.exp(-Math.max(0,age)*3.4):0;
 }
 function cinemaPosition(s,now){
+  if((s.gate||s.arr===false)&&typeof gatePosition==='function'){
+    const p=gatePosition(s,now);if(p)return p;
+  }
   const slide=s.dead?0:arrivalSlide(now-warT0-(s.delay||0));
   return [s.x-Math.cos(s.yaw||0)*slide,s.y,s.z-Math.sin(s.yaw||0)*slide];
 }
@@ -25397,7 +25618,10 @@ function cinemaStart(a,shot,live,now){
   const side=warLight.sunDir[2]>=0?1:-1;
   a.travel=s.side===0?side:-side;
   a.revealAt=null;
-  const flank=shot.flank??(a.kind==='arrival'?2.23:a.kind==='capital'?1.49:2.30);
+  // Favour a three-quarter view across the mouth over a rear view
+  // through its entire throat. Keep the same random cut and subject.
+  const crossing=a.kind==='arrival'&&isGateStyle(ARRIVAL_STYLE[s.race])&&!reducedMotion;
+  const flank=crossing?.68+(shot.flank??1.2)*.18:shot.flank??(a.kind==='arrival'?2.23:a.kind==='capital'?1.49:2.30);
   a.bearing=a.members.length?Math.PI/2*side+.12:a.heading+a.travel*flank;
   a.height=a.kind==='top'?1.32:a.members.length?.44:a.exchange?.13:a.kind==='chase'?.16:a.kind==='capital'?.29:.34;
   if(a.members.length&&(a.kind==='formation'||a.kind==='squad')){
@@ -25430,7 +25654,7 @@ function cinemaStart(a,shot,live,now){
     if(cinemaInteriorKind(a.kind))break;
     if(cinemaObstructed(a,layout.eye,layout.focus,live,now))continue;
     if(!scout)break;
-    const score=cinemaCompany(a,layout,live,now);
+    const score=cinemaCompany(a,layout,live,now)-(crossing&&flank+offset>1.43?20:0);
     if(!best||score>best.score)best={angleOffset:a.angleOffset,height:a.height,score};
   }
   // A nearby world or a crossing hull can obscure an entire close orbit.
@@ -25553,7 +25777,17 @@ function cinemaFeature(a,now,dt){
       const lead=h.width*(.58+.36*t);
       const focus=gunWorld(s,V.add(h.mouth,[0,0,lead]),now,true);
       const offset=V.mul(V.norm([.92-.92*t*tall,.32+(.18+.76*tall)*t,1.34]),distance);
-      const eye=gunWorld(s,V.add(h.mouth,offset),now,true);
+      // A ship crossing the lens can hide the fighter. Check the
+      // opposite elevation and keep it for the rest of this shot.
+      const vantage=sign=>gunWorld(s,V.add(h.mouth,[offset[0],offset[1]*sign,offset[2]]),now,true);
+      let eye=vantage(event.elevation||1);
+      if(!event.elevation&&a.clock>=(event.scan??0)){
+        event.scan=a.clock+.15;
+        const live=ships.filter(o=>o.vao&&o.arr&&!o.dead&&!o.cloaked&&!o.reliefPending);
+        if(cinemaBlocked(eye,focus,s.id,null,live)&&!cinemaBlocked(vantage(-1),focus,s.id,null,live)){
+          event.elevation=-1;eye=vantage(-1);
+        }
+      }
       return {eye,focus,far:distance+s.slen*3};
     }
   }
@@ -26618,8 +26852,9 @@ function shadowTargets(){
   const side=qualityTier==='ultra'?768:qualityTier==='high'?576:qualityTier==='medium'?448:320;
   if(!hullShadowMap){
     const program=compile(hullVertex,`#version 300 es
-precision highp float;void main(){}`);
-    const u={};
+precision highp float;in float vGate;
+void main(){if(vGate<0.)discard;}`);
+    const u={gatePlane:gl.getUniformLocation(program,'uGatePlane')};
     for(const name of ['VP','Yaw','Rot','Anim','T'])u[name.toLowerCase()]=gl.getUniformLocation(program,'u'+name);
     const depth=gl.createTexture(),fbo=gl.createFramebuffer();
     gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,depth);
@@ -26653,20 +26888,30 @@ function hullPoseUniforms(s,now,u){
   else if(am)gl.uniform4f(u.anim,am,s.wf,Math.max(4,s.slen*.35),Math.min(6,1.3+30/s.slen));
   else gl.uniform4f(u.anim,0,0,1,0);
 }
+function hullGatePlane(u,s,g,center){
+  // The shadow tile uses a hull-relative origin. Express the world plane
+  // about that same origin for both passes, retaining precision far out.
+  const [x,y,z]=g.center,[a,b,c]=g.f,k=1/s.slen;
+  const offset=(center.x-x)*a+(center.y-y)*b+(center.z-z)*c;
+  gl.uniform4f(u.gatePlane,a*k,b*k,c*k,offset*k);
+}
 function drawHullShadows(now,planes){
   if(!(gl.drawingBufferWidth>0))return;
   const map=shadowTargets();map.tiles.clear();
   if(!map.complete||!Number.isFinite(warT0))return;
   const limit=qualityTier==='low'?1:qualityTier==='medium'?2:4,candidates=[];
   for(const s of ships){
-    if(s.dead||!s.vao||s.id===pilotId||now-warT0-s.delay<.3||s.cloakAmt>.04)continue;
+    if(s.dead||!s.vao||s.id===pilotId||s.cloakAmt>.04)continue;
+    const gate=crossingGate(s,now);
+    if(gate?now<gate.at:now-warT0-s.delay<.3)continue;
+    const center=driveCenter(s,now);
     const length=Math.max(s.slen,s.meta.beam||0,s.meta.height||0);
-    const x=s.x-cam.ex,y=s.y-cam.ey,z=s.z-cam.ez,d2=x*x+y*y+z*z;
+    const x=center.x-cam.ex,y=center.y-cam.ey,z=center.z-cam.ez,d2=x*x+y*y+z*z;
     const pixels2=length*length*cvs.height*cvs.height/Math.max(1,d2);
-    if(pixels2<120*120||!sphereVis(planes,s.x,s.y,s.z,length*.8))continue;
+    if(pixels2<120*120||!sphereVis(planes,center.x,center.y,center.z,length*.8))continue;
     const px=Math.sqrt(pixels2),score=px*(s.id===sel?2:1);
     if(candidates.length===limit&&score<=candidates[limit-1].score)continue;
-    candidates.push({s,px,score});candidates.sort((a,b)=>b.score-a.score);
+    candidates.push({s,px,score,gate,center});candidates.sort((a,b)=>b.score-a.score);
     if(candidates.length>limit)candidates.pop();
   }
   if(!candidates.length)return;
@@ -26680,13 +26925,15 @@ function drawHullShadows(now,planes){
   gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.3,2);
   gl.useProgram(map.program);gl.uniform1f(u.t,now);
   for(let i=0;i<candidates.length;i++){
-    const {s,px}=candidates[i],x=i&1,y=i>>1;
+    const {s,px,gate,center}=candidates[i],x=i&1,y=i>>1;
     const invR=1.86/Math.max(1,Math.hypot(s.slen,s.meta.beam||0,s.meta.height||0));
     map.tiles.set(s,[.25+.5*x,.25+.5*y,invR,Math.min(1,(px-120)/100)]);
     for(let c=0;c<3;c++)for(let j=0;j<3;j++)vp[c*4+j]=axes[c*3+j]*invR;
     vp[15]=1;gl.viewport(x*side,y*side,side,side);
     gl.uniformMatrix4fv(u.vp,false,vp);hullPoseUniforms(s,now,u);
+    if(gate)hullGatePlane(u,s,gate,center);
     gl.bindVertexArray(s.vao);gl.drawElements(gl.TRIANGLES,s.icount,gl.UNSIGNED_INT,0);
+    if(gate)gl.uniform4f(u.gatePlane,0,0,0,0);
   }
   gl.disable(gl.POLYGON_OFFSET_FILL);gl.bindVertexArray(null);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cvs.width,cvs.height);
@@ -28264,8 +28511,8 @@ function drawDistantShips(m,now=flightRenderTime(battleTime)){
   while(r.data.length<r.count*16)r.data=new Float32Array(r.data.length*2);
   const k=PAINT_GAIN[palI],D=r.data;
   let offset=0;for(const g of r.groups.values()){g.offset=offset;for(const s of g.members){const p=xPose(s,now),c=(s.finish||(s.finish=hullFinish(s))).color,i=offset++*16;
-    const slide=warT0===Infinity?0:arrivalSlide(now-warT0-s.delay);
-    D[i]=s.x-Math.cos(s.yaw)*slide;D[i+1]=s.y;D[i+2]=s.z-Math.sin(s.yaw)*slide;D[i+3]=s.slen/g.length;D[i+4]=Math.cos(s.yaw);D[i+5]=Math.sin(s.yaw);D[i+6]=p.ax[0];D[i+7]=p.ax[1];D[i+8]=p.ax[2];D[i+9]=p.ang;D[i+10]=c[0]*k;D[i+11]=c[1]*k;D[i+12]=c[2]*k;
+    const center=driveCenter(s,now);
+    D[i]=center.x;D[i+1]=center.y;D[i+2]=center.z;D[i+3]=s.slen/g.length;D[i+4]=Math.cos(s.yaw);D[i+5]=Math.sin(s.yaw);D[i+6]=p.ax[0];D[i+7]=p.ax[1];D[i+8]=p.ax[2];D[i+9]=p.ang;D[i+10]=c[0]*k;D[i+11]=c[1]*k;D[i+12]=c[2]*k;
     // Reuse padding in each 64-byte instance. Zero length means a rigid hull.
     if(s.race===21){
       const length=Math.max(4,s.slen);
@@ -28523,8 +28770,9 @@ function frame(nowMs){
   for(const s of ships){
     if(!s.vao)continue;
     let center=s,air=null;
+    const gate=crossingGate(s,renderNow);
     if(!s.dead){
-      if(warT0===Infinity||T<s.delay)continue;
+      if(warT0===Infinity||T<s.delay||gate&&renderNow<gate.at)continue;
       center=driveCenter(s,renderNow);
       alive++;
       if(s.id===pilotId)continue;
@@ -28537,7 +28785,7 @@ function frame(nowMs){
       const level=lodSelect(pixels,s.coarseHull?1:0,ships.length>500);
       if((level>=1)!==!!s.coarseHull){s.coarseHull=level>=1;s.lodAt=now;}
       air=entryState(s,renderNow);
-      const eligible=s.farHull&&(!(s.scars?.length||air?.heat>.04)||pixels<16)&&s.id!==sel&&!s.hero&&!s.damageStage&&(s.cloakAmt||0)<.04&&T-s.delay>2;
+      const eligible=!gate&&s.farHull&&(!(s.scars?.length||air?.heat>.04)||pixels<16)&&s.id!==sel&&!s.hero&&!s.damageStage&&(s.cloakAmt||0)<.04&&T-s.delay>2;
       // Crossfade around the transition distance only. After a camera cut
       // a close-up must show the painted hull immediately, even while paused.
       if(pixels>=84||warClock.rate===0)s.lodAt=null;
@@ -28596,7 +28844,11 @@ function frame(nowMs){
     hullPoseUniforms(s,renderNow,SU);
     const RDd=RACE_DEFS[s.race];
     const reveal=ARRIVAL_STYLE[s.race]==="hyper"&&!reducedMotion?.055:.3;
-    gl.uniform1f(SU.inz,Math.min(1,age/reveal,s.lodDither??1));
+    if(gate){
+      hullGatePlane(SU,s,gate,center);
+      gl.uniform3fv(SU.gateTint,gate.tint||[.4,.7,1]);
+    }
+    gl.uniform1f(SU.inz,gate?1:Math.min(1,age/reveal,s.lodDither??1));
     gl.uniform1f(SU.hurt,Math.max(0,Math.exp(-(now-s.hurtT)*7))*0.85);
     gl.uniform1f(SU.tone,RDd.tone);
     const ck=s.cloakAmt||0;
@@ -28607,6 +28859,7 @@ function frame(nowMs){
     if(air?.heat>0)paintPlasma(s,air,renderNow);
     gl.bindVertexArray(s.vao);
     gl.drawElements(gl.TRIANGLES,s.icount,gl.UNSIGNED_INT,0);
+    if(gate)gl.uniform4f(SU.gatePlane,0,0,0,0);
     if(air?.heat>0)gl.uniform4f(SU.plasma,0,0,0,0);
     if(shadow)gl.uniform4f(SU.shadowTile,0,0,0,0);
     if(scarred)gl.uniform4f(SU.scars,0,0,0,0);
@@ -28670,6 +28923,7 @@ function frame(nowMs){
   drawEngineHeat(renderNow,m,FRP,post);
   drawShields(renderNow,FRP,m,eye);
   drawTrails(now,FRP);
+  drawJumpGates(renderNow,FRP);
   drawHyperspace(renderNow,FRP);
   if(volley&&window.OrbitalLight){
     drawSurfaceLight??=window.OrbitalLight.make(gl,compile,V,mulberry32);

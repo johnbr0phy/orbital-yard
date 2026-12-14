@@ -19140,6 +19140,9 @@ function arrivalSlide(age){
   return age<4?SLIDE*Math.exp(-Math.max(0,age)*3.4):0;
 }
 function cinemaPosition(s,now){
+  if((s.gate||s.arr===false)&&typeof gatePosition==='function'){
+    const p=gatePosition(s,now);if(p)return p;
+  }
   const slide=s.dead?0:arrivalSlide(now-warT0-(s.delay||0));
   return [s.x-Math.cos(s.yaw||0)*slide,s.y,s.z-Math.sin(s.yaw||0)*slide];
 }
