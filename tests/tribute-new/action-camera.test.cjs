@@ -166,3 +166,41 @@ test('a fast crossing retains the pursued ship without whipping around on mobile
     assert.ok(result.lost===0&&result.turn<1.5&&result.kind==='chase',JSON.stringify({hz,w,h,result}));
   }
 });
+
+test('the opening can follow an incoming volley, but stale rounds cannot continue it',()=>{
+ const b=scene();
+ const result=b.run(`(()=>{
+   battleTime=4;ships.forEach(s=>{s.lastFire=-10;s.grace=true;});
+   const s=ships[2],t=ships[4];s.grace=t.grace=false;
+   updateActionCamera(4,0);
+   cinemaStart(actionCamera,{kind:'formation',subject:1,partner:null},ships,4);
+   actionCamera.battleJoined=false;actionCamera.clock+=1.5;
+   tracers.length=0;
+   const p={from:2,cameraTarget:4,t0:4.2,life:2,x:-350,y:0,z:0,vx:800,vy:0,vz:0};
+   tracers.push(p);s.lastFire=4.2;updateActionCamera(4.3,.05);
+   const a=actionCamera,first=[a.subject,a.partner].sort();
+   const seen=()=>cinemaExchanges(ships,4.3).size;
+   const front=seen();p.pending=true;const pending=seen();p.pending=false;
+   p.x=t.x+100;const passed=seen();p.x=0;t.cloaked=true;const hidden=seen();
+   return [first.join(','),front,pending,passed,hidden];
+ })()`);
+ assert.deepEqual(Array.from(result),['2,4',2,0,0,0]);
+});
+
+test('squad framing keeps nearby wingmates on screen without following a distant straggler',()=>{
+ for(const [w,h] of [[390,844],[1280,720]]){
+  const b=scene();
+  const result=b.run(`(()=>{
+    cvs.width=${w};cvs.height=${h};warT0=-100;battleTime=20;
+    ships.forEach((s,i)=>{s.squad=s.side;s.slen=25;s.x=i===0?-5800:s.side?2000:0;s.z=i*44});
+    updateActionCamera(20,0);
+    cinemaStart(actionCamera,{kind:'squad',subject:2,partner:null},ships,20);
+    updateActionCamera(20,.033);
+    const a=actionCamera,all=a.members.every(i=>(${visible})(ships[i]));
+    const before=a.range;ships[3].x=18000;
+    for(let i=0;i<25;i++)updateActionCamera(20+i/30,1/30);
+    return [a.members.slice().sort().join(','),all,a.range<before*1.2,(${visible})(ships[2])];
+  })()`);
+  assert.deepEqual(Array.from(result),['1,2,3',true,true,true]);
+ }
+});

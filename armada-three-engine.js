@@ -19276,6 +19276,13 @@ function cinemaExchanges(pool,now,pairs,rounds){
     if(!shown(p,list===plasmas?6:1.4))continue;
     const target=list===plasmas?p.seek:p.target;
     if(target!=null)link(p.from,target,4);
+    else if(p.cameraTarget!=null){
+      // This is a line of sight, not guidance. Once the round has passed
+      // the intended ship, only an actual hit can keep the contact alive.
+      const q=ships[p.cameraTarget];
+      if(available(q)&&(q.x-p.x)*(p.vx-(q.vx||0))+(q.y-p.y)*(p.vy-(q.vy||0))+
+          (q.z-p.z)*(p.vz-(q.vz||0))>0)link(p.from,q.id,3.8);
+    }
     // Untagged streaks add visual activity without inventing a target.
     if(rounds&&Number.isFinite(p.x))rounds.push(p);
   }
@@ -19313,6 +19320,15 @@ function cinemaChoose(a,live,now){
     // Longer shots saturate a small cap and the rotation collapses; 8 keeps a long-unseen kind rising.
     score+=Math.min(8,(a.clock-(a.kindAt[kind]??-15))*.16)+(s.side!==a.lastSide?1.2:0)-recent(s.id);
     if(kind===a.kind)score-=7;
+    // Carry an actor, or their remaining wing, across a cut when the
+    // new angle still shows live contact. Let another fight take over
+    // after two handoffs. Neither a stale mark nor an idle escort qualifies.
+    if(t&&a.thread<2&&pairs.has(Math.min(s.id,t.id)*ships.length+Math.max(s.id,t.id))){
+      const direct=s===previous||t===previous||s===partner||t===partner;
+      const sameWing=q=>q?.squad>=0&&(q.squad===previous?.squad||q.squad===partner?.squad);
+      const carry=direct?11:sameWing(s)||sameWing(t)?6:0;
+      score+=carry*(a.thread?.75:1);
+    }
     // Cut on the exchange. Reveal the other end of a pursuit, then move
     // in on the ship under fire while the viewer still knows its opponent.
     if(kind==='duel'&&a.kind==='chase'){
@@ -19423,6 +19439,15 @@ function cinemaMembers(kind,subject,partner,live,now){
   // When jumps come in waves, introduce the first ship at the head of the
   // column. Simultaneous arrivals get a single establishing shot of both lines.
   if(kind==='arrival')return live.some(s=>Math.abs((s.delay||0)-(subject.delay||0))>.4)?[]:live.map(s=>s.id);
+  if((kind==='squad'||kind==='formation')&&subject.squad>=0&&subject.arr){
+    // Only fit close wingmates. A lone straggler should never turn a
+    // formation shot into an overview of empty space.
+    const distance=q=>Math.hypot(q.x-subject.x,q.y-subject.y,q.z-subject.z);
+    const near=live.filter(q=>q!==subject&&q.squad===subject.squad&&q.side===subject.side&&
+      q.arr&&!q.dead&&!q.cloaked&&!q.reliefPending&&q.slen<=subject.slen*2.5&&
+      distance(q)<Math.max(60,subject.slen*6)).sort((x,y)=>distance(x)-distance(y));
+    if(near.length)return [subject.id,...near.slice(0,2).map(s=>s.id)];
+  }
   if(!['all','top'].includes(kind))return [];
   const p=cinemaPosition(subject,now),q=partner?cinemaPosition(partner,now):p,c=V.mul(V.add(p,q),.5);
   const near=live.filter(s=>s.arr&&!s.grace&&!s.cloaked&&V.len(V.sub(cinemaPosition(s,now),c))<Math.max(2200,Math.min(9000,subject.slen*4)));
@@ -19476,7 +19501,18 @@ function cinemaLayout(a,now,dt,reset=false){
   const tall=Math.max(0,Math.min(1,(1.12-aspect)*1.55));
   let center=p,points=cinemaCorners(s,now),angle=a.bearing+a.angleOffset,pitch=a.height;
   let x=0,y=0,scale=1,chaseTarget;
-  if(wide){
+  const flight=wide&&(a.kind==='squad'||a.kind==='formation');
+  if(flight){
+    // Stay attached to the lead plane. Soften the framing constraint on
+    // each wingmate as it peels away instead of chasing it with the zoom.
+    const radius=Math.max(60,s.slen*6);
+    for(const id of a.members){
+      const q=ships[id];if(!q||q===s||q.dead||q.cloaked||!q.arr||q.reliefPending)continue;
+      const d=V.len(V.sub(cinemaPosition(q,now),p)),k=Math.max(0,Math.min(1,(d/radius-1)/.7)),weight=1-k*k*(3-2*k);
+      if(weight>0)for(const point of cinemaCorners(q,now))points.push(V.lerp(p,point,weight));
+    }
+    angle+=sweep*.18;scale=1.075;
+  }else if(wide){
     center=a.groupCenter||p;points=a.groupPoints||points;angle+=sweep*.16;scale=1.09-ease*.07;
   }else if(chase||duel){
     // Follow the actual line of sight in three dimensions. The lead ship
@@ -19532,7 +19568,7 @@ function cinemaLayout(a,now,dt,reset=false){
   const right=[Math.sin(a.az),0,-Math.cos(a.az)],up=V.cross(out,right);
   for(let i=0;i<3;i++){
     const k=['cx','cy','cz'][i];
-    if(!wide||reset){a[k]=center[i];a[k+'V']=0;}else cinemaSpring(a,k,center[i],dt,3);
+    if(!wide||flight||reset){a[k]=center[i];a[k+'V']=0;}else cinemaSpring(a,k,center[i],dt,3);
   }
   center=[a.cx,a.cy,a.cz];
   const frame=cinemaFit(points,center,out,right,up,x,y);
