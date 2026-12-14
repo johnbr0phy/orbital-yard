@@ -420,3 +420,19 @@ test('pause fades the scene but keeps the confirmation available, restart releas
  assert.equal(graph.scene.gain.events.at(-1)[1],1);
  assert.equal(a.ui('launch'),true);
 });
+
+test('dense nearby volleys clear space without suppressing an isolated or cockpit attack',()=>{
+ const {a,ctx}=setup({output:'phone'});
+ const volume=a._debug.graph().wAuto.gain;
+ a.shot('laser',0,0,-40,5,14,1,{ship:0});
+ a.update(.01);
+ assert.equal(volume.events.filter(e=>e[0]==='target').length,0);
+ ctx.currentTime+=.01;
+ for(let i=1;i<=4;i++)a.shot('laser',i,0,-40,5,14,1,{ship:i});
+ a.update(.01);
+ assert.ok(volume.events.at(-1)[1]<.65);
+ ctx.currentTime+=.6;
+ a.shot('laser',0,0,-40,5,14,1,{ship:1,own:true});a.update(.1);
+ assert.equal(volume.events.at(-1)[1],1);
+ assert.equal([...a._debug.EM.values()].find(e=>e.inside).voice.lp.connections[0],a._debug.graph().insideSfx);
+});

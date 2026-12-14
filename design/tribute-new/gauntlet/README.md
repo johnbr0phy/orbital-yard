@@ -26,3 +26,18 @@ Following the [original prompt](https://github.com/mshumer/Claude-of-Duty/blob/m
 - During a late chase, an asteroid hid the surviving ship after the fighter died. Cutting to the survivor after the brief flash improved tracking in the next blind review. The reference still led on scale.
 
 The judges compared visual presentation. The source trailers and in-game samples have different staging, camera paths and production budgets. Their rankings are subjective.
+
+## Sound comparison
+
+[Hear the same battle in two mixes](sound.html). The MP3s come from 42 seconds of the actual game audio graph. Both use seed 77, 50 ships on each side, the Action camera, a 390 × 844 touch viewport, and Low graphics quality. Original uses the December 14 build at `d032a34`. Phone speaker uses the revised default touch mix. Start with low media volume. Neither file is loudness-normalized.
+
+Capture with the current scripts for both versions, passing an extracted original checkout to the first command. Chromium and Playwright are required. Set `CHROMIUM_PATH` to use a system browser.
+
+```sh
+node scripts/capture-audio.cjs --scene 11 --dir /tmp/oy-before --opts '{"meters":true}' --out /tmp/original.wav
+node scripts/capture-audio.cjs --scene 11 --opts '{"meters":true}' --out /tmp/phone.wav
+ffmpeg -i /tmp/original.wav -c:a libmp3lame -b:a 160k original.mp3
+ffmpeg -i /tmp/phone.wav -c:a libmp3lame -b:a 160k phone.mp3
+```
+
+The blind sound review compared the first redesign to the original in three unlabeled segments at equal RMS, using mono audio with a 230 Hz to 9.2 kHz bandpass. The reviewer analysed waveforms and frequency content. The first redesign had stronger continuity in the opening and chase. The original had two clearer accents in the finale. The last pass made crowded volleys quieter and brought the pressure wave forward in the mix. The first of those accents rose from 1.9 to 3.5 dB over the preceding 200 ms, the second from −0.7 to 1.6 dB. The original's corresponding jumps were 11.1 and 6.2 dB. Exact results vary with browser and sample loading.

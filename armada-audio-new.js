@@ -797,10 +797,14 @@
     voiceParams(e,e.voice,false);
    }
    for(const e of EM.values())e.old=e.old.filter(v=>v.end>t);
-   // Density: many guns at once each get a little quieter (16 voices: -4.8 dB), so a broadside is
-   // a mass of fire rather than a wall.
-   let wn=0;for(const e of voiced)if(groupOf(e.bus,e)==='weapons')wn++;const wg=1/Math.sqrt(1+Math.max(0,wn-3)/5);
-   if(Math.abs(wg-(focus.w??1))>.02){const tc=wg<(focus.w??1)?.025:.09;focus.w=wg;aim(P(graph.wAuto,'gain'),wg,t,tc);}
+   // Ride only crowded volleys. A single attack stays full strength. Let
+   // the first crack through and settle the sustained fire under the hits.
+   let density=0;
+   for(const e of voiced)if(e.bus==='weapons'&&!e.inside&&e.voice){
+    density+=Math.min(1,(e.cur||0)*12)*(e.loop?.5:1);
+   }
+   const wg=Math.max(.41,1/Math.sqrt(1+Math.max(0,density-1.4)*.63));
+   if(Math.abs(wg-(focus.w??1))>.02){const tc=wg<(focus.w??1)?.021:.135;focus.w=wg;aim(P(graph.wAuto,'gain'),wg,t,tc);}
    // Focus: a fighter passing within a few of its reference distances takes the foreground; the distant bed,
    // the bed and the capital rumble dip by up to 6 dB (0.15 s in, 0.6 s out), as a film mix would.
    let near=0;for(const e of voiced)if(e.bus==='engines'&&!e.rumble&&!e.inside&&e.d>0)near=Math.max(near,clamp(((e.ref||1)*3/e.d-1)/2,0,1));
@@ -1563,6 +1567,7 @@
    for(const id of Object.keys(recent))delete recent[id];
    for(const v of voices)if(!v.killed)kill(v);
    for(const n of Object.values(graph.D))glide(n.gain,1,.06);
+   focus.w=1;glide(graph.wAuto.gain,1,.05);
    dipFrom=0;dipUntil=-1;lastDip=-1e9;
    M.level=M.target=0;
    prepare(fleets);

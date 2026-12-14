@@ -5,7 +5,50 @@ design and asset-generation record. Current and historical measurements are
 labelled separately in [AUDIO.md](AUDIO.md). The complete release is described in
 [CURATED-WAR.md](CURATED-WAR.md).
 
-## Current release, 2 December 2026
+## Phone and spatial audio, 14 December 2026
+
+[Compare two recordings of the same fight](design/tribute-new/gauntlet/sound.html).
+Fresh touch devices start on **Phone speaker**. Use **Options → Sound mix**
+to choose **Headphones** for binaural positioning or **Speakers** for the
+full-range stereo mix. Existing manual choices persist. **Test sound**
+plays a glassy two-note confirmation even while the battle is paused.
+
+- The phone mix removes deep bass ahead of compression. Short resonances carry
+  the drive, contact and hull sounds through small speakers. Engine pitch
+  and attack follow actual thrust, with shorter, quieter coasting sounds.
+- The listening position moves closer to the subject of a wide shot. Camera
+  cuts clear motion history so that an edit cannot produce a false flyby.
+  The mixer queues attacks before drawing the frame.
+- A fleet starts loading during ship construction. Four jobs can fetch and
+  decode at once. Each requested role gets priority over additional takes.
+  Old fleet recordings can leave the 64 MiB bank between battles.
+- The redesigned effects use the existing local recordings. The 12 MiB
+  prepared buffer cache is shared across discharges and hull contacts.
+  Pausing fades the scene but leaves the menu audible. Restarts release old
+  motors and tails before the new fleet enters.
+
+### Playback checks
+
+Chromium rendered stereo at 48 kHz with the worklet limiter. Numbers below
+use the uncompressed files. The original is `d032a34`. Both versions use
+the same fleet seed and default volumes. Results vary with sample choices.
+
+| Scene | Original loudness | Phone speaker | New true peak |
+|---|---:|---:|---:|
+| 42 seconds, portrait Action | −26.2 LUFS | −19.3 LUFS | −1.3 dBTP |
+| 90 seconds, Broadcast | −26.0 LUFS | −19.3 LUFS | −1.5 dBTP |
+
+For a rough small-speaker check, fold the channels to mono and apply a
+fourth-order Butterworth bandpass from 230 Hz to 9.2 kHz. In the 90-second
+run, time below −50 dBFS RMS in 200 ms windows fell from 30.2 to 0.8 seconds.
+This is a signal test. A real iPhone and its host app may behave differently.
+
+Run `node --test tests/tribute-new/audio*.test.cjs` for regression checks.
+The [review notes](design/tribute-new/gauntlet/README.md) include the
+portrait render commands. For the long recording use `--scene 10` and
+`--opts '{"output":"phone","meters":true}'` with the revised game.
+
+## Earlier release, 2 December 2026
 
 The combat sound has a new event director, discharge builder, engine response and
 explosion sequence. Fleet recordings still provide each race's identity. Fresh
