@@ -107,22 +107,26 @@ test('abandon ship: pods launch, a friendly picks them up or a ruthless enemy fi
 });
 
 test('an ace earns a callsign (first ace of a side at two kills) and a vendetta starts when a wingman dies',()=>{
-  const w=war(5,6,1101,30,30,{objective:'ANNIHILATE'});
-  const r=w.run(`(()=>{const q=squads.find(q=>q.side===0&&q.mem.filter(id=>!ships[id].dead&&ships[id].arr).length>=3&&!q.hero);
+  // Stage the two kills just after arrival. A live engagement can already
+  // have produced several aces by 30 seconds, raising the threshold.
+  const w=war(5,6,1101,30,5,{objective:'ANNIHILATE'});
+  assert.equal(w.run('battleAI.story.sides[0].aces||0'),0);
+  const r=w.run(`(()=>{const q=squads.find(q=>q.side===0&&ships[q.mem[0]].band===0&&q.mem.filter(id=>!ships[id].dead&&ships[id].arr).length>=3&&!q.hero);
     const [aceId,wingId]=q.mem.filter(id=>!ships[id].dead);const ace=ships[aceId],wing=ships[wingId];
     const foe=ships.find(s=>s.side===1&&!s.dead&&s.arr&&!s.hulls&&s.slen<80),foe2=ships.filter(s=>s.side===1&&!s.dead&&s.arr&&!s.hulls&&s.slen<80)[1];
     ace.kills=2;foe2.lastHit=ace.id;kill(foe2,battleTime);
     wing.lastHit=foe.id;kill(wing,battleTime);
     battleTime+=1/30;simStep(battleTime,1/30);
-    return {ace:ace.ace,skill:ace.ai.traits.skill,vendetta:ace.vendetta&&ace.vendetta.target,foe:foe.id,events:bc.log.events.filter(e=>['ace','vendetta'].includes(e.type)).map(e=>e.text)};})()`);
+    return {ace:ace.ace,skill:ace.ai.traits.skill,vendetta:ace.vendetta&&ace.vendetta.target,foe:foe.id,events:bc.log.events.filter(e=>e.ship===ace.id&&['ace','vendetta'].includes(e.type)).map(e=>e.text)};})()`);
   assert.ok(r.ace,JSON.stringify(r));assert.equal(r.vendetta,r.foe);
   assert.ok(r.events.some(t=>/makes ace/.test(t))&&r.events.some(t=>/hunting the/.test(t)),JSON.stringify(r.events));
 });
 
-test('plans are drawn per side, shown on the title card, and a holding fleet waits until contact',()=>{
+test('fleet tactics stay off the opening screen and a holding fleet waits until contact',()=>{
   const w=war(5,6,1101,40,1,{plans:['HOLD','PINCER'],objective:'ANNIHILATE'});
-  const card=w.run('bc.plan&&bc.plan.lines');
-  assert.match(card[0],/Empire will hold the line\. The Rebels attempt a pincer\./);
+  assert.equal(w.run('battleAI.story.sides.map(side=>side.plan.kind).join()'),'HOLD,PINCER');
+  assert.ok(w.run('!bc.plan&&!bc.log.events.some(e=>e.type==="warPlan")'));
+  assert.equal(w.elements.has('bcPlan'),false);
   let formed=false;
   while(w.run('battleAI.story.lastExchangeAt==null && battleTime<35')){
     const r=w.run(`(()=>{const own=ships.filter(s=>s.side===0&&!s.dead&&s.arr&&s.ai);return {hold:own.filter(s=>s.ai.action==='HOLD').length,n:own.length,wings:ships.filter(s=>s.side===1&&s.ai&&s.ai.action==='MANEUVER').length,state:battleAI.story.sides[0].plan.state};})()`);
@@ -174,9 +178,11 @@ test('an event caption about a ship in action is withdrawn when that ship dies',
   const r=w.run(`(()=>{const a=ships.find(s=>s.side===0&&!s.dead&&s.arr&&s.slen<60),b=ships.find(s=>s.side===1&&!s.dead&&s.arr&&s.slen<60);
     battleAI.story.emit({type:'vendetta',side:0,ship:a.id,partner:b.id,lost:a.id,x:a.x,y:a.y,z:a.z,size:a.slen});
     bc.caption=null;bc.captionQueue=[];battleTime+=1/30;simStep(battleTime,1/30);
-    const first=tickCaption(battleTime,a);const before=first&&/hunting/.test(first.text);
+    // Other pilots can have active vendettas in this same battle.
+    const hunting=c=>c?.subject===a.id&&/hunting/.test(c.text);
+    const first=tickCaption(battleTime,a);const before=hunting(first)&&first.event?.type==='vendetta'&&first.partner===b.id;
     a.lastHit=null;kill(a,battleTime);let after=false;
-    for(let i=0;i<60;i++){battleTime+=1/30;simStep(battleTime,1/30);const c=tickCaption(battleTime,b);if(i>40&&c&&/hunting/.test(c.text))after=true;}
+    for(let i=0;i<60;i++){battleTime+=1/30;simStep(battleTime,1/30);const c=tickCaption(battleTime,b);if(i>40&&(hunting(c)||c?.text===first.text))after=true;}
     return {before,after};})()`);
   assert.ok(r.before,'the vendetta is captioned '+JSON.stringify(r));
   assert.ok(!r.after,'and withdrawn once the hunter is dead '+JSON.stringify(r));

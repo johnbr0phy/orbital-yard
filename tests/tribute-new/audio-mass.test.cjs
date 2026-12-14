@@ -57,6 +57,45 @@ test('a sub-heavy recording excites the plate in the phone speaker range',()=>{
  assert.ok(mid/energy>.12,'audible midrange fraction '+mid/energy);
 });
 
+test('fighter drives cut out or shed a second burst before recordings arrive',()=>{
+ for(const rate of [8000,48000]){
+  const {a,sources,context}=scene(rate);
+  function breakup(boom){
+   context.currentTime+=2;
+   const start=sources.length,e=a.explosion(0,0,0,-100,boom,'reactor');
+   const layers=sources.slice(start),front=context.currentTime+e.delay;
+   assert.equal(a.stats().voices,1);assert.ok(layers.length<=4);
+   assert.ok(layers.every(s=>s.at>=front&&s.end<front+.6));
+   const gesture=layers.find(s=>s.at>front+.015&&s.at<front+.09).buffer;
+   const d=gesture.getChannelData(0);
+   assert.ok(d.every(Number.isFinite)&&d[0]===0&&d.at(-1)===0);
+   assert.ok(d.some(x=>Math.abs(x)>.6));
+   return {gesture,second:layers.some(s=>s.at>=front+.17)};
+  }
+  const cut=breakup('tie'),pair=breakup('cookoff'),memory=a.stats().preparedBytes;
+  assert.equal(cut.second,false);assert.equal(pair.second,true);
+  assert.ok(cut.gesture.duration<pair.gesture.duration);
+  assert.equal(breakup('tie').gesture,cut.gesture);
+  assert.equal(breakup('cookoff').gesture,pair.gesture);
+  assert.equal(a.stats().preparedBytes,memory);assert.ok(memory<100*1024);
+ }
+});
+
+test('ion bands cross and the torpedo exhaust rises after ejection in one spatial voice',()=>{
+ for(const [kind,style] of [['ion','ion'],['torpedo','salvo']]){
+  const {a,context,sources}=scene();
+  context.createBiquadFilter=()=>({connect(){},frequency:{values:[],
+   setValueAtTime(v){this.values.push(v);},exponentialRampToValueAtTime(v){this.values.push(v);}
+  }});
+  assert.ok(a.ordnance(kind,0,0,-30,kind==='ion'?5:6,20,false,false,style));
+  assert.equal(a.stats().voices,1);assert.ok(sources.length<=4);
+  const sweeps=sources.filter(s=>s.output.frequency.values.length>1);
+  const direction=s=>Math.sign(s.output.frequency.values.at(-1)-s.output.frequency.values[0]);
+  assert.deepEqual(sweeps.map(direction),kind==='ion'?[-1,1]:[-1,-1,1]);
+  if(kind==='torpedo')assert.ok(sweeps.at(-1).at>sweeps[0].end);
+ }
+});
+
 test('each ship failure has its own breakup timing before samples decode',()=>{
  for(const [kind,seconds] of [['reactor',.46],['magazine',.18],['crystal',.13],['organic',.33]]){
   const {a,sources}=scene(),event=a.explosion(2,0,0,-360,null,kind);

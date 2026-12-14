@@ -812,7 +812,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="armada-post-new.js?v=drive-heat-1"></script>
 <script src="armada-broadcast-new.js?v=tribute-polish-1"></script>
 <script src="armada-replay-new.js?v=inertial-replay-1"></script>
-<script src="armada-audio-new.js?v=resonance-3"></script>
+<script src="armada-audio-new.js?v=fleet-voices-1"></script>
 <script src="armada-cosmos-new.js?v=war-1"></script>
 <script>
 "use strict";
@@ -25744,7 +25744,7 @@ function recordHighlights(){
 const AUDIO_STYLE={0:"laser",1:"plasma",2:"beam",3:"kinetic",4:"beam",5:"laser",6:"laser",7:"beam",8:"beam",9:"pulse",10:"phaser",11:"pulse",12:"beam",13:"pulse",14:"kinetic",15:"plasma",16:"plasma",17:"arc",18:"pulse",19:"phaser",20:"kinetic",21:"organic",22:"kinetic",23:"beam",24:"pulse",25:"plasma"};
 const ENGINE_STYLE={1:"organic",8:"organic",21:"organic",15:"organic",12:"hum",7:"hum",17:"hum",10:"hum",22:"roar",14:"roar",20:"roar",23:"hum",24:"roar",25:"organic"};
 // Shields where the lore has them: deflectors ring, the Klingon and Romulan ones buzz, the Borg crackle.
-const SHIELD_SOUND={10:"shield-ring",19:"shield-ring",11:"shield-hum",18:"shield-hum",12:"shield-crackle",23:"shield-hum",24:"shield-ring"};
+const SHIELD_SOUND={5:"shield-crackle",6:"shield-ring",10:"shield-ring",19:"shield-ring",11:"shield-hum",18:"shield-hum",12:"shield-crackle",23:"shield-hum",24:"shield-ring"};
 let audioFocusId=null;// scripted captures may name the subject a wide shot frames
 function audio(){
   if(bc.audio!==null)return bc.audio;
@@ -25776,7 +25776,7 @@ function audioShots(now){
   let n=0,far=0;const own=pilotId;
   const offer=(style,x,y,z,g,race,from,barrel)=>{n++;const size=ships[from]?.slen,mine=from!=null&&from===own;
     const d=Math.hypot(x-bc.ear[0],y-bc.ear[1],z-bc.ear[2]);if(!mine&&d>=A.range(style==="beam"||style==="phaser"?"beam":"gun",size)){far++;return;}
-    if(A.shot)A.shot(style,x,y,z,race,size,g,{own:mine,category:style,ship:from,barrel});else A.weapon(style,x,y,z,g,race,size);};
+    if(A.shot)A.shot(style,x,y,z,race,size,g,{own:mine,category:style,ship:from,barrel,hero:!!ships[from]?.hero});else A.weapon(style,x,y,z,g,race,size);};
   for(const b of beams){if(b.t0!==now||b.spark||b.spent||b.quiet||b.ion||b.from==null||!b.a||audioVoiced.has(b)||b.coherent&&A.beams)continue;audioVoiced.add(b);offer(b.coherent?AUDIO_STYLE[b.race]==="phaser"?"phaser":"beam":b.arc?"arc":b.rail?"rail":AUDIO_STYLE[b.race]||"laser",b.a[0],b.a[1],b.a[2],.8,b.race,b.from,b.mountKey);}
   for(const t of tracers){if(t.payload||t.quiet||t.launch||t.pending||audioVoiced.has(t)||now<t.t0||now-t.t0>(t.life||1.4)||t.dead)continue;audioVoiced.add(t);const family=AUDIO_STYLE[t.race]||"laser",style=t.energy?["beam","phaser"].includes(family)?"pulse":family:"kinetic";offer(style,t.x,t.y,t.z,.7,t.race,t.from,t.muz?.join(","));}
   for(const pool of [plasmas,missiles])for(const p of pool){
@@ -25795,7 +25795,7 @@ function audioShots(now){
 // Hits: a shielded hull rings, buzzes or crackles by fleet; a plain one clangs, heavy fire tears it.
 function audioHit(t,hit,heavy){
   const A=audioOn();if(!A||!t||!hit)return;
-  const sh=SHIELD_SOUND[t.race];A.impact(sh||(heavy?"heavy":"hull"),hit[0],hit[1],hit[2],t.slen,heavy?1:.8);
+  const sh=hasDeflector(t)&&SHIELD_SOUND[t.race];A.impact(sh||(heavy?"heavy":"hull"),hit[0],hit[1],hit[2],t.slen,heavy?1:.8);
 }
 // A dying capital's internal blasts, and now and then her structure groaning.
 function audioBlast(s,p){
@@ -25923,7 +25923,7 @@ function audioEmitters(A,now){
     const tca=-(px*t.vx+py*t.vy+pz*t.vz)/v2;if(tca<.05||tca>.6)continue;
     const L=ships[t.from]?.slen||20,miss=Math.hypot(px+t.vx*tca,py+t.vy*tca,pz+t.vz*tca);
     if(miss>Math.max(25,Math.min(160,L*3)))continue;
-    t.whz=true;if(A.whizz(t.x,t.y,t.z,t.vx,t.vy,t.vz,tca,!t.energy)){bc.whizzAt=now+.22;break;}
+    t.whz=true;if(A.whizz(t.x,t.y,t.z,t.vx,t.vy,t.vz,tca,!t.energy,t.race)){bc.whizzAt=now+.22;break;}
   }
   // Debris tumbling near the ear clatters now and then.
   for(const w of wrecks){

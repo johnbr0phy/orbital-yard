@@ -123,3 +123,15 @@ for(const renderer of ['native','three']){
     assert.equal(r.first,1);assert.equal(r.total,1);assert.equal(r.retired,true);
   });
 }
+
+test('native deflector sounds follow the actual hull including unshielded Imperial fighters',()=>{
+ const b=setup('native');
+ const results=b.run(`(()=>{
+  const hits=[];bc.audio.impact=kind=>hits.push(kind);
+  for(const s of [{race:5,slen:9},{race:5,slen:9,hero:true},{race:5,slen:900},{race:6,slen:17},{race:21,slen:70}]){
+   audioHit(s,[0,0,0],false);
+  }
+  return hits;
+ })()`);
+ assert.deepEqual(Array.from(results),['hull','shield-crackle','shield-crackle','shield-ring','hull']);
+});

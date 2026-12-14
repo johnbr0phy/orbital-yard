@@ -143,6 +143,61 @@ test('a beam sounds for as long as it fires: attack, a held loop, then a release
  assert.ok(v.g.gain.events.some(e=>e[0]==='target'&&e[1]===0&&Math.abs(e[3]-.35/4)<1e-9));
 });
 
+test('held beams keep their phase, share one mono render per fleet and bend once on ignition',()=>{
+ const {ctx,a}=setup({quality:'Low',output:'phone'});
+ const list=[10,10,11,12,23,24,25].map((fleet,key)=>({key,fleet,ax:-40,ay:0,az:-30,bx:40,by:0,bz:-30,len:220}));
+ const step=()=>{a.beams(list);a.update(1/30);ctx.currentTime+=1/30;};
+ step();
+ const beams=list.map(b=>a._debug.EM.get('b'+b.key)),phase=beams.map(e=>e.phase),initial=beams.map(e=>e.rate);
+ const voice=beams[0].voice;
+ assert.equal(beams[0].buf,beams[1].buf);
+ assert.equal(beams.filter(e=>e.buf).length,2,'only one new fleet is prepared per frame');
+ for(let i=0;i<30;i++)step();
+ assert.deepEqual(beams.map(e=>e.phase),phase);
+ assert.equal(beams[0].voice,voice);
+ assert.equal(a.stats().weapons,7,'one loop per mount once attacks finish');
+ assert.equal(a.stats().beams,7);
+ assert.ok(initial[0]<.8*beams[0].rate,'Federation rises');
+ assert.ok(initial[2]>1.2*beams[2].rate,'Klingon falls');
+ assert.ok(Math.abs(initial[3]-beams[3].rate)<.06,'Borg holds');
+ for(const {voice:{src}} of beams){
+  const b=src.buffer,x=b.getChannelData(0),start=Math.round(src.loopStart*b.sampleRate);
+  assert.equal(b.numberOfChannels,1);
+  assert.ok(Math.abs(x.at(-1)-x[start-1])<.0001,'crossfade continues into the loop');
+  let power=0;
+  for(let i=start;i<x.length;i++)power+=x[i]*x[i];
+  const rms=Math.sqrt(power/(x.length-start));
+  assert.ok(rms>.09&&rms<.11);
+ }
+ // Measure pulse strength from one second of squared amplitude.
+ function pulse(e,hz){
+  const b=e.buf,x=b.getChannelData(0),sr=b.sampleRate;
+  let re=0,im=0,sum=0;
+  for(let i=0;i<sr;i++){
+   const p=2*Math.PI*i*hz/sr,w=x[i+Math.round(.13*sr)]**2;
+   re+=w*Math.cos(p);im+=w*Math.sin(p);sum+=w;
+  }
+  return Math.hypot(re,im)/sum;
+ }
+ assert.ok(pulse(beams[3],8)>.18&&pulse(beams[0],8)<.08,'Borg rotor');
+ assert.ok(pulse(beams[2],27)>.17,'Klingon buzz');
+ assert.ok(pulse(beams[5],15)>.16&&pulse(beams[6],5)>.16&&pulse(beams[4],5)<.08,'distinct newer fleets');
+});
+
+test('a late beam recording blends into the hold without another ignition',()=>{
+ const {ctx,a}=setup({hrtf:false});
+ const list=[{key:'late',fleet:10,ax:0,ay:0,az:-40,bx:80,by:0,bz:-40,len:60}];
+ const step=()=>{a.beams(list);a.update(1/30);ctx.currentTime+=1/30;};
+ step();const e=a._debug.EM.get('blate'),original=e.voice;
+ const raw=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
+ raw.getChannelData(0).forEach((_,i,x)=>x[i]=.2*Math.sin(2*Math.PI*350*i/ctx.sampleRate));
+ a.useSamples({'beamloop-10':raw});step();
+ assert.ok(original.dying&&e.voice!==original);
+ assert.notEqual(e.buf,raw);assert.notDeepEqual(e.buf.getChannelData(0),original.src.buffer.getChannelData(0));
+ assert.equal(ctx.sources.filter(s=>!s.loop).length,1);
+ assert.equal(a.stats().beams,1);
+});
+
 test('slow motion changes the effect filter once without cancelling a battle-bed duck',()=>{
  const {ctx,a}=setup();const g=a._debug.graph(),bed=g.D.engines.gain,lp=g.sfxLP.frequency;
  a.setSlowMo(true);const n=lp.events.length;a.explosion(2,0,0,-500);const m=bed.events.length;

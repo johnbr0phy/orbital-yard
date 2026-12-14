@@ -21,12 +21,17 @@ function portrait() {
   return b;
 }
 
-test('portrait fleet introductions put the audible perspective near the flagship exhaust', () => {
+for(const kind of ['arrival','formation'])test('portrait '+kind+' shots put the audible perspective near the flagship exhaust', () => {
   const b = portrait();
   b.start(5,6,77,50);
   const result = b.run(`(()=>{
     battleTime=warT0+4;
     for(const s of ships)s.arr=true;
+    updateWatchCamera(battleTime,1/30);
+    // Either side can win the opening shot. Frame the largest ship to
+    // measure how the microphone handles its actual portrait camera.
+    const flagship=ships.reduce((a,s)=>s.slen>a.slen?s:a);
+    cinemaStart(actionCamera,{kind:'${kind}',subject:flagship.id,partner:null},ships,battleTime);
     updateWatchCamera(battleTime,1/30);
     const s=audioSubject(),f=battleAI.bodyDirection(s,[1,0,0]),ear=listen();
     const drive=[s.x,s.y,s.z].map((v,i)=>v-f[i]*s.slen*.45);
@@ -35,7 +40,7 @@ test('portrait fleet introductions put the audible perspective near the flagship
       distance:Math.hypot(...drive.map((v,i)=>v-ear[i])),
       present:calls.ships.some(q=>q.id===s.id)};
   })()`);
-  assert.equal(result.kind,'formation');
+  assert.equal(result.kind,kind);
   assert.ok(result.length>10000 && result.camera>40000,JSON.stringify(result));
   assert.ok(result.present && result.distance<450,JSON.stringify(result));
 });

@@ -112,3 +112,60 @@ test('preparing many distinct recordings evicts the oldest take within 12 MiB',(
  assert.ok(audio.stats().preparedBytes>budget-size,'the cache holds up to the limit');
  assert.notEqual(prepare(first),initial,'evicted takes rebuild on demand');
 });
+
+// Use a common silent recording to select a repeatable variant. Different
+// pitch envelopes should survive even if all fleets have the same material.
+test('Imperial and Rebel discharges bend down to distinct notes by hull and mount',()=>{
+ const sr=32000,context={sampleRate:sr,currentTime:0,createBuffer:buffer},a=Audio.create({context});
+ const shared=buffer(1,6400,sr);a.unlock();a.useSamples({'shot-5':shared,'shot-6':shared});
+ function fire(fleet,size,hero=false){
+  context.currentTime++;
+  assert.ok(a.shot('laser',0,0,-20,fleet,size,.7,{hero}));
+  return [...a._debug.EM.values()].at(-1).buf;
+ }
+ function dominant(b,start,length){
+  const x=b.getChannelData(0);let peak=0,hz=0;
+  for(let f=50;f<2200;f+=10){
+   const c=2*Math.cos(2*Math.PI*f/sr);let u=0,v=0;
+   for(let i=Math.round(start*sr);i<Math.round((start+length)*sr);i++){
+    const next=x[i]+c*u-v;v=u;u=next;
+   }
+   const p=u*u+v*v-c*u*v;if(p>peak){peak=p;hz=f;}
+  }
+  return hz;
+ }
+ const shots=[fire(5,14),fire(6,14),fire(6,34,true),fire(5,880),fire(6,600)];
+ const tail=shots.map(b=>dominant(b,.084,.027));
+ for(const [i,b] of shots.entries()){
+  assert.ok(dominant(b,.005,.012)>2*tail[i],String(tail));
+  assert.ok(b.getChannelData(0).every(Number.isFinite));
+ }
+ assert.ok(tail[1]>tail[0]*1.6&&tail[3]<tail[0]&&tail[4]<tail[1]&&tail[4]>tail[3],String(tail));
+ assert.equal(fire(6,34),shots[1]);
+ assert.equal(fire(6,34,true),shots[2]);
+ assert.ok(shots[2].duration>shots[1].duration&&shots[2].duration<shots[4].duration);
+});
+
+test('near misses peak at the predicted crossing, with or without a long recording',()=>{
+ for(const sr of [8000,48000]){
+  const context={sampleRate:sr,currentTime:0,createBuffer:buffer},a=Audio.create({context});
+  a.unlock();a.setListener(0,0,0,0,0,-1);
+  const raw=buffer(1,sr,sr);
+  raw.getChannelData(0).forEach((_,i,x)=>{if(i>sr*.75)x[i]=.7*Math.sin(i*.41);});
+  function pass(fleet,eta){
+   context.currentTime++;
+   assert.ok(a.whizz(-1000*eta,0,-18,1000,0,0,eta,false,fleet));
+   const e=[...a._debug.EM.values()].at(-1),b=e.buf;
+   assert.ok(b.getChannelData(0).every(Number.isFinite));
+   assert.ok(Math.abs(e.t0-context.currentTime+.049-eta)<1e-5);
+   assert.ok(power(b,.04,.06)>power(b,.135,.155)*12);
+   return b;
+  }
+  const dry=pass(5,.05);
+  assert.equal(dry,pass(5,.45));
+  a.useSamples({'whizz-e':raw});
+  const wet=pass(5,.24);
+  assert.notEqual(wet,dry);assert.notEqual(wet,pass(6,.24));
+  assert.ok(!a.whizz(0,0,-800,10,0,0,.25,false,6));
+ }
+});

@@ -5,6 +5,38 @@ design and asset-generation record. Current and historical measurements are
 labelled separately in [AUDIO.md](AUDIO.md). The complete release is described in
 [CURATED-WAR.md](CURATED-WAR.md).
 
+## Fleet sounds, 14 December 2026
+
+[Listen to the short sound check](assets/tribute/fleet-sound-check.mp3)
+or [hear 42 seconds of battle](assets/tribute/imperial-rebel-battle.mp3).
+Both recordings use the phone mix. The game generates the new sounds from
+original synthesis and its existing local recordings. It loads neither
+preview during play. No film or YouTube recordings were added.
+
+| Sound check | What to listen for |
+|---|---|
+| 0.2 s | Imperial fighters, a short descending double strike |
+| 1.3 s | Rebel fighters, a brighter wire twang |
+| 2.5 s | Rebel hero freighter, staggered pulses |
+| 3.8 and 5.0 s | Imperial and Rebel capital ships, slower pitch falls and returns |
+| 6.3 s | Federation phaser, rising into a steady paired tone |
+| 8.2 s | Klingon pulse, two sharp attacks |
+| 9.3 s | Borg beam, a low pulsing chord |
+
+Each of the 26 fleets has a separate engine and beam sound. A passing
+bolt reaches its loudest point near the listener. Shielded Imperial hulls
+crackle and Rebel deflectors ring. Unshielded fighters keep their hull
+impact. Six drive families have different arrival and departure sounds.
+
+The battle recording uses scene 11 in `bench/audio/scenes.json` with the
+Action camera and low graphics preset. The stereo WAV measured −19.2 LUFS
+integrated and −1.6 dBTP before the end fade and MP3 encoding. To render it
+locally, use the following command with Playwright and Chromium installed.
+
+```sh
+node scripts/capture-audio.cjs --scene 11 --opts '{"output":"phone","meters":true}' --out /tmp/phone-battle.wav
+```
+
 ## Phone and spatial audio, 14 December 2026
 
 [Compare two recordings of the same fight](design/tribute-new/gauntlet/sound.html).
