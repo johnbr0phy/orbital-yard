@@ -15,6 +15,19 @@ test('a small bearing survives low detail while an isolated decorative speck is 
  const r=run(`(()=>{const box=(x,y,z,r)=>({k:'box',c:[x,y,z],u:[r,0,0],v:[0,r,0],w:[0,0,r]});const s={parts:[box(-5,0,0,4),box(0,0,0,1),box(5,0,0,4)],bb:[[-9,-4,-4],[9,4,4]],meta:{length:18}};seatShipAssemblies(s,5);return {bearing:s.parts[1].structural,low:shipMeshQ({parts:[s.parts[1]],bb:[[-100,-100,-100],[100,100,100]]},.12).tris,detail:shipMeshQ({parts:[box(0,0,0,1)],bb:[[-100,-100,-100],[100,100,100]]},.12).tris};})()`);
  assert.ok(r.bearing);assert.equal(r.low,12);assert.equal(r.detail,0);
 });
+test('deep assembly chains preserve only the load-bearing parts without overflowing the worker',()=>{
+ // Yard vs Shoal, seed 1234, exhausted Chromium's worker stack on the Leviathan.
+ // Extend the chain past Node's larger stack and branch at the first visited part.
+ const result=run(`(()=>{
+   const n=12000,disc=x=>({k:'disc',c:[x,0,0],n:[0,1,0],r:1});
+   const parts=Array.from({length:n},(_,i)=>disc(-2*i));
+   parts.push(disc(2));
+   const ship={parts,bb:[[-2*n,-1,-1],[3,1,1]]};
+   seatShipAssemblies(ship,0);
+   return parts.every((part,i)=>!!part.structural===(i<n-1));
+ })()`);
+ assert.ok(result);
+});
 test('repairs are deterministic, idempotent and never move original ship geometry',()=>{
  assert.ok(run(`(()=>{const s=raceBuild(22,73,0),n=s.parts.length;armShip(s,22,0);const before=JSON.stringify(s.parts);seatShipAssemblies(s,22);const clean=p=>{const q={...p};delete q.structural;return q;};const stable=JSON.stringify(s.parts.slice(0,JSON.parse(before).length).map(clean))===JSON.stringify(JSON.parse(before).map(clean));const after=JSON.stringify(s);seatShipAssemblies(s,22);return stable&&after===JSON.stringify(s);})()`));
 });

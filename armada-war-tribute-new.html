@@ -12682,12 +12682,28 @@ function seatShipAssemblies(ship,race){
   if(ship.attachmentAudit)return ship;
   const parts=ship.parts,{boxes,links,groups}=attachmentGroups(parts),L=Math.max(...ship.bb[1].map((v,i)=>v-ship.bb[0][i])),meshes=new Map();
   // Small necks and bearings must not disappear while the assemblies they carry remain.
+  // Find articulation points iteratively. Large hulls can exceed the worker's call stack.
   const seen=new Int32Array(parts.length),low=new Int32Array(parts.length);let tick=0;
-  const visit=(i,parent)=>{seen[i]=low[i]=++tick;let children=0;
-    for(const j of links[i])if(!seen[j]){children++;visit(j,i);low[i]=Math.min(low[i],low[j]);if(parent!==-1&&low[j]>=seen[i])parts[i].structural=true;}else if(j!==parent)low[i]=Math.min(low[i],seen[j]);
-    if(parent===-1&&children>1)parts[i].structural=true;
-  };
-  for(let i=0;i<parts.length;i++)if(!seen[i])visit(i,-1);
+  const stack=new Int32Array(parts.length),next=new Int32Array(parts.length);
+  for(let root=0;root<parts.length;root++)if(!seen[root]){
+    let depth=0,children=0;
+    stack[0]=root;seen[root]=low[root]=++tick;
+    while(depth>=0){
+      const i=stack[depth],parent=depth?stack[depth-1]:-1;
+      if(next[i]<links[i].length){
+        const j=links[i][next[i]++];
+        if(!seen[j]){
+          if(i===root)children++;
+          stack[++depth]=j;seen[j]=low[j]=++tick;
+        }else if(j!==parent)low[i]=Math.min(low[i],seen[j]);
+      }else{
+        depth--;
+        if(i===root){if(children>1)parts[i].structural=true;continue;}
+        low[parent]=Math.min(low[parent],low[i]);
+        if(parent!==root&&low[i]>=seen[parent])parts[parent].structural=true;
+      }
+    }
+  }
   const mesh=i=>{if(!meshes.has(i))meshes.set(i,shipMeshQ({parts:[{...parts[i],structural:true}],bb:ship.bb},.32).t);return meshes.get(i);};
   const joined=groups[0]?.slice()||[],repairs=[];
   for(const group of groups.slice(1)){
