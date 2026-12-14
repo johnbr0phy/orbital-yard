@@ -604,6 +604,8 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
   .warMenuChoices .total-war-link{flex-wrap:wrap;gap:3px}
 }
 </style>
+<link rel="stylesheet" href="assets/tribute/launch.css">
+<link rel="icon" href="assets/tribute/orbit.svg">
 </head>
 <body class="menu-start">
 <canvas id="gl"></canvas>
@@ -656,14 +658,26 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <section id="bcHelp" hidden role="dialog" aria-modal="true" aria-labelledby="bcHelpTitle"><div class="panel"><div class="dialogHeader"><h2 id="bcHelpTitle">Controls</h2><button id="bcHelpClose" type="button">Close</button></div><div class="dialogBody"><p class="touchHelp">Tap a ship to follow it. Drag to orbit. Pinch to zoom.</p><div class="cols"><div><kbd>B</kbd>Broadcast camera<br><kbd>U</kbd>Hide / show all UI<br><kbd>Space</kbd>Pause / resume<br><kbd>1</kbd>–<kbd>5</kbd>¼× ½× 1× 2× 4×<br><kbd>R</kbd>Instant replay<br><kbd>H</kbd>Follow a hero<br><kbd>M</kbd>Sound on / off<br><kbd>Tab</kbd>The whole galaxy<br><kbd>,</kbd> <kbd>.</kbd>Jump to the next homeworld<br><kbd>L</kbd>Fly down to the capital</div><div><kbd>N</kbd>Choose fleets<br><kbd>G</kbd>New random war<br><kbd>P</kbd>Ink palette<br><kbd>Esc</kbd>Close / back<br>Click a ship to follow<br>Drag to orbit · wheel or pinch to zoom</div></div><p style="opacity:.7;margin:10px 0 0">Press <kbd>?</kbd> or Esc to close</p></div></div></section>
 <div id="win"></div>
 <div id="toast"></div>
-<section id="warMenu" aria-labelledby="warMenuTitle"><div class="warMenuPanel">
-  <div class="eyebrow">ORBITAL YARD</div><h1 id="warMenuTitle">The Tribute War</h1>
-  <p id="warMenuMatch">Pick two fleets. Let them fight.</p>
-  <div class="warMenuChoices">
-    <button id="menuCurate" type="button">Curate War</button>
-    <a class="total-war-link" href="armada-total-war.html">Total War <small>23 fleets · 13,800 ships</small></a>
+<section id="warMenu" aria-labelledby="warMenuTitle">
+  <header class="yardHead">
+    <div class="yardMark"><img src="assets/tribute/orbit.svg" alt="" width="44" height="37">Orbital Yard</div>
+    <button type="button" id="menuSound" aria-label="Mute sound" title="Sound">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"></path><path class="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14"></path><path class="silent" d="m16 9 6 6m0-6-6 6"></path></svg>
+    </button>
+    <button type="button" id="menuScreen" aria-label="Enter fullscreen" title="Fullscreen" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"></path></svg>
+    </button>
+  </header>
+  <div class="warMenuPanel">
+    <h1 id="warMenuTitle">The <img src="assets/tribute/wordmark.svg" alt="Tribute War"></h1>
+    <p id="warMenuMatch">Choose your fleets. Watch the battle or take the helm.</p>
+    <div class="warMenuChoices">
+      <button id="menuCurate" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 5 12-5-3-5 3zM5 12l3 9-4-2-3 2zM19 12l4 9-3-2-4 2z"></path></svg>Curate war</button>
+      <button id="menuQuick" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-4-4 4 4-4 4"></path></svg>Quick battle</button>
+      <a class="total-war-link" href="armada-total-war.html">Total War <small>23 fleets · 13,800 ships</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"></path></svg></a>
+    </div>
   </div>
-</div></section>
+</section>
 <section id="pick" role="dialog" aria-modal="true" aria-labelledby="pickTitle"><div class="panel">
   <div class="dialogHeader"><h1 id="pickTitle">Curate War</h1><button id="pickBack" type="button" aria-label="Close fleet selection">Close</button></div>
   <div class="dialogBody"><p class="sub">Two fleets. One sky.</p>
@@ -20761,6 +20775,20 @@ function showWarMenu(){closeOptions();closeHelp();hideEndCard();dismissWorldPane
 function closePicker(){document.getElementById("pick").classList.remove("on");if(!ships.length)showWarMenu();else document.getElementById("bCurate").focus?.();}
 function openPicker(){setNoUi(false);closeOptions();closeHelp();hideEndCard();dismissWorldPanel();cancelBattleInput();document.getElementById("warMenu").hidden=true;document.getElementById("pick").classList.add("on");document.getElementById("pickBack").focus?.();}
 document.getElementById("menuCurate").addEventListener("click",()=>openPicker());
+const menuSound=document.getElementById("menuSound"),menuScreen=document.getElementById("menuScreen");
+menuSound.addEventListener("click",toggleSound);
+document.getElementById("menuQuick").addEventListener("click",randomWar);
+if(document.fullscreenEnabled){
+  menuScreen.hidden=false;
+  menuScreen.addEventListener("click",async()=>{
+    try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
+    catch{toast("Fullscreen unavailable");}
+  });
+  document.addEventListener("fullscreenchange",()=>{
+    menuScreen.title=document.fullscreenElement?"Exit fullscreen":"Enter fullscreen";
+    menuScreen.setAttribute("aria-label",menuScreen.title);
+  });
+}
 document.getElementById("menuCosmos").addEventListener("click",()=>{
   if(!COSMOS){toast("THE GALAXY DID NOT LOAD");return;}
   closeOptions();closeHelp();dismissWorldPanel();cancelBattleInput();
@@ -21955,7 +21983,9 @@ addEventListener("pointerdown",unlockAudio,{capture:true});addEventListener("key
 document.addEventListener?.("visibilitychange",()=>{const A=audio();if(!A||!A.unlocked)return;if(document.hidden)A.suspend();else A.resume();});
 let lastSoundVolume=.8;
 function toggleSound(){const A=audio();if(!A)return;const v=A.volumes().master;if(v>0)lastSoundVolume=v;A.setVolume("master",v>0?0:lastSoundVolume);syncAudioSliders();}
-function syncAudioSliders(){const A=audio();if(!A)return;const v=A.volumes(true);const mute=document.getElementById("quickMute");if(mute){mute.textContent=v.master>0?"Sound on":"Sound off";mute.setAttribute("aria-pressed",String(v.master===0));mute.setAttribute("aria-label",v.master>0?"Mute sound":"Enable sound");}for(const k of ["master","sfx","engines"]){const el=document.getElementById("vol_"+k);if(el&&v[k]!=null)el.value=String(Math.round(v[k]*100));}const sp=document.getElementById("audioSpace");if(sp&&A.headphones!=null)sp.value=A.headphones?"1":"0";}
+function syncAudioSliders(){const A=audio();if(!A)return;const v=A.volumes(true);menuSound.setAttribute("aria-pressed",String(v.master===0));
+  menuSound.title=v.master>0?"Mute sound":"Enable sound";menuSound.setAttribute("aria-label",menuSound.title);
+  const mute=document.getElementById("quickMute");if(mute){mute.textContent=v.master>0?"Sound on":"Sound off";mute.setAttribute("aria-pressed",String(v.master===0));mute.setAttribute("aria-label",v.master>0?"Mute sound":"Enable sound");}for(const k of ["master","sfx","engines"]){const el=document.getElementById("vol_"+k);if(el&&v[k]!=null)el.value=String(Math.round(v[k]*100));}const sp=document.getElementById("audioSpace");if(sp&&A.headphones!=null)sp.value=A.headphones?"1":"0";}
 
 /* ---------- per frame, after the image ---------- */
 function afterFrame(wall,dt){
@@ -22158,6 +22188,8 @@ function hullFinish(s){
 let frameCount=0;
 function frame(nowMs){
   requestAnimationFrame(frame);
+  // The opaque title covers the renderer. Do not run the GPU behind a still image.
+  if(!genId&&document.getElementById("warMenu").hidden===false)return;
   // A full-screen menu over an idle war only needs half the frames.
   if((frameCount++&1)&&(document.getElementById("pick").classList.contains("on")||document.body.classList.contains("ending")))return;
   const wall=nowMs/1000;
@@ -22844,6 +22876,9 @@ if(window.ArmadaCosmos&&!/[?&]cosmos=0/.test(location.search))COSMOS=window.Arma
 applyPal();resize();makeStars();
 buildPicker();
 showWarMenu();
+const titleMenu=document.getElementById("warMenu");
+titleMenu.classList.add("initial-focus");
+titleMenu.addEventListener("keydown",()=>titleMenu.classList.remove("initial-focus"),{once:true});
 syncAudioSliders();
 // A fleet is forged only after the user starts it. Explicit autostart remains useful for capture.
 if(typeof navigator!=="undefined"&&navigator.userAgent&&/[?&]autostart=1/.test(location.search)&&!/[?&]bench=1/.test(location.search)){

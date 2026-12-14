@@ -1,0 +1,49 @@
+/* The launch screen is independent of the WebGL battle. */
+#warMenu{
+  --gold:#ffc16d;--left:clamp(28px,7vw,180px);
+  color:#f2f6fa;align-items:stretch;justify-content:start;
+  padding:max(3.8vh,env(safe-area-inset-top)) max(4vw,env(safe-area-inset-right)) max(5vh,env(safe-area-inset-bottom)) max(4vw,env(safe-area-inset-left));
+  background:linear-gradient(90deg,#02071299,#02071277 40%,transparent 62%),#020813 url(horizon.webp) center / cover;
+}
+#warMenu [hidden]{display:none}
+.yardHead,.yardMark,.yardHead button{display:flex;align-items:center}
+.yardHead{gap:10px}
+.yardMark{margin-right:auto;gap:13px;font:650 14px system-ui;letter-spacing:.23em;text-transform:uppercase}
+.yardHead button{width:44px;height:44px;justify-content:center;background:#050d19a8;color:inherit;border:1px solid #b3d7ef50;border-radius:50%;cursor:pointer}
+.yardHead button:hover{background:#173149}
+#warMenu svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+#menuSound[aria-pressed=true] .waves,#menuSound:not([aria-pressed=true]) .silent{display:none}
+#warMenu .warMenuPanel{width:min(40vw,600px);margin:auto 0 auto calc(var(--left) - 4vw);padding:32px 0}
+#warMenu h1{margin:0;color:var(--gold);font:700 clamp(14px,1.45vw,22px)/1 system-ui;letter-spacing:.48em;text-transform:uppercase}
+#warMenu h1::after{content:"";height:1px;width:24%;display:inline-block;background:linear-gradient(90deg,var(--gold),transparent);vertical-align:middle;margin-left:10px}
+#warMenu h1 img{display:block;float:right;width:100%;margin:15px 0 0;filter:drop-shadow(0 2px 10px #030b13aa)}
+#warMenu p{clear:both;padding:clamp(16px,3vh,30px) 0 0;margin:0 0 clamp(24px,5vh,52px);color:#c6d3e0;font:400 clamp(14px,1.2vw,18px)/1.5 system-ui;letter-spacing:0;text-shadow:0 1px 4px black}
+.warMenuChoices{display:grid;width:min(352px,100%);grid-template-columns:1fr;gap:11px}
+#warMenu .warMenuChoices button,#warMenu .total-war-link{box-sizing:border-box;display:flex;align-items:center;justify-content:start;gap:16px;padding:0 22px;width:100%;min-height:clamp(50px,7vh,64px);margin:0;border-radius:4px;border:1px solid #b7d6ee52;background:#0b1929cb;color:inherit;font:600 16px system-ui;letter-spacing:.015em;transition:background .2s,border-color .2s}
+#warMenu .warMenuChoices button::after{content:"";width:8px;height:8px;margin-left:auto;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+#warMenu .warMenuChoices #menuCurate{background:var(--gold);border-color:transparent;color:#111720}
+#warMenu .warMenuChoices #menuCurate:hover{background:#ffda98}
+#warMenu .warMenuChoices button:hover,#warMenu .total-war-link:hover{background:#1a3147;border-color:#b3d7efaa}
+#warMenu .total-war-link{background:transparent;border-color:transparent;font-size:14px;gap:10px;color:#d4deea;text-decoration:none;min-height:46px}
+#warMenu .total-war-link small{font:12px system-ui;color:#a5b9cd}
+#warMenu .total-war-link svg{width:16px;margin-left:auto}
+#warMenu :focus-visible{outline:2px solid white;outline-offset:4px}
+#warMenu.initial-focus #menuCurate{outline:none}
+@media(max-aspect-ratio: 6/5){
+  #warMenu{background:linear-gradient(0deg,#020813 30%,#020813de 47%,transparent 72%,#01071388),#020813 url(horizon.webp) 85% top/auto 65% no-repeat}
+  #warMenu .warMenuPanel{margin:auto auto 0;width:min(100%,520px);padding:25vh 0 0}
+  #warMenu .warMenuChoices{width:100%}
+  #warMenu p{margin:0 0 20px;padding-top:14px}
+  #warMenu h1 img{width:min(100%,43vh);float:none;margin-top:10px}
+  #warMenu h1::after{display:none}
+  .yardMark{font-size:12px;gap:8px}
+  .yardHead{gap:6px}
+}
+@media(max-height:550px) and (min-aspect-ratio: 6/5){
+  #warMenu{padding-block:10px}
+  #warMenu .warMenuPanel{padding:10px 0}
+  #warMenu h1 img{width:min(65vh,80%);float:none;margin-top:6px}
+  #warMenu h1::after,#warMenu p{display:none}
+  #warMenu .warMenuChoices{margin-top:18px;gap:6px}
+  #warMenu .warMenuChoices button,#warMenu .total-war-link{min-height:42px;padding:0 14px}
+}
