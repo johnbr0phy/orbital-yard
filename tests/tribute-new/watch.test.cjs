@@ -16,4 +16,14 @@ test('helm input rotates the stationary hull without changing momentum, then ret
  assert.ok(r.following&&r.inputCleared,'autopilot restores follow mode and clears helm input');
 });
 test('all-ships view includes the whole fleet, top view looks down, and opening is optional',()=>{const b=loadBattle();b.start(5,6,42,24);assert.ok(b.run(`(()=>{setWatchView('top');return cam.pitch< -1.5&&beginIntro()===false&&[cam.ex,cam.ey,cam.ez].every(Number.isFinite);})()`));});
-test('battle ticks keep a controlled ship under player input',()=>{const b=loadBattle();b.start(5,6,42,24);b.step(10);b.run("var helmShip=ships.find(s=>s.vao&&!s.dead&&s.arr&&!s.grace);select(helmShip.id,false);setWatchView('fly');keys.add('d');var oldHelmYaw=helmShip.yaw;");b.step(.5);assert.ok(b.run("pilotId===helmShip.id&&helmShip.mood==='PLAYER'&&helmShip.yaw>oldHelmYaw&&Number.isFinite(cam.ex)"));});
+test('battle ticks keep a controlled ship under player input',()=>{
+ const b=loadBattle();b.start(5,6,42,24);b.step(10);
+ // The bow rotates independently of the velocity vector. On a heavy ship
+ // the course may still carry the old drift while the pilot turns right.
+ b.run(`var helmShip=ships.find(s=>s.vao&&!s.dead&&s.arr&&!s.grace);
+   select(helmShip.id,false);setWatchView('fly');keys.add('d');
+   var helmRight=battleAI.bodyDirection(helmShip,[0,0,1]);`);
+ b.step(.5);
+ assert.ok(b.run(`pilotId===helmShip.id&&helmShip.mood==='PLAYER'&&Number.isFinite(cam.ex)&&
+   helmShip.pilotYawRate>0&&V.dot(helmRight,battleAI.bodyDirection(helmShip,[1,0,0]))>0`));
+});

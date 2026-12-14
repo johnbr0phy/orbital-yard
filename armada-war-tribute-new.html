@@ -14433,6 +14433,7 @@ uniform vec4 uMaterial,uPaint;
 uniform sampler2D uPlates;
 uniform vec2 uYaw;uniform vec4 uRot;
 uniform float uFog,uIn,uHurt,uTone,uCloak,uT,uHeat;
+uniform vec4 uPlasma;
 uniform vec4 uScars[4],uEmbers;
 uniform vec4 uField[2],uFieldInk;
 // One sun for every fleet: key from the system's star, cool fill from the
@@ -14908,6 +14909,14 @@ void main(){
     vec3 hot=mix(vec3(.50,.04,.003),vec3(1.65,.67,.14),uHeat*uHeat);
     col=col*(1.-.32*split)+hot*glow*(.86+.14*sin(uT*7.0+vGrain*25.0));
   }
+  if(uPlasma.w>0.){
+    // Ram heating on the leading surfaces, tracing the hot air around
+    // ridges and through seams. Keep recessed armour visible in silhouette.
+    float edge=1.-max(0.,dot(N,Vd)),wind=max(0.,dot(N,uPlasma.xyz));
+    float seam=1.-smoothstep(.32,.74,metal.x);
+    float burn=uPlasma.w*(.19+wind*1.3+edge*edge*1.6+.49*seam);
+    col+=vec3(1.58,.32,.008)*burn+vec3(.23,.27,.034)*burn*burn;
+  }
   float a=1.0;
   if(uCloak>0.001){
     /* predator glass: the hull is mostly the sky, a crawling interference
@@ -14924,10 +14933,10 @@ void main(){
   }
   o=vec4(hullDepth(col,uFogCol,length(uEye-vW)*uFog),a);
 }`);
-const SU={shadow:0,shadowTile:0,sunAxes:0,plates:0,trim:0,accent:0,paint:0,paintOffset:0,material:0,vp:0,pos:0,yaw:0,rot:0,anim:0,t:0,eye:0,ink:0,bg:0,fog:0,inz:0,hurt:0,tone:0,cloak:0,
+const SU={plasma:0,shadow:0,shadowTile:0,sunAxes:0,plates:0,trim:0,accent:0,paint:0,paintOffset:0,material:0,vp:0,pos:0,yaw:0,rot:0,anim:0,t:0,eye:0,ink:0,bg:0,fog:0,inz:0,hurt:0,tone:0,cloak:0,
   sunDir:0,sunCol:0,fillDir:0,fillCol:0,fogCol:0,occ:0,occN:0,pt:0,ptCol:0,heat:0,scars:0,embers:0,field:0,fieldInk:0};
 for(const k of Object.keys(SU))SU[k]=gl.getUniformLocation(shipProg,
-  {shadow:"uShadow",shadowTile:"uShadowTile",sunAxes:"uSunAxes",plates:"uPlates",trim:"uTrim",accent:"uAccent",paint:"uPaint",paintOffset:"uPaintOffset",material:"uMaterial",vp:"uVP",pos:"uPos",yaw:"uYaw",rot:"uRot",anim:"uAnim",t:"uT",eye:"uEye",ink:"uInk",
+  {plasma:"uPlasma",shadow:"uShadow",shadowTile:"uShadowTile",sunAxes:"uSunAxes",plates:"uPlates",trim:"uTrim",accent:"uAccent",paint:"uPaint",paintOffset:"uPaintOffset",material:"uMaterial",vp:"uVP",pos:"uPos",yaw:"uYaw",rot:"uRot",anim:"uAnim",t:"uT",eye:"uEye",ink:"uInk",
    bg:"uBg",fog:"uFog",inz:"uIn",hurt:"uHurt",tone:"uTone",cloak:"uCloak",sunDir:"uSunDir",sunCol:"uSunCol",fillDir:"uFillDir",fillCol:"uFillCol",fogCol:"uFogCol",occ:"uOcc",occN:"uOccN",pt:"uPt",ptCol:"uPtCol",heat:"uHeat",scars:"uScars[0]",embers:"uEmbers",field:"uField[0]",fieldInk:"uFieldInk"}[k]);
 function rayUniforms(program,u){
   u.ray=gl.getUniformLocation(program,"uRay[0]");
@@ -16661,12 +16670,12 @@ function sweptCandidates(horizon,now,lo,hi){
   if(sweptBuilt[horizon]!==now){index.build(trafficObjects,trafficBodies,horizon,trafficSpeed/15+5);sweptBuilt[horizon]=now;}
   return index.query(lo,hi);
 }
-let trafficPreparedAt=-Infinity;
+let trafficPreparedAt=-Infinity,wreckField=false;
 function prepareTraffic(now){
-  trafficPreparedAt=now;
+  trafficPreparedAt=now;wreckField=false;
   const objects=[];
   for(const s of ships)if(!s.dead&&s.vao&&!s.grace){s.trafficPrevious=[s.x,s.y,s.z];objects.push(s);}
-  for(const w of wrecks)if(!w.pending&&!w.gone&&!w.dustT&&!w.shatter){w.trafficPrevious=[w.x-(w.vx||0)/30,w.y-(w.vy||0)/30,w.z-(w.vz||0)/30];objects.push(debrisProxy(w));}
+  for(const w of wrecks)if(!w.pending&&!w.gone&&!w.dustT&&!w.shatter){w.trafficPrevious=[w.x-(w.vx||0)/30,w.y-(w.vy||0)/30,w.z-(w.vz||0)/30];objects.push(debrisProxy(w));if(wreckCover(w))wreckField=true;}
   trafficBodies.clear();trafficSpeed=0;
   for(const o of objects){
     const box=trafficBox(o,now);
@@ -16676,6 +16685,139 @@ function prepareTraffic(now){
   if(!trafficIndex)trafficIndex=new WeaponSpatialIndex();
   entryIndexReady=false;
   trafficObjects=objects;sweptBuilt[5]=sweptBuilt[16]=-1;
+}
+// A wreck run is an engine demand. Nothing here writes a ship's pose, changes
+// the contact solver or makes a section transparent to shots. Look for a
+// crossing between two torn faces first, then a tight pass in their lee.
+function wreckCover(w){
+  return w&&!w.reentry&&!w.shatter&&!w.gone&&!w.dustT&&!w.pending&&w.paintLength>=180&&
+    (w.disabled||w.breach||w.rad>=45);
+}
+// Vector from the closest point on the oriented section to the fighter,
+// both advanced by t. Unlike a sphere this preserves gaps beside long keels.
+function wreckOffset(box,p,v,t){
+  const a=box.o,d=[p[0]-a.x,p[1]-a.y,p[2]-a.z],result=[0,0,0];
+  for(let i=0;i<3;i++)d[i]+=(v[i]-box.velocity[i])*t;
+  for(let i=0;i<3;i++){
+    const axis=box.axes[i],u=V.dot(axis,d),r=u-Math.max(-box.e[i],Math.min(box.e[i],u));
+    for(let j=0;j<3;j++)result[j]+=axis[j]*r;
+  }
+  return result;
+}
+// Sweep a sphere enclosing every bank attitude through the same boxes as
+// traffic. The margin includes corner travel from a tumbling section.
+function wreckLaneBlocked(box,p,v,from,to,pad,drift=box.velocity){
+  const a=box.o,dx=p[0]-a.x,dy=p[1]-a.y,dz=p[2]-a.z;
+  const vx=v[0]-drift[0],vy=v[1]-drift[1],vz=v[2]-drift[2];
+  if(drift===box.velocity)pad+=Math.abs(a.spin||0)*box.radius*to;
+  for(let i=0;i<3;i++){
+    const n=box.axes[i],h=box.e[i]+pad,d=dx*n[0]+dy*n[1]+dz*n[2],speed=vx*n[0]+vy*n[1]+vz*n[2];
+    if(Math.abs(speed)<1e-8){if(Math.abs(d)>h)return false;continue;}
+    const u=(-h-d)/speed,w=(h-d)/speed;
+    from=Math.max(from,Math.min(u,w));to=Math.min(to,Math.max(u,w));
+    if(from>to)return false;
+  }
+  return true;
+}
+function planWreckRun(s,goal,now,target){
+  const own=trafficBodies.get(s.id);
+  if(!own)return null;
+  const p=[s.x,s.y,s.z],v=own.velocity,speed=V.len(v);
+  const contact=s.ai?.contacts.get(target);
+  if(speed<45||speed>s.spdMax*1.08)return null;
+  const course=V.norm(v),toward=V.norm(V.sub(goal,p)),end=V.add(p,V.mul(v,5));
+  // Search a cone around the current momentum. Reuse the five-second sweep
+  // and its stable roster order. Crowded lanes are left to normal avoidance.
+  const reach=speed*2+own.radius+30,lo=p.map((x,i)=>Math.min(x,end[i])-reach),hi=p.map((x,i)=>Math.max(x,end[i])+reach);
+  const nearby=sweptCandidates(5,now,lo,hi);
+  const obstacles=[],pieces=[];
+  for(const o of nearby){
+    if(o===s||o.dead||o.debris?.gone||o.debris?.shatter)continue;
+    const box=trafficBodies.get(o.id);
+    if(!wreckLaneBlocked(box,p,v,0,5,reach))continue;
+    obstacles.push(box);
+    if(obstacles.length>72)return null;
+    if(!wreckCover(o.debris))continue;
+    const rel=V.sub(v,box.velocity),d=[o.x-s.x,o.y-s.y,o.z-s.z];
+    const t=V.dot(d,rel)/Math.max(1,V.dot(rel,rel));
+    if(t<.7||t>4.35)continue;
+    const miss=V.len(wreckOffset(box,p,v,t));
+    if(miss<speed*.4*t+125)pieces.push({box,t,miss});
+  }
+  if(!pieces.length)return null;
+  pieces.sort((a,b)=>a.miss-b.miss);pieces.length=Math.min(8,pieces.length);
+  const [up,side]=basis(course),lag=.4,hand=(s.id&1)?1:-1;
+  let best=null,bestScore=-Infinity;
+  // Adjacent pilots bank to different sides. Compare a small fan of real
+  // thrust vectors, including straight through a gap already on the nose.
+  for(let k=0;k<13;k++){
+    const angle=k*Math.PI/3+(k>6?Math.PI/6:0);
+    const lateral=V.add(V.mul(up,Math.cos(angle)),V.mul(side,Math.sin(angle)));
+    const dir=V.norm(V.add(course,V.mul(lateral,hand*(k===0?0:k<=6?.21:.42))));
+    const velocity=V.mul(dir,speed),dv=V.sub(v,velocity),start=V.add(p,V.mul(dv,lag));
+    const margin=own.radius+13+V.len(dv)*.18;
+    let score=-Infinity,near=null,partner=null;
+    for(const item of pieces){
+      const {box,t}=item,offset=wreckOffset(box,start,velocity,t),gap=V.len(offset);
+      if(gap>118+own.radius||gap<margin)continue;
+      let mate=null;
+      for(const other of pieces){
+        if(other===item)continue;
+        const offset2=wreckOffset(other.box,start,velocity,t),gap2=V.len(offset2);
+        if(gap2<165+own.radius&&V.dot(offset,offset2)<-.32*gap*gap2){mate=other.box.o.uid;break;}
+      }
+      // Value a face which actually breaks the mark's line of fire. Use
+      // only the pilot's recent observation, never a hidden ship's pose.
+      let cover=false;
+      if(contact&&now-contact.seen<1.6){
+        const shot=V.add([contact.x,contact.y,contact.z],V.mul(trafficVelocity(contact),now-contact.seen+t));
+        const point=V.add(start,V.mul(velocity,t));
+        const relative=V.sub(shot,V.mul(box.velocity,t));
+        cover=wreckLaneBlocked(box,relative,V.sub(point,shot),0,1,0,[0,0,0]);
+      }
+      const rank=(mate!=null?3:0)+(cover?1.4:0)+V.dot(dir,toward)*1.6-gap*.006-Math.abs(t-2.4)*.12;
+      if(rank>score){score=rank;near=item;partner=mate;}
+    }
+    if(!near||score<=bestScore)continue;
+    // The velocity servo takes about 0.4 s to bend a fighter's track.
+    // Check both the entry drift and the entire run beyond the opening.
+    const duration=Math.min(5,near.t+Math.max(.85,Math.min(1.6,near.box.radius/speed)));
+    if(obstacles.some(b=>wreckLaneBlocked(b,p,v,0,lag,margin)||wreckLaneBlocked(b,start,velocity,lag,duration,margin)))continue;
+    const exit=V.add(start,V.mul(velocity,duration));
+    if(battleAI.avoidField(s,exit)!==exit)continue;
+    const w=near.box.o;
+    bestScore=score;
+    best={uid:w.uid,src:w.src,partner,at:now+near.t,until:now+duration,velocity,exit};
+  }
+  return best;
+}
+function wreckPass(s,plan,goal,now){
+  if(!s.wreckRun&&(!wreckField||now<(s.wreckScan||0)))return null;
+  const flying=goal&&!s.hulls&&s.slen<60&&!s.gunboat&&!s.breakaway&&!s.deckRun&&!s.abandoned&&
+    !s.routing&&s.id!==pilotId&&!s.grace&&!plan.slot&&!plan.recovering&&s.ramming==null&&
+    now>=(s.stunT||0)&&now>=(s.rockUntil||0)&&now>=(s.trafficBrakeUntil||0)&&
+    ['ATTACK','FLANK','STRIKE','EVADE'].includes(plan.mode)&&!battleAI.threat(s,now);
+  const run=s.wreckRun;
+  if(run){
+    if(!flying||now>=run.until||!wreckCover(trafficBodies.get(-1-run.uid)?.o)||
+       (run.partner!=null&&!wreckCover(trafficBodies.get(-1-run.partner)?.o))||
+       (s.trafficHitAt&&s.trafficHitAt<Math.min(run.until,now+1.25))){
+      s.wreckRun=null;s.wreckScan=now+1.7;
+      if(s.ai&&s.ai.reason===run.reason)s.ai.reason=plan.reason||run.previousReason;
+      return null;
+    }
+  }else{
+    if(!flying)return null;
+    s.wreckScan=now+.55+(s.id%7)*.033;
+    if(s.trafficHitAt&&s.trafficHitAt<now+1.25)return null;
+    s.wreckRun=planWreckRun(s,goal,now,plan.target);
+    if(s.wreckRun){
+      s.wreckRun.previousReason=s.ai?.reason;
+      s.wreckRun.reason=s.wreckRun.partner!=null?'Diving between broken hulls':'Skimming the wreck for cover';
+    }
+  }
+  if(s.wreckRun&&s.ai)s.ai.reason=s.wreckRun.reason;
+  return s.wreckRun;
 }
 function trafficPilot(s,now){
   if(s.ramming!=null){s.trafficGoal=null;return;}
@@ -16699,6 +16841,7 @@ function trafficPilot(s,now){
     const projected={...own,o:{x:end[0],y:end[1],z:end[2]}},hit=trafficContact(projected,future,V.mul(vel,horizon),V.mul(ov,horizon),20);
     if(hit&&hit.enter<soon){soon=hit.enter;threat=other;}
   }
+  s.trafficHitAt=threat?now+soon*horizon:null;
   if(!threat){if(now>(s.trafficUntil||0))s.trafficGoal=null;return;}
   // Clearance follows both hulls' actual vertical support. Treating a wide,
   // flat ship's beam as height sent whole screens into needless vertical stacks.
@@ -16738,7 +16881,7 @@ function collide(now){
   /* Indexed oriented hull contacts; debris-to-debris work retains its
      existing cell cap and quarter-rate update. */
   const wgrid=new Map();
-  for(const w of wrecks)if(!w.pending&&!w.gone){const key=gkey(Math.floor(w.x/COLC),Math.floor(w.y/COLC),Math.floor(w.z/COLC));if(!wgrid.has(key))wgrid.set(key,[]);wgrid.get(key).push(w);}
+  for(const w of wrecks)if(!w.pending&&!w.gone&&!w.reentry){const key=gkey(Math.floor(w.x/COLC),Math.floor(w.y/COLC),Math.floor(w.z/COLC));if(!wgrid.has(key))wgrid.set(key,[]);wgrid.get(key).push(w);}
   const live=ships.filter(s=>!s.dead&&s.vao&&!s.grace),objects=[...live,...wrecks.filter(w=>!w.pending&&!w.gone&&!w.dustT&&!w.shatter&&now-w.t0>=.6).map(debrisProxy)];
   const boxes=new Map();
   for(const o of objects){
@@ -16780,7 +16923,7 @@ function collide(now){
   /* debris bangs into debris at quarter rate — a shove, and most of the
      speed is gone; no eye can tell the cadence */
   if((simFrame&3)===1)for(const w of wrecks){
-    if(w.pending||w.gone)continue;
+    if(w.pending||w.gone||w.reentry)continue;
     const ix=Math.floor(w.x/COLC),iy=Math.floor(w.y/COLC),iz=Math.floor(w.z/COLC);
     for(let ax2=-1;ax2<=1;ax2++)for(let ay=-1;ay<=1;ay++)for(let az=-1;az<=1;az++){
       const cell=wgrid.get(gkey(ix+ax2,iy+ay,iz+az));
@@ -17232,7 +17375,13 @@ function wound(t,raw,from,now){
   const amount=battleAI.damage(t,raw,src,now);
   t.hp-=amount;t.hurtT=now;
   if(src)t.lastHit=src.id;
-  if(t.hp<=0)kill(t,now,src);
+  if(t.hp<=0){
+    // A glancing last hit can leave a dead capital in one piece. Do not
+    // consume a combat roll, change explicit outcomes or soften overkill.
+    if(src&&t.destroyMode==null&&t.slen>=180&&t.arr&&!t.grace&&!t.abandoned&&
+       t.hp>-.13*t.hpMax&&((t.seed^warSeed)>>>0)%5===0)t.destroyMode='disabled';
+    kill(t,now,src);
+  }
   else updateHullDamage(t,now);
 }
 // Large outer panels tear away in sequence. They are purely visual; only
@@ -18865,7 +19014,7 @@ function disposeShips(){
   if(shearBank){gl.deleteVertexArray(shearBank.vao);gl.deleteBuffer(shearBank.vbo);shearBank=null;}
   for(const s of ships)if(s.vao){gl.deleteVertexArray(s.vao);gl.deleteBuffer(s.vbo);gl.deleteBuffer(s.ibo);}
   for(const w of wrecks){gl.deleteVertexArray(w.vao);gl.deleteBuffer(w.vbo);gl.deleteBuffer(w.ibo);if(w.ebo)gl.deleteBuffer(w.ebo);}
-  wrecks=[];debrisQueue=[];
+  wrecks=[];debrisQueue=[];nextFall=nextFallShot=0;
   for(const b of boneyard){gl.deleteVertexArray(b.vao);gl.deleteBuffer(b.vbo);gl.deleteBuffer(b.ibo);}
   boneyard=[];pendV=[];pendI=[];pendBase=0;lastBake=0;boneGrid=new Map();pendVX=0;pendVY=0;pendVZ=0;pendN=0;
   mines=[];missiles=[];ionState=[null,null];ionNext=[Infinity,Infinity];tracers=[];dusts=[];plasmas=[];
@@ -19036,7 +19185,7 @@ function startWar(fresh,seat=-1,rematch=null){
   }
   genId++;disposeShips();
   battleTime=0;battleAccumulator=0;simFrame=0;statT=0;sensorDrawAt=0;wreckUid=0;wreckRR=0;
-  ships=[];beams=[];flashes=[];squads=[];streaks=[];
+  ships=[];beams=[];flashes=[];squads=[];streaks=[];flightDecks=[];
   bcReset();bc.prediction=bc.pendingCall!=null&&bc.pendingCall>=0?bc.pendingCall:null;bc.pendingCall=null;
   if(fresh)warSeed=newWarSeed(warSeed);
   currentDeal={seed:warSeed,size:perFleet,seat,crew:rematch?.crew||null,world:rematch?.world,main:pickMain.slice(),allies:pickAlly.slice()};
@@ -21065,6 +21214,95 @@ function drawBarrels(now,m,planes){
   }
   if(cull)gl.enable(gl.CULL_FACE);gl.bindVertexArray(null);gl.useProgram(shipProg);
 }
+// One shared, opaque mesh. The two marked shutters translate into their
+// housings in the vertex shader. Approach lights run in reverse on recovery.
+let deckRenderer=null;
+function makeDeckRenderer(){
+  const program=compile(`#version 300 es
+layout(location=0) in vec4 aPos;
+layout(location=1) in vec4 aPaint;
+uniform mat4 uVP;
+uniform mat3 uAxes;
+uniform vec3 uMouth;
+uniform vec4 uState;
+out vec3 color;
+void main(){
+  vec3 local=aPos.xyz;local.x+=aPos.w*uState.y*.5;
+  gl_Position=uVP*vec4(uMouth+uAxes*local*uState.x,1.);
+  color=aPaint.rgb;
+  if(aPaint.a>0.){
+    float pulse=fract(uState.z*1.55-aPaint.a*uState.w);
+    vec3 lamp=uState.w>0.?vec3(.09,.97,.85):vec3(1.,.47,.085);
+    color=mix(vec3(.86,.14,.035),lamp,uState.y)*(.4+.85*smoothstep(.55,.96,pulse));
+  }
+}`,`#version 300 es
+precision highp float;
+in vec3 color;out vec4 frag;
+void main(){frag=vec4(color,1.);}`);
+  const data=[];
+  function block(x,y,z,w,h,d,col,door=0,light=0){
+    for(let axis=0;axis<3;axis++)for(let sign of [-1,1]){
+      const gain=sign<0?.53:axis===1?1.22:axis===0?.78:1;
+      for(const k of [0,1,2,1,3,2]){
+        const p=[x,y,z],size=[w,h,d],i=(axis+1)%3,j=(axis+2)%3;
+        p[axis]+=size[axis]*sign*.5;p[i]+=size[i]*((k&1)-.5);p[j]+=size[j]*((k>>1)-.5);
+        data.push(...p,door,...col.map(c=>c*gain),light);
+      }
+    }
+  }
+  const hull=[.21,.25,.31],lip=[.44,.49,.53],shadow=[.043,.065,.092],amber=[1,.57,.095],ice=[.54,.87,1];
+  block(0,0,-.82,1.23,.67,.79,hull);
+  block(0,0,-.42,1.02,.51,.025,shadow);
+  for(const k of [-1,1]){
+    // Recessed launch tunnel with white threshold bars and runway lights.
+    block(0,k*.285,-.23,1.16,.07,.53,hull);
+    block(k*.535,0,-.23,.07,.52,.53,hull);
+    block(k*.505,0,-.235,.02,.49,.39,shadow);
+    block(0,k*.318,-.18,1.04,.012,.4,lip);
+    block(0,k*.254,.038,.99,.012,.008,ice);
+    block(k*.555,0,.037,.045,.43,.012,shadow);
+    for(let j=0;j<6;j++){
+      block(k*.555,j*.072-.18,.045,.024,.045,.01,ice,0,j*.16+.04);
+      block(k*.405,-.248,-.37+j*.068,.028,.008,.043,ice,0,j*.16+.04);
+      block(k*.492,0,-.37+j*.068,.012,.395,.011,ice);
+      block(k*.28,-.247,-.37+j*.068,.1,.012,.016,ice);
+    }
+    // Armour surrounding the opening and the split blast doors.
+    block(k*.77,0,-.19,.4,.61,.42,hull);
+    block(k*.795,0,.022,.38,.62,.054,shadow);
+    for(let j=0;j<4;j++)block(k*(.65+j*.087),0,.055,.064,.54,.05,hull);
+    for(const y of [-.28,.28]){
+      block(k*.73,y,.071,.37,.038,.04,lip);
+      block(k*.4,y,.046,.18,.025,.012,amber);
+    }
+    block(k*.25,0,-.005,.5,.51,.025,shadow,k);
+    for(let j=0;j<3;j++){
+      block(k*.267,j*.163-.163,.01,.443,.15,.008,hull,k);
+      block(k*.275,j*.163-.205,.016,.345,.012,.008,lip,k);
+    }
+    block(k*.025,0,.016,.016,.45,.014,amber,k);
+    for(let j=0;j<7;j++)block(k*.025,j*.065-.195,.027,.018,.024,.01,shadow,k);
+  }
+  const vao=gl.createVertexArray(),vbo=gl.createBuffer();
+  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+  for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);}
+  gl.bindVertexArray(null);
+  const u=k=>gl.getUniformLocation(program,"u"+k);
+  return {program,vao,vbo,count:data.length/8,vp:u("VP"),axes:u("Axes"),mouth:u("Mouth"),state:u("State")};
+}
+function drawFlightDecks(now,m,planes){
+  for(const c of flightDecks){
+    if(c.dead||!c.arr||c.grace||c.cloaked||c.id===pilotId)continue;
+    const h=c.hangar,p=deckPoint(c,now),distance=Math.hypot(p[0]-cam.ex,p[1]-cam.ey,p[2]-cam.ez);
+    if(!sphereVis(planes,...p,h.width*1.4)||distance>h.width*cvs.height/10)continue;
+    const r=deckRenderer??=makeDeckRenderer(),cull=gl.isEnabled(gl.CULL_FACE);
+    gl.disable(gl.CULL_FACE);gl.useProgram(r.program);gl.bindVertexArray(r.vao);
+    gl.uniformMatrix4fv(r.vp,false,m);gl.uniformMatrix3fv(r.axes,false,hullAxes(c,xPose(c,now)).flat());
+    gl.uniform3fv(r.mouth,p);gl.uniform4f(r.state,h.width,h.door*h.door*(3-2*h.door),now,h.inbound?-1:1);
+    gl.drawArrays(gl.TRIANGLES,0,r.count);
+    if(cull)gl.enable(gl.CULL_FACE);gl.bindVertexArray(null);gl.useProgram(shipProg);
+  }
+}
 function turretTrack(s,muz,aim,now,target){
   const key=muz.join(','),desired=V.norm(V.sub(weaponLocal(s,aim,now),muz));
   const tracks=s.weaponTracks||(s.weaponTracks=new Map());
@@ -21600,6 +21838,7 @@ function drawTrails(now,planes){
     const light=Math.min(1,length/Math.max(1,d*pixelScale*3))*(1-u*u)*(reducedMotion?.6:1);
     at=lightStreak(out,at,b.a,b.b,Math.max(0,u-(b.impact?.27:.18)),u,w,sparkTail,sparkHead,light);
   }
+  for(const w of wrecks)if(w.reentry&&!w.gone)at=meteorTrails(w,now,out,at,planes,pixelScale);
   if(!at)return;
   gl.useProgram(trailProg);gl.uniformMatrix4fv(trailVP,false,frameVP);
   const cull=gl.isEnabled(gl.CULL_FACE);gl.disable(gl.CULL_FACE);
@@ -22100,14 +22339,14 @@ function spawnBreakup(s,now){
     // Sections waiting for their secondary blast go to the front of the
     // upload queue. Preserve them on simultaneous kills by recycling plain
     // shards first. In an all-section queue the oldest loss is at the back.
-    const k=debrisQueue.length>64-reserve?-1:wrecks.findIndex(w=>!w.disabled&&!w.rupture);
+    const k=debrisQueue.length>64-reserve?-1:wrecks.findIndex(w=>!w.disabled&&!w.rupture&&!w.reentry&&!(w.fallAt>=now));
     let w;
     if(k>=0)w=wrecks.splice(k,1)[0];
     else if(debrisQueue.length){
       const shard=debrisQueue.findIndex(q=>!q.rupture);
       w=shard<0?debrisQueue.pop():debrisQueue.splice(shard,1)[0];
     }else{
-      const section=wrecks.findIndex(q=>!q.disabled);
+      const section=wrecks.findIndex(q=>!q.disabled&&!q.reentry);
       w=wrecks.splice(Math.max(0,section),1)[0];
     }
     if(w.vao){gl.deleteVertexArray(w.vao);gl.deleteBuffer(w.vbo);gl.deleteBuffer(w.ibo);if(w.ebo)gl.deleteBuffer(w.ebo);}
@@ -22144,6 +22383,8 @@ function spawnBreakup(s,now){
     w.spin=sign*debrisSpinLimit(w)*.93;
     w.rupture={at:now+[.19,.66,1.26,2.02][j],kind:profile.kind,index:j,seed:((s.seed||0)^w.uid)>>>0};
   }
+  // The biggest slab can survive the walking breach long enough to fall.
+  if(s.slen>=180)sections.reduce((a,b)=>a.rad>b.rad?a:b).fallAt=now+4.2;
   debrisQueue.unshift(...sections);
   return true;
 }
@@ -22198,7 +22439,12 @@ function kill(t,now,src=null){
   const dp=xPose(t,now);t.dax=dp.ax;t.dang=dp.ang;
   t.deadT=now;
   const catastrophic=t.destroyMode!=='disabled';
-  if(catastrophic||!disableHull(t,now)){
+  if(t.hangar)for(const {s} of t.hangar.queue){
+    if(s.dead||s.embarked!==t.id)continue;
+    s.x=t.x;s.y=t.y;s.z=t.z;s.hp=0;s.lastHit=t.lastHit;kill(s,now);
+  }
+  if(t.embarked!=null)t.destruction="aboard";
+  else if(catastrophic||!disableHull(t,now)){
     t.destruction='catastrophic';
     const walk=spawnBreakup(t,now);
     deathFlourish(t,now,walk);
@@ -22634,6 +22880,191 @@ function batteryFire(s,now,dt){
     }else if(tracers.length<PAYLOAD_LIMITS.tracers)tracers.push(round);
   }
 }
+/* Flight decks. The embarked wing consists of real, already forged pilots
+   from the muster. A berth is occupied until its fighter clears the doors.
+   In particular, reinforcements never inflate either side's ship budget. */
+let flightDecks=[];
+function fitFlightDecks(){
+  flightDecks=[];
+  for(const side of [0,1]){
+    // Only rigid carriers with a fighter complement. No moving rings or
+    // organic surfaces, and no fitting a shuttle bay on an ancient.
+    const fleet=ships.filter(s=>s.side===side&&s.race===sideRace[side]&&!s.dead&&!s.arr&&
+      s.vao&&!s.hero&&!s.titan&&Number.isFinite(s.delay)&&!s.convoy);
+    const carriers=fleet.filter(s=>s.slen>=180&&s.slen<2400&&s.hullMesh&&
+      (/CARRIER/.test(s.meta.klass)||s.hulls&&[5,6,7,9,10,14,20,23].includes(s.race))&&
+      s.exY>=18&&s.exZ>=28&&!s.canCloak&&s.race!==13);
+    const rank=s=>(/CARRIER/.test(s.meta.klass)?3000:0)+Math.min(1300,s.slen);
+    carriers.sort((a,b)=>rank(b)-rank(a));
+    const c=carriers[0];if(!c)continue;
+    const fits=s=>s.band===0&&s.slen<48&&s.exZ<31&&s.exY<18&&s.spdMax>100&&!s.crewProfile;
+    const pilots=fleet.filter(fits);
+    const limit=Math.min(8,Math.floor(pilots.length/3));
+    if(limit<4)continue;
+    const wing=pilots.filter(s=>!squads[s.squad]?.hero).slice(-limit);
+    if(wing.length<4)continue;
+    const width=Math.max(42,Math.min(112,c.slen*.2),...wing.map(s=>Math.max(s.exZ*3,s.exY*5,s.exL*2.8)));
+    // Register the launch trunk to the outermost starboard plating. Its
+    // inner walls extend into the host mesh, including on tapered hulls.
+    const v=c.hullMesh.v;let z=-Infinity,x=0,y=0;
+    for(let i=0;i<v.length;i+=3)if(v[i+2]>z){
+      x=v[i];y=v[i+1];z=v[i+2];
+    }
+    if(!Number.isFinite(z))continue;
+    // An entire fighter fits behind the inner bulkhead before its nose
+    // crosses the threshold. There is no materialization inside an open bay.
+    const mouth=[x,y,Math.max(z,c.exZ)+width*.435+2*Math.max(...wing.map(s=>s.exL))+3];
+    const first=Math.ceil(wing.length/2);
+    c.hangar={width,mouth,door:0,hold:0,sorties:0,landings:0,attempts:0,scan:0,
+      queue:wing.map((s,i)=>({s,ready:warT0+(i<first?6+side*7:30+side*8),wave:i<first?1:2}))};
+    for(const s of wing)embarkFighter(c,s);
+    flightDecks.push(c);
+  }
+}
+function embarkFighter(c,s){
+  s.embarked=c.id;s.arr=false;s.delay=Infinity;s.grace=true;s.deckRun=null;s.trail=null;
+  s.x=c.x;s.y=c.y;s.z=c.z;s.vx=s.vy=s.vz=s.v=0;s.mark=-1;
+}
+function deckPoint(c,now,d=0){
+  const [x,y,z]=c.hangar.mouth;
+  return gunWorld(c,[x,y,z+d],now,true);
+}
+function deckMessage(c,now,type,s){
+  const text=shipLabel(c)+(type==="launch"?" launches its fighter wing.":type==="relief"?" sends in the reserve squadron.":type==="landing"?" clears a lane for an emergency landing.":" recovers "+shipLabel(s)+".");
+  const event=bcEvent("flightDeck",{side:c.side,ship:c.id,partner:s?.id,name:shipName(c),text,kind:type,x:c.x,y:c.y,z:c.z});
+  if(event)offerCaption({subject:c.id,partner:s?.id,text,event,weight:38,until:now+captionHold(text)});
+  if(type!=="recovered"&&typeof cinemaEvent==="function")cinemaEvent(c,now,"carrier",type==="landing"?4.8:6.2);
+}
+// A swept, padded lane, tested only at departure or final approach. The
+// host is deliberately omitted, but traffic moving across the lane isn't.
+function deckClear(c,s,now){
+  const a=deckPoint(c,now),b=deckPoint(c,now,Math.max(125,c.hangar.width*1.7));
+  if(fieldHit(a,b)<1||firstDebrisHit(a,b,now,s.exZ+4,s.id))return false;
+  const r=Math.hypot(s.exL,s.exY,s.exZ)+5,vel=trafficVelocity(c);
+  for(const o of ships){
+    if(o===s||o===c||o.dead||!o.arr||!o.vao)continue;
+    const d=V.mul(V.sub(trafficVelocity(o),vel),.9);
+    const end=V.sub(b,d),reach=Math.hypot(o.exL,o.exY,o.exZ)+r;
+    if(o.x<Math.min(a[0],end[0])-reach||o.x>Math.max(a[0],end[0])+reach||
+       o.y<Math.min(a[1],end[1])-reach||o.y>Math.max(a[1],end[1])+reach||
+       o.z<Math.min(a[2],end[2])-reach||o.z>Math.max(a[2],end[2])+reach)continue;
+    const p=weaponLocal(o,a,now),q=weaponLocal(o,end,now),e=weaponExtents(o);
+    let enter=0,leave=1;
+    for(let j=0;j<3;j++){
+      const v=q[j]-p[j],half=e[j]+r;
+      if(Math.abs(v)<1e-6){if(Math.abs(p[j])>half)leave=-1;continue;}
+      const low=(-half-p[j])/v,high=(half-p[j])/v;
+      enter=Math.max(enter,Math.min(low,high));leave=Math.min(leave,Math.max(low,high));
+    }
+    if(enter<=leave)return false;
+  }
+  return true;
+}
+function deckRail(c,s,now,dt){
+  const run=s.deckRun,h=c.hangar,Q=ArmadaBattleAI.Attitude;
+  const u=Math.min(1,(now-run.start)/run.span),out=run.mode==="launch";
+  const travel=out?u*(.28+.72*u):u*(1.55-.55*u);
+  const p=deckPoint(c,now,run.a+(run.b-run.a)*travel);
+  const q=Q.multiply(battleAI.bodyQuaternion(c),Q.fromAngles((out?1:-1)*Math.PI/2));
+  if(!out){
+    const k=(1-u)**2;
+    for(let j=0;j<3;j++)p[j]+=run.error[j]*k;
+  }
+  const first=out&&run.start===now;
+  [s.vx,s.vy,s.vz]=first?trafficVelocity(c):V.mul(V.sub(p,[s.x,s.y,s.z]),1/dt);
+  [s.x,s.y,s.z]=p;s.v=Math.hypot(s.vx,s.vz);s.speed3d=Math.hypot(s.v,s.vy);
+  s.bodyQ=out?q:Q.blend(run.q,q,Math.min(1,u*2));
+  Object.assign(s,Q.angles(s.bodyQ));s.engineBurn=out?u:0;
+  if(first){
+    s.px=s.x;s.py=s.y;s.pz=s.z;s.pyaw=s.yaw;s.previousBodyQ=s.bodyQ;
+    s.trafficPrevious=null;s.trafficPreviousRotation=null;
+  }
+  if(u<1)return;
+  s.deckRun=null;s.thrustA=[0,0,0];s.bodyOmega=[0,0,0];s.bodyAlpha=[0,0,0];
+  if(out){
+    h.sorties++;s.grace=false;s.trafficPrevious=p;s.trafficPreviousRotation=q;
+    s.trafficScan=0;s.navVy=s.vy;s.goalY=s.y;s.cool=.35;
+  }else{
+    h.landings++;h.inbound=null;h.hold=now+.45;embarkFighter(c,s);
+    h.queue.push({s,ready:now+9,wave:0});
+    h.queue.sort((a,b)=>a.ready-b.ready);
+    deckMessage(c,now,"recovered",s);
+    if(sel===s.id)select(c.id,false);
+  }
+}
+function approachDeck(c,s,now,dt){
+  // Stay targetable under normal inertia and traffic rules to the final
+  // approach fix. A fighter behind its carrier flies round the hull first.
+  const h=c.hangar,run=s.deckRun,n=hullAxes(c,xPose(c,now))[2];
+  const pos=[s.x,s.y,s.z],gate=deckPoint(c,now,Math.max(75,h.width));
+  const delta=V.sub(gate,pos),dist=V.len(delta),speed=Math.min(s.spdMax,dist*1.18);
+  const dir=V.norm(delta),vel=V.add(trafficVelocity(c),V.mul(dir,speed));
+  if(now>run.until||s.abandoned||s.ramming!=null){
+    s.deckRun=null;h.inbound=null;return;
+  }
+  if(dist<300&&!run.called){
+    run.called=true;deckMessage(c,now,"landing",s);
+  }
+  const goal=dist<90?V.mul(n,-1):dir;
+  s.yaw=Math.atan2(goal[2],goal[0]);s.pitch=Math.asin(Math.max(-1,Math.min(1,goal[1])));s.roll=0;
+  battleAI.helmAttitude(s,now,dt,{mode:"REGROUP"});
+  battleAI.moveShip(s,dt,{velocity:vel,accel:1.2});
+  if(dist<22&&h.door===1&&V.len(V.sub(trafficVelocity(s),trafficVelocity(c)))<45&&deckClear(c,s,now)){
+    const offset=V.sub([s.x,s.y,s.z],deckPoint(c,now)),a=V.dot(offset,n);
+    s.deckRun={mode:"land",a,b:-h.width*.43-s.exL,start:now,span:2.5,q:s.bodyQ,error:V.sub(offset,V.mul(n,a))};
+  }
+}
+function stepFlightDecks(now,dt){
+  for(const c of flightDecks){
+    const h=c.hangar;
+    if(c.dead||!c.arr||c.grace)continue;
+    while(h.queue[0]?.s.dead)h.queue.shift();
+    let flight=h.queue[0],inbound=h.inbound;
+    if(inbound&&(inbound.dead||inbound.id===pilotId||!inbound.deckRun)){
+      inbound.deckRun=null;h.inbound=inbound=null;
+    }
+    if(!inbound&&winner==null&&now>=h.scan&&(!flight||flight.ready>now+5)&&now>h.hold){
+      h.scan=now+.8;
+      let best=2800;
+      for(const s of ships){
+        if(s.side!==c.side||s.race!==c.race||s.dead||!s.arr||s.grace||s.id===pilotId||s.hero||s.band!==0||
+          s.recalled||s.abandoned||s.ramming!=null||s.hp>s.hpMax*.54||s.spdMax<=100||
+          Math.max(s.exL*2.8,s.exZ*3,s.exY*5)>h.width||s.exL*2+h.width*.435>h.mouth[2]-c.exZ)continue;
+        const p=V.sub([s.x,s.y,s.z],deckPoint(c,now)),d=V.len(p);
+        if(d<best&&V.dot(p,hullAxes(c,xPose(c,now))[2])>0){inbound=s;best=d;}
+      }
+      if(inbound){
+        inbound.recalled=true;inbound.deckRun={mode:"approach",until:now+Math.min(28,10+best/inbound.spdMax*1.5)};
+        h.inbound=inbound;h.attempts++;
+      }
+    }
+    const ready=flight&&flight.ready<=now&&winner==null&&!inbound;
+    if(ready&&flight.wave&&h.wave!==flight.wave){
+      h.wave=flight.wave;deckMessage(c,now,h.wave===1?"launch":"relief");
+    }
+    const open=ready||inbound?.deckRun?.called||inbound?.deckRun?.mode==="land"||now<h.hold;
+    h.door=Math.max(0,Math.min(1,h.door+(open?dt/.96:-dt/1.3)));
+    if(ready&&h.door===1&&now>=h.hold&&now>=(h.retry||0)){
+      h.retry=now+.25;
+      const s=flight.s;
+      if(deckClear(c,s,now)){
+        h.queue.shift();s.delay=now-warT0-5;s.arr=true;s.embarked=null;
+        if(!flight.wave)s.hp=Math.max(s.hp,s.hpMax*.78);
+        const span=1.04;
+        s.deckRun={mode:"launch",start:now,span,a:-h.width*.43-s.exL,b:Math.max(60,Math.min(120,s.spdMax*.45))};
+        h.hold=now+span+.24;
+      }
+    }
+  }
+  // Hosts have already integrated this tick. Mount and aircraft therefore
+  // share the same attitude even if a carrier turns midway through launch.
+  for(const s of ships)if(s.deckRun&&!s.dead){
+    const c=flightDecks.find(o=>o.side===s.side);
+    if(!c||c.dead||s.id===pilotId){s.deckRun=null;continue;}
+    if(s.deckRun.mode==="approach")approachDeck(c,s,now,dt);
+    else deckRail(c,s,now,dt);
+  }
+}
 /* ===================== tactical reinforcements =====================
    A call reserves ships, not positions. Geometry must finish before berths
    can be measured. Placement and jump clearance never move the existing fleet. */
@@ -22897,8 +23328,9 @@ function maybeCallAlly(now){
 function simStep(now,dt){
   if(warT0===Infinity)return;
   const T=now-warT0;
+  if(!simFrame&&T<=0)fitFlightDecks();
   advanceReliefPlans(now);
-  for(const s of ships)if(!s.dead&&s.vao)s.grace=(T-s.delay)<1.0;
+  for(const s of ships)if(!s.dead&&s.vao)s.grace=(T-s.delay)<1.0||s.deckRun?.mode==="launch";
   foeCache[0].length=0;foeCache[1].length=0;
   for(const s of ships){
     if(s.dead||!s.vao)continue;
@@ -22975,6 +23407,7 @@ function simStep(now,dt){
       continue;
     }
     if(s.id===pilotId){pilotStep(s,now,dt);continue;}
+    if(s.deckRun){leakHullDust(s,now);continue;}
     s.cool-=dt/0.7;   /* denser fire, with energy damage scaled by the same factor */
     if(s.err){
       s.err[0]=Math.max(-10,Math.min(10,s.err[0]+Math.sin(now*0.11+(s.wf||0))*dt*1.6));
@@ -22996,6 +23429,8 @@ function simStep(now,dt){
         goal=fighterPassGoal(s,target,now);liningUp=now>=(s.passUntil||0);
       }
     }
+    const run=wreckPass(s,plan,goal,now);
+    if(run){goal=V.add(run.exit,V.mul(run.velocity,.8));liningUp=true;}
     const mood=craftMood(s,now,plan.mode);s.mood=mood;
     let prefer=plan.target;
     s.form=plan.mode==="REGROUP"||plan.mode==="ESCORT"||!!plan.slot;
@@ -23090,7 +23525,7 @@ function simStep(now,dt){
       s.throttleWant=want;
       const spool=s.slen<60?1.5:s.slen<180?4:Math.min(30,8+s.slen/200),settling=(s.fullBurn||0)>dash&&Math.hypot(...(s.thrustA||[]))>dash/spool*.8;
       s.fullBurn=transit||settling||s.v>dash*1.02?Math.max(burn,s.fullBurn||dash):dash;
-      battleAI.moveShip(s,dt,{speed:want,power:s.fullBurn,accel:s.hero?1.5:1});
+      battleAI.moveShip(s,dt,{speed:want,velocity:run?.velocity,power:s.fullBurn,accel:s.hero?1.5:1});
       battleAI.helmAttitude(s,now,dt,{mode:plan.mode,target:prefer,formed:!!plan.slot});
     }
     leakHullDust(s,now);
@@ -23131,6 +23566,7 @@ function simStep(now,dt){
     /* the cutter's burn: a held beam that tracks and eats */
     cutHold(s,now,dt);
   }
+  if(flightDecks.length)stepFlightDecks(now,dt);
   // Resolve due salvos at their current muzzles, then admit sound before
   // even a zero-travel contact can damage a hull and retire its projectile.
   prepareProjectileLaunches(plasmas,now,6);
@@ -23337,12 +23773,122 @@ function frameSurfaceStrike(now,q){
   cam.yaw=Math.atan2(z,x);cam.pitch=Math.atan2(y,Math.hypot(x,z));
   watchGoal={far:pose.far};
 }
+// Re-entry is the last stage of a real wreck, after the initial fire and
+// any rescue. Accelerate along the local vertical of this battle's planet.
+// A short cinematic descent represents the upper atmosphere. No meteor
+// becomes a projectile or takes a slot from the tactical debris pool.
+let nextFall=0,nextFallShot=0;
+function reentryHeat(t){
+  const u=Math.min(1,Math.max(0,t/3.8));
+  return u*u*(3-2*u);
+}
+function fallPoint(q,t){
+  return V.add(q.origin,V.add(V.mul(q.v,t),V.mul(q.down,.5*q.g*t*Math.max(0,t))));
+}
+function poseReentry(w,t,dt=0){
+  const q=w.reentry;
+  [w.x,w.y,w.z]=fallPoint(q,t);
+  w.ang=q.ang+q.spin*t;
+  // Wreck velocities describe the last swept segment, including under
+  // acceleration. Sampling a replay changes only the temporary pose.
+  if(dt>0)[w.vx,w.vy,w.vz]=V.add(q.v,V.mul(q.down,q.g*(t-.5*dt)));
+}
+function startReentry(w,now){
+  const s=ships[w.src];
+  if(!s?.dead||w.towedBy!=null||tows.some(t=>!t.done&&t.wreck===w.uid))return;
+  const body=surfaceBattery?.body||worldBodies.find(b=>b.role==='home'&&b.sys===starSystem?.site)||
+    worldBodies.find(b=>b.kind!==5&&b.kind!==6&&!b.moon&&b.role!=='sun');
+  if(!body)return;
+  const origin=[w.x,w.y,w.z],delta=V.sub(body.center,origin),clear=V.len(delta)-body.radius;
+  if(clear<Math.max(8000,w.rad*4))return;
+  const down=V.norm(delta),size=Math.max(120,w.rad),g=Math.min(clear*.016,175+Math.min(1200,size)*.72);
+  const q=w.reentry={start:now,origin,v:[w.vx,w.vy,w.vz],down,size,g,ang:w.ang,spin:w.spin,shards:[]};
+  // A spent body is outside tactical play from here on. The existing dust
+  // gate also keeps it out of weapon queries and the swept traffic grid.
+  w.shatter=true;w.dustT=now+4.1;w.dustDur=.7;w.dustNext=Infinity;
+  nextFall=now+10;
+  const rand=mulberry32((warSeed^w.uid^0xeba415)>>>0),[u,v]=basis(down);
+  // Sample the original mesh at each release time, including its tumble.
+  // Light flecks brake first. Heavier cores keep up and split into a fan.
+  const sample={x:0,y:0,z:0,yaw:w.yaw,debris:{bax:w.bax,bang:w.bang,ax:w.ax}};
+  for(let i=0;i<96;i++){
+    const peel=i%4===0,t=peel?.65+rand()*3.36:4.06+rand()*.66;
+    const j=Math.floor(rand()*w.v.length/3)*3,local=[w.v[j],w.v[j+1],w.v[j+2]];
+    sample.debris.ang=q.ang+q.spin*t;
+    const offset=gunWorld(sample,local,now+t,true);
+    const theta=rand()*Math.PI*2,spread=(.07+rand()*.97)*g;
+    const kick=V.add(V.mul(u,Math.cos(theta)*spread),V.mul(v,Math.sin(theta)*spread));
+    const speed=V.add(kick,V.mul(down,g*(peel?-.12-rand()*.52:rand()*1.24-.83)));
+    q.shards.push({t,local,offset,speed,life:peel?.64+rand()*1.25:1.59+rand()*2.6,
+      mass:peel?.28+rand()*.34:.35+rand()**3*1.2,drag:peel?.78:rand()*.38});
+  }
+  if(now>=nextFallShot&&!reducedMotion&&typeof cinemaEvent==='function'){
+    cinemaEvent(s,now,'reentry',7.4);nextFallShot=now+28;
+  }
+}
+function reentryView(s,now){
+  const w=wrecks.find(w=>w.src===s.id&&w.reentry&&!w.gone),q=w?.reentry;
+  if(!q||now<q.start||now>q.start+7.6)return null;
+  const t=now-q.start,u=Math.max(0,t-3.5),aspect=cvs.width/Math.max(1,cvs.height);
+  const axis=[Math.cos(w.yaw),0,Math.sin(w.yaw)],side=V.norm(V.cross(q.down,axis));
+  const eyeDir=V.norm(V.add(V.add(side,V.mul(axis,.46-t*.1)),V.mul(q.down,-.75)));
+  const distance=(2.85*q.size+.82*q.g*u*u)/Math.min(1,Math.max(.4,aspect));
+  const focus=V.add(fallPoint(q,t),V.mul(q.down,distance*(.10-.025*t)));
+  return {eye:V.add(focus,V.mul(eyeDir,distance)),focus,far:distance*6};
+}
+const emberRed=[.94,.039,.002],emberGold=[1,.32,.021],emberCore=[1,.76,.31];
+function meteorTrails(w,now,out,at,planes,pixelScale){
+  const q=w.reentry,t=now-q.start;
+  if(t<=0||t>=9)return at;
+  const center=fallPoint(q,t),spread=Math.max(0,t-4);
+  if(!sphereVis(planes,...center,q.size*2+q.g*(4+spread*2)))return at;
+  const pixel=Math.max(.01,Math.hypot(center[0]-cam.ex,center[1]-cam.ey,center[2]-cam.ez)*pixelScale);
+  if(pixel>q.size*.95)return at;
+  const heat=reentryHeat(t)*(reducedMotion?.42:1),n=reducedMotion?12:modestBlasts()?40:96;
+  const tail=[0,0,0],head=[0,0,0],position=[w.x,w.y,w.z];
+  // A tongue of plasma clings to the rotating mesh until its fragment
+  // separates. Use the same interpolated pose as the visible armour.
+  const axes=t<4.8?hullAxes(w,xPose({debris:w},now)):null;
+  for(let i=0;i<n&&at+96<=out.length;i++){
+    const a=q.shards[i],age=t-a.t;
+    if(age>=a.life)continue;
+    const attached=age<0;
+    if(attached&&i%4!==1)continue;
+    const elapsed=Math.max(0,age),trail=Math.min(t,(.23+.19*a.mass)*Math.min(1,.42+q.size/q.g*.53));
+    const start=Math.max(0,t-trail),past=Math.max(0,elapsed-trail);
+    for(let j=0;j<3;j++){
+      head[j]=attached?position[j]+a.local[0]*axes[0][j]+a.local[1]*axes[1][j]+a.local[2]*axes[2][j]:
+        center[j]+a.offset[j]+a.speed[j]*elapsed-q.down[j]*q.g*a.drag*elapsed*elapsed*.5;
+      tail[j]=q.origin[j]+q.v[j]*start+a.offset[j]+a.speed[j]*past+q.down[j]*q.g*.5*(start*start-a.drag*past*past);
+    }
+    const fade=heat*Math.min(1,q.size/(pixel*10))*Math.min(1,(a.life-age)*2);
+    const width=Math.min(pixel*20,Math.max(pixel*2.25,q.size*(attached?.083:.034)*a.mass));
+    at=lightStreak(out,at,tail,head,0,1,width,emberRed,emberGold,fade*(attached?.21:.52)*a.mass);
+    if(!attached)at=lightStreak(out,at,tail,head,.88,1,width*.73,emberGold,emberCore,fade*a.mass);
+  }
+  return at;
+}
 function stepBattleWrecks(now,dt){
   uploadDebris(now);
   let anyGone=false;
   for(const w of wrecks){
     if(w.gone)continue;
     if(!w.pending){
+      if(w.reentry){
+        const q=w.reentry,t=now-q.start;
+        // The cold mesh remains available to the rolling replay. It no
+        // longer participates in any combat or contact tests.
+        if(t<(bc.ring?25:9)){
+          if(t<=5){poseReentry(w,t,now-w.integratedAt);w.integratedAt=now;}
+          else w.vx=w.vy=w.vz=0;
+          if(!q.broken&&t>=4.1){
+            q.broken=true;
+            if(!reducedMotion)flash(w.x,w.y,w.z,now,Math.min(1900,q.size*1.6),2,[w.vx,w.vy,w.vz]).spill=1.8;
+            audioOn()?.impact('heavy',w.x,w.y,w.z,w.paintLength,.86);
+          }
+          continue;
+        }
+      }
       /* a piece coasts. She does not expire on a clock. Only a last-resort
          cull, or a knock that spends her integrity, turns her to dust —
          and even then she speckles away, she does not blink out. */
@@ -23363,6 +23909,8 @@ function stepBattleWrecks(now,dt){
       }
       integrateDebris(w,Math.max(0,now-(w.integratedAt??(now-dt))));w.integratedAt=now;
       if(w.rupture&&!w.dustT)breachBlast(w,now);
+      if(now>=nextFall&&!w.dustT&&!w.shatter&&
+         (w.disabled&&w.paintLength>=180&&now-w.t0>=4.2||w.fallAt<=now&&now-w.fallAt<4))startReentry(w,now);
     }
   }
   if(anyGone)wrecks=wrecks.filter(w=>!w.gone);
@@ -24150,10 +24698,15 @@ function cinemaStart(a,shot,live,now){
     (other===id||ships[id]?.squad>=0&&ships[id].squad===ships[other]?.squad));
   a.thread=carry(shot.subject)||carry(shot.partner)?(a.thread||0)+1:0;
   a.history.push({id:old,at:a.clock});a.history=a.history.filter(h=>a.clock-h.at<32);
+  a.feature=null;a.lens=null;a.changedAt=-Infinity;
   Object.assign(a,shot);a.index++;a.started=a.clock;a.payoff=null;a.blocked=0;a.crewSenses=null;
   const s=ships[a.subject];a.lastSide=s.side;a.heading=s.yaw||0;
   // Ride with a subject long enough to see what it is doing.
   a.duration={captain:4,cockpit:3.5,arrival:2.8,formation:6,chase:5.4,duel:5.7,capital:6.5,all:5,top:5,squad:8}[a.kind];
+  if(watchMode==='action'&&a===actionCamera&&!a.aboard&&!a.visit&&shot.partner!=null){
+    // The clock is a ceiling. A quiet or blocked exchange releases earlier.
+    a.duration={chase:14,duel:8.6,capital:9.6}[a.kind]||a.duration;
+  }
   if(shot.hold)a.duration=shot.hold;
   a.until=a.clock+a.duration;a.kindAt[a.kind]=a.clock;
   if(['arrival','all','top'].includes(a.kind))a.lastWide=a.clock;
@@ -24177,6 +24730,10 @@ function cinemaStart(a,shot,live,now){
   }
   a.angleOffset=0;
   if(!a.members.length&&shot.lift!=null)a.height=shot.lift;
+  // Looking down a long keel on a wide screen can reduce the flagship
+  // to a thin strip. Raise the line of sight to expose its deck.
+  if(a.kind==='capital'&&a.exchange&&cvs.width>cvs.height&&
+     (s.meta?.height||2*s.exY)<s.slen*.2)a.height+=.24;
   const baseHeight=a.height;
   const scout=!a.alone&&!a.members.length&&!cinemaInteriorKind(a.kind);
   const paired=a.exchange||a.kind==='chase'&&other;
@@ -24212,6 +24769,7 @@ function cinemaObstructed(a,eye,focus,live,now){
 }
 function cinemaCaption(){
   const a=actionCamera,s=ships[a?.subject];if(!a?.kind||!s)return 'Battle director';
+  if(a.feature)return {titan:'Titan arrival',carrier:'Flight deck',reentry:'Atmospheric entry'}[a.feature.kind]+' · '+raceShort(s.race);
   const arriving=ships.find(q=>!q.dead&&q.foArrivalAt!=null&&battleTime-q.foArrivalAt<7);
   if(s.foCharge)return (s.meta?.desig||'First One')+' · '+FO_WEAPONS[s.fo??s.meta.fo][0]+' charging';
   if(s.foEvent?.until>battleTime)return (s.meta?.desig||'First One')+' · '+FO_WEAPONS[s.fo??s.meta.fo][0];
@@ -24262,11 +24820,126 @@ function vanguardShot(a,live,now){
   return {kind,subject:best.id,partner:null,hold:Math.max(0,incoming)+1.95+rand()*1.58,
     flank:.79+rand()*1.76,lift:.09+rand()*.54};
 }
+// The action director is a spectator. Keep event requests on this camera so
+// changing views or restarting the war discards them, including their timers.
+function cinemaEvent(s,now,kind,seconds,partner){
+  const a=actionCamera;
+  if(!s||!a||watchMode!=='action'||sel!=null||pilotId!=null||replayState||a.visit||a.aboard)return;
+  const priority={carrier:1,reentry:2,titan:3}[kind];
+  if(!priority||a.feature?.priority>=priority||a.pending?.priority>=priority&&a.pending.end>now)return;
+  if(kind==='carrier'&&a.clock-(a.lastFeature??-60)<32)return;
+  a.pending={kind,id:s.id,other:partner?.id,at:now,end:now+seconds,priority};
+}
+function cinemaFeature(a,now,dt){
+  const pending=a.pending;
+  if(a.visit||a.aboard){a.feature=a.pending=null;return;}
+  if(pending&&now>=pending.at){
+    const held=a.clock-a.started;
+    if(now>pending.end-2)a.pending=null;
+    else if(pending.kind==='titan'||held>=3.8&&!a.payoff&&!cinemaInteriorKind(a.kind)&&
+            !(a.kind==='chase'&&held<7&&pending.kind==='carrier'&&cinemaHeat(ships[a.subject],now)>0)){
+      const s=ships[pending.id];a.pending=null;
+      if(s&&(pending.kind==='reentry'||s.vao&&!s.dead)){
+        const live=ships.filter(q=>q.vao&&!q.dead&&!q.cloaked&&!q.reliefPending);
+        // An arriving titan can dwarf its target. Orbit the deck, then
+        // carry the opposing ship into the next exchange when it survives.
+        cinemaStart(a,{kind:'capital',subject:s.id,partner:null,flank:1.08,lift:.46,
+          hold:pending.end-now},live,now);
+        a.feature=pending;a.lastFeature=a.clock;
+      }
+    }
+  }
+  const event=a.feature;
+  if(!event)return;
+  const s=ships[event.id],age=now-event.at;
+  if(now<event.end&&s&&!s.cloaked){
+    if(event.kind==='reentry'&&typeof reentryView==='function'){
+      const view=reentryView(s,now);
+      if(view)return view;
+    }
+    if(event.kind==='titan'&&!s.dead)return cinemaLayout(a,now,dt);
+    if(event.kind==='carrier'&&!s.dead&&s.hangar?.mouth){
+      // Watch the actual opening from outside its starboard edge. Leave
+      // room for launches to cross the shot, even in portrait orientation.
+      const h=s.hangar,aspect=cvs.width/Math.max(1,cvs.height);
+      const distance=Math.max(150,h.width*Math.max(3,1.9/aspect));
+      const orbit=reducedMotion?0:.38*Math.cos(Math.PI*age/(event.end-event.at));
+      const focus=gunWorld(s,h.mouth,now,true);
+      const offset=V.mul(V.norm([.84+orbit,.38,1.24]),distance);
+      const eye=gunWorld(s,V.add(h.mouth,offset),now,true);
+      return {eye,focus,far:distance+s.slen*3};
+    }
+  }
+  if(event.kind==='titan'&&ships[event.other]?.vao)a.partner=event.other;
+  a.feature=null;a.until=a.clock;
+}
+function cinemaShow(layout){
+  const [dx,dy,dz]=V.sub(layout.focus,layout.eye);
+  [cam.ex,cam.ey,cam.ez]=layout.eye;cam.yaw=Math.atan2(dz,dx);cam.pitch=Math.atan2(dy,Math.hypot(dx,dz));
+  watchGoal={far:layout.far};
+  const label=document.getElementById('watchLabel'),caption=cinemaCaption();if(label.textContent!==caption)label.textContent=caption;
+}
+
+// Find a live pursuit threading a gap or crossing a capital's keel. Predict
+// relative motion only at cuts. Never divert the pilot to stage the shot.
+function cinemaPass(a,shot,live,now){
+  if(a.visit||a.aboard||!['duel','chase','capital'].includes(shot.kind)||
+     shot.hold||a.clock-(a.lastPass??-30)<21||ships[shot.subject]?.foCharge||ships[shot.subject]?.foEvent?.until>now)return shot;
+  const links=cinemaExchanges(live,now),heavies=live.filter(q=>q.arr&&!q.grace&&q.slen>=180).slice(0,48);
+  let best,high=0;
+  let checked=0;
+  for(const s of live){
+    if(s.slen>=100||!s.arr||s.grace||!(s.v>45))continue;
+    const t=links.get(s.id)?.other;
+    if(!t)continue;
+    const v=trafficVelocity(s),speed=V.len(v),aim=[t.x-s.x,t.y-s.y,t.z-s.z];
+    if(V.dot(aim,v)<.48*speed*V.len(aim))continue;
+    const gap=s.wreckRun;
+    let score=gap&&gap.until>now&&gap.at>now-.25?8:0;
+    if(!score&&checked++<48)for(const q of heavies){
+      const d=[q.x-s.x,q.y-s.y,q.z-s.z],rel=V.sub(v,trafficVelocity(q));
+      const time=V.dot(d,rel)/Math.max(1,V.dot(rel,rel));
+      if(time<.7||time>5.5)continue;
+      const near=V.sub(d,V.mul(rel,time)),miss=V.len(near);
+      if(miss<q.slen*.12||miss>q.slen*.74)continue;
+      score=Math.max(score,(near[1]>0?3:2)-miss/q.slen);
+    }
+    if(score&&score+cinemaHeat(s,now)*.24>high){
+      high=score+cinemaHeat(s,now)*.24;best={kind:'chase',subject:s.id,partner:t.id};
+    }
+  }
+  if(best)a.lastPass=a.clock;
+  return best||shot;
+}
+
+// Track the near hull in its own moving frame. On a handoff the far ship
+// may leave the frame briefly. Never let its new sightline yank the camera
+// backwards or throw the foreground pilot from one edge to the other.
+function cinemaTrack(a,layout,now,dt,reset){
+  if(a.kind!=='chase')return layout;
+  const aspect=cvs.width/Math.max(1,cvs.height),p=cinemaPosition(ships[a.subject],now);
+  const v=V.sub(layout.eye,layout.focus),range=V.len(v),out=V.mul(v,1/range);
+  const right=[Math.sin(a.az),0,-Math.cos(a.az)],up=V.cross(out,right);
+  const offset=V.sub(layout.focus,p);
+  const x=V.dot(offset,right)/range,y=V.dot(offset,up)/range;
+  if(reset||!a.lens||a.lens.aspect!==aspect){a.lens={aspect,x,y,range};return layout;}
+  const lens=a.lens,limit=(value,old,step)=>Math.max(old-step,Math.min(old+step,value));
+  const frame=cinemaFit(cinemaCorners(ships[a.subject],now),p,out,right,up,0,0);
+  const d=Math.max(frame.fit,limit(range,lens.range,lens.range*dt*1.35));
+  const fit=(aim,prev,tan,lo,hi)=>Math.max(lo/d-tan,Math.min(hi/d+tan,limit(aim,prev,tan*dt*1.8)));
+  lens.x=fit(x,lens.x,frame.tx,frame.left,frame.edge);
+  lens.y=fit(y,lens.y,frame.ty,frame.below,frame.high);
+  lens.range=d;
+  const focus=V.add(p,V.add(V.mul(right,lens.x*d),V.mul(up,lens.y*d)));
+  return {focus,eye:V.add(focus,V.mul(out,d)),far:layout.far+Math.max(0,d-range)};
+}
 function updateActionCamera(now,dt){
   if(!Number.isFinite(warT0))return;
   dt=Math.max(0,Math.min(.15,dt));
   if(!actionCamera)actionCamera={clock:0,until:0,index:0,subject:null,partner:null,kind:null,history:[],kindAt:{},lastWide:0,scanAt:0};
   const a=actionCamera;a.clock+=dt;
+  const feature=cinemaFeature(a,now,dt);
+  if(feature){cinemaShow(feature);return;}
   if(a.visit){
     const guest=ships[a.subject];
     if(!guest||guest.dead||(guest.cloaked&&!a.aboard)||!guest.vao){
@@ -24294,6 +24967,15 @@ function updateActionCamera(now,dt){
     a.revealAt=a.clock;a.payoff={id:death.id,until:a.clock+(follow?1.35:death===partner&&death.slen<70?2.35:3.4),follow};
     a.until=a.payoff.until;
   }
+  if(a.payoff&&a.kind==='chase'&&s&&!s.dead&&a.payoff.id===partner?.id&&
+     a.clock>=a.payoff.until-.12&&!a.visit&&!a.aboard){
+    // Carry the surviving pilot out of the flash into its next real fight.
+    const next=cinemaExchanges(ships,now).get(s.id)?.other;
+    if(next){
+      a.partner=next.id;a.payoff=null;a.revealAt=null;a.changedAt=a.clock;
+      a.until=Math.max(a.started+a.duration,a.clock+4);cut=false;
+    }
+  }
   if(a.payoff)cut=a.clock>=a.payoff.until;
   else if(s?.dead||s?.cloaked&&(!a.aboard||!cinemaInteriorKind(a.kind))||(!s&&a.kind))cut=true;
   // Never cut away just before the ship materialises at low simulation rates.
@@ -24313,18 +24995,23 @@ function updateActionCamera(now,dt){
       const occluded=!cinemaInteriorKind(a.kind)&&cinemaObstructed(a,[cam.ex,cam.ey,cam.ez],[a.cx,a.cy,a.cz],live,now);
       a.blocked=occluded?a.blocked+.65:0;
       const held=a.clock-a.started,quiet=cinemaHeat(s,now)+(partner?cinemaHeat(partner,now):0)<.1;
-      if(a.kind==='chase'&&held>1.3&&!a.payoff){
+      if(a.kind==='chase'&&held>1.3&&!a.payoff&&a.clock-a.changedAt>1.9){
         // A pursuing pilot can change targets. Pan to a new exchange only if
         // it lies ahead, otherwise finish the shot without swinging around.
         const next=cinemaExchanges(live,now).get(s.id)?.other;
         if(next&&next!==partner){
           const f=[-Math.cos(a.az)*Math.cos(a.el),-Math.sin(a.el),-Math.sin(a.az)*Math.cos(a.el)];
           const dir=V.norm([next.x-s.x,next.y-s.y,next.z-s.z]);
-          if(V.dot(f,dir)>.84)a.partner=next.id;
+          if(V.dot(f,dir)>.84||partner?.dead||partner?.cloaked){
+            a.partner=next.id;a.changedAt=a.clock;
+          }
         }
       }
       const separated=partner&&Math.hypot(s.x-partner.x,s.y-partner.y,s.z-partner.z)>Math.max(2800,(s.slen+partner.slen)*5);
-      if(!a.payoff&&held>3.5&&(a.blocked>1.2||(['chase','duel'].includes(a.kind)&&quiet&&separated)))cut=true;
+      const combat=['chase','duel','capital'].includes(a.kind);
+      const lost=partner&&(partner.dead||partner.cloaked||partner.reliefPending)&&a.partner===partner.id;
+      if(!a.payoff&&held>3.5&&(a.blocked>1.2||combat&&!a.aboard&&
+         (lost||quiet&&(separated||held>4.4)&&cinemaExchanges(live,now).size)))cut=true;
     }
     a.scanAt=a.clock+.65;
   }
@@ -24346,13 +25033,10 @@ function updateActionCamera(now,dt){
       shot={kind:'capital',subject:partner.id,partner:null};
     }else if(a.visit&&a.kind==='captain'&&s&&!s.dead&&!s.cloaked){
       shot={kind:'cockpit',subject:s.id,partner:null};
-    }else if(!shot){a.visit=false;shot=cinemaChoose(a,live,now);}
+    }else if(!shot){a.visit=false;shot=cinemaPass(a,cinemaChoose(a,live,now),live,now);}
     layout=cinemaStart(a,shot,live,now);
   }else layout=cinemaLayout(a,now,dt);
-  const [dx,dy,dz]=V.sub(layout.focus,layout.eye);
-  [cam.ex,cam.ey,cam.ez]=layout.eye;cam.yaw=Math.atan2(dz,dx);cam.pitch=Math.atan2(dy,Math.hypot(dx,dz));
-  watchGoal={far:layout.far};
-  const label=document.getElementById('watchLabel'),caption=cinemaCaption();if(label.textContent!==caption)label.textContent=caption;
+  cinemaShow(cinemaTrack(a,layout,now,dt,cut));
 }
 
 function updateWatchCamera(now,dt,force=false){
@@ -24415,6 +25099,7 @@ function pilotFire(s,now){
   s.cool=profile.mode==='beam'?profile.duration+.2:profile.fixed?.14:.32;s.pilotShot=now+s.cool;return true;
 }
 function pilotStep(s,now,dt){
+  if(s.wreckRun)s.wreckRun=null;
   const turn=battleAI.bodyLimits(s).rate,limit=(v,a,b)=>Math.max(a,Math.min(b,v));
   const steer=limit((keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+helmPointer.x,-1,1);
   const pitch=limit((keys.has('arrowup')?1:0)-(keys.has('arrowdown')?1:0)+helmPointer.y,-1,1);
@@ -25753,6 +26438,7 @@ function replayApply(){
     replaySaved.wrecks.push({w,x:w.x,y:w.y,z:w.z,ang:w.ang,gone:w.gone});
     const keep=!w.gone&&w.t0<=r.t&&(!r.clip||r.clip.ids.includes(w.src));
     if(!keep){w.gone=true;continue;}
+    if(w.reentry){poseReentry(w,r.t-w.reentry.start);continue;}
     const back=battleTime-r.t;w.x-=(w.vx||0)*back;w.y-=(w.vy||0)*back;w.z-=(w.vz||0)*back;if(w.ang!=null)w.ang-=(w.spin||0)*back;
   }
 }
@@ -26534,7 +27220,7 @@ function audioEmitters(A,now){
   }
   // Debris tumbling near the ear clatters now and then.
   for(const w of wrecks){
-    if(w.gone||!(w.audioAt<=battleTime||w.audioAt==null))continue;
+    if(w.gone||w.reentry||!(w.audioAt<=battleTime||w.audioAt==null))continue;
     const d=Math.hypot(w.x-ex,w.y-ey,w.z-ez);if(d>Math.max(160,(w.rad||10)*6))continue;
     w.audioAt=battleTime+1.2+Math.random()*2.4;A.impact(w.disabled&&w.rad>90?"groan":"debris",w.x,w.y,w.z,w.rad||10,.8);
   }
@@ -27122,6 +27808,7 @@ function frame(nowMs){
   gl.uniform3fv(SU.ink,inkc);gl.uniform4f(SU.material,0,1,-1,0);gl.uniform4f(SU.paint,0,0,0,0);
   drawDistantShips(m,renderNow);
   drawBarrels(renderNow,m,FRP);
+  drawFlightDecks(renderNow,m,FRP);
   /* the litter of the war: charred pieces adrift, tumbling where they
      died — and beneath them the boneyard, every earlier piece kept */
   gl.uniform1f(SU.inz,1.0);
@@ -27139,7 +27826,7 @@ function frame(nowMs){
   }
   for(const pool of [wrecks,shearPieces])for(const w of pool){
     const panel=pool===shearPieces;
-    if(w.gone||(panel&&!posePanel(w,now)))continue;
+    if(w.gone||(panel&&!posePanel(w,now))||(w.reentry&&renderNow>=w.reentry.start+4.8))continue;
     if(!sphereVis(FRP,w.x,w.y,w.z,(w.rad||6)*1.6))continue;
     const finish=w.paint||(w.paint=hullFinish({race:0})),gain=PAINT_GAIN[palI],wc=finish.color;
     gl.uniform3f(SU.ink,wc[0]*gain,wc[1]*gain,wc[2]*gain);gl.uniform3fv(SU.trim,finish.trim);gl.uniform3fv(SU.accent,finish.accent);
@@ -27152,12 +27839,17 @@ function frame(nowMs){
       const wr=xQAA(w.bax||[0,1,0],w.bang||0,w.ax,w.ang!=null?w.ang:w.spin*(now-w.t0));
       gl.uniform4f(SU.rot,wr.ax[0],wr.ax[1],wr.ax[2],wr.ang);
     }
-    gl.uniform1f(SU.inz,w.dustT&&now>w.dustT?Math.max(0.04,1-(now-w.dustT)/w.dustDur):1.0);
-    gl.uniform1f(SU.tone,panel?1:w.dustT?0.34:0.86);
+    if(w.reentry){
+      const q=w.reentry,t=renderNow-q.start;
+      gl.uniform4f(SU.plasma,...q.down,reentryHeat(t)*(reducedMotion?.57:1));
+      gl.uniform1f(SU.inz,1-Math.max(0,(t-4.1)/.7));
+    }else gl.uniform1f(SU.inz,w.dustT&&now>w.dustT?Math.max(0.04,1-(now-w.dustT)/w.dustDur):1.0);
+    gl.uniform1f(SU.tone,panel?1:w.dustT&&!w.reentry?0.34:0.86);
     gl.uniform1f(SU.heat,w.pending?0:Math.exp(-Math.max(0,now-w.t0)/(w.disabled?6:3.2)));
     gl.bindVertexArray(w.vao);
     if(panel)gl.drawArrays(gl.TRIANGLES,w.first,w.icount);
     else gl.drawElements(gl.TRIANGLES,w.icount,gl.UNSIGNED_INT,0);
+    if(w.reentry)gl.uniform4f(SU.plasma,0,0,0,0);
   }
   gl.uniform1f(SU.heat,0);
   gl.uniform1f(SU.inz,1.0);
