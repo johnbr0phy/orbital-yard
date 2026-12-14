@@ -1,4 +1,4 @@
-/* Anatomical studies for the six non-humanoid crews. Each organism and
+/* Anatomical studies for non-humanoid crews. Each organism and
    its pressure saddle form one continuous assembly in pilot space. */
 (function(root){
 'use strict';
@@ -17,7 +17,10 @@ const palettes={
  4:['#efe4bf','#364960','#fff5d5','#daa353','#ffb045','#87eeff'],
  8:['#413953','#221e35','#696386','#857693','#b153fa','#ff4132'],
  17:['#bf858e','#624267','#f4d1aa','#d1a26b','#ff9763','#ffe4a1'],
- 21:['#873d56','#42223d','#ecdaa3','#ac8060','#c3fb37','#ffad23']
+ 21:['#873d56','#42223d','#ecdaa3','#ac8060','#c3fb37','#ffad23'],
+ 23:['#e3f4f1','#1b656b','#fafefd','#96ccd4','#26ffdc','#a4ffff'],
+ 24:['#ac5e36','#45201f','#e3b376','#b77941','#ff431c','#ffac31'],
+ 25:['#9853bd','#452454','#df9af1','#834496','#bbf733','#e9ff6d']
 };
 function PilotXeno(p){
  const r=p.race, mesh=[];
@@ -95,6 +98,62 @@ function PilotXeno(p){
  function reflect(s){return list=>list.map(([x,...rest])=>[s*x,...rest]);}
  const ridge=(j,m)=>j===0?bone:j===7?trim:j===4?flank:m;
  const piping=(j,m)=>j===0?glow:j===5?steel:m;
+ if(r===23){
+   // A suspended machine proxy. The optical band swivels inside a fixed cradle.
+   const w=(p.bridgeDuty?43:35)+mark(1)*7;
+   mantle([[-131,56,36,-9,flank],[-95,48,32,-8,trim],[-82,59,37,-6,shell],
+     [-77,60,37,-6,glow],[-73,52,33,-6,flank],[-70,38,24,-6,glass]],24);
+   for(const s of sides){
+     const path=Array.from({length:20},(_,i)=>{
+       const t=i*PI/20;
+       return [s*(w+19)*sin(t),-73*cos(t),-12+s*cos(t)*19,1+5*sin(t)];
+     });
+     sweep(path,shell,8,1,(j,m)=>j===0?glow:j===7?flank:m);
+     sweep(reflect(s)([[18,-86,22,2],[47,-75,14,3],[62,-54,-5,2.5],[69,-26,-17,.5]]),trim,6,.8,piping);
+   }
+   joint='head';
+   mantle([[-40,7,7,0,glow],[-34,22,21,0,trim],[-24,w*.83,31,0,shell],
+    [-12,w,35,0,shell],[-10,w+1,36,0,glow],[0,w+2,37,0,glass],
+    [10,w+1,36,0,glass],[12,w,35,0,glow],[26,w*.8,29,0,shell],
+    [34,22,17,0,shell],[37,12,11,0,trim],[38,6,5,0,glow]],28);
+   eye([0,0,37],14,9,0,0,20);
+   for(const s of sides){
+     eye([s*29,0,31],5,5,s*.57,0,10,1);
+     for(let i=0;i<3;i++){
+       const x=13+i*7;
+       sweep(reflect(s)([[x,16,30-i*3,.8],[x-4,24,25-i*3,1],[x-8,32,18-i*3,.4]]),flank,5);
+     }
+   }
+   return mesh;
+ }
+ if(r===25){
+   // An inflated mantle and a hanging skirt of eight arms. Only the upper
+   // sense organs turn, leaving the tentacles free of the head pivot.
+   const w=56+mark(2)*9;
+   for(const s of sides){
+     const R=reflect(s);
+     for(let k=0;k<4;k++){
+       const x=8+10*k,z=28-11*k,y=-114+7*k+mark(k+3)*13;
+       sweep(R([[x,-8,z,10],[x+11,-29,z+4,11],[x+21+7*k,-50,z+14,9],
+         [x+24+7*k,-66,z+22,8,trim],[x+22+7*k,-70,z+23,7,glow],
+         [x+18+6*k,y+14,z+27,6],[x+4+5*k,y,z+34,4],[x-3+4*k,y+2,z+37,2],
+         [x+4*k,y+11,z+38,.3]]),k%2?shell:flank,8,.9,ridge);
+     }
+   }
+   joint='head';
+   mantle([[-29,13,11,4,flank],[-19,37,29,1,flank],[-9,48,35,1,shell],
+     [0,w*.91,39,0,trim],[8,w,43,-1,shell],[26,w,44,-4,shell],
+     [45,w*.86,36,-8,shell],[59,w*.59,26,-11,shell],[66,19,14,-11,bone],
+     [69,7,6,-11,flank]],32,(j,m,i)=>i>3&&j%4===0?bone:m);
+   for(const s of sides){
+     const R=reflect(s),x=w-8,y=7+mark(7)*12;
+     sweep(R([[21,-11,19,9],[39,-6,33,7],[x,1,40,6],[x+2,y,42,8]]),shell,10,.9,ridge);
+     eye([s*(x+2),y,47],12,11,.27*s,.15*s,16);
+     for(let k=0;k<4;k++)eye([s*(5+8*k),7+2*k,42-1.3*k*k],2,2,s*k*.16,0,7,1);
+     sweep(R([[0,-11,36,6],[14,-14,39,8],[12,-21,43,6],[3,-30,42,.5]]),ivory,8,.73,ridge);
+   }
+   return mesh;
+ }
  // The seat coupling widens towards the shoulders. Ribbed suspension
  // lines enter below the occipital plates and terminate in the collar.
  const base=r===8?dark:flank;
@@ -115,6 +174,31 @@ function PilotXeno(p){
      [63,-44,-16,4],[37,-30,-22,3]]),seal,6,1,piping);
  }
  joint='head';
+ if(r===24){
+   // The central casque projects past a pair of swept cheek plates.
+   const h=51+12*mark(3),w=39+7*mark(2);
+   mantle([[-43,16,17,3,flank],[-32,28,25,4,flank],[-15,38,32,5,shell],
+    [3,w,35,3,shell],[17,w,35,0,flank],[34,w*.88,31,-4,shell],
+    [h-8,22,20,-9,trim],[h,9,11,-10,bone]],12,null,true);
+   sweep([[0,-35,40,1],[0,-17,43,8],[0,3,40,12],[0,25,34,10],[0,43,21,8],
+     [0,h+4,-1,5],[0,h-1,-24,.5]],shell,8,.88,ridge,true);
+   for(const s of sides){
+     const R=reflect(s);
+     eye([s*22,8,32],11,6,s*.38,.19*s,14);
+     sweep(R([[4,19,35,5],[21,22,31,9],[38,26,17,11],[w+10,41,-1,6],
+       [w+13,h-1,-18,.4]]),shell,8,.79,ridge,true);
+     sweep(R([[36,-2,10,12],[34,-16,25,12],[25,-29,37,10],[10,-38,41,4],
+       [6,-31,44,.5]]),flank,8,.84,ridge,true);
+     for(let i=0;i<3;i++)sweep(R([[16,-5-i*7,36,3],[30,-4-i*6,30,5],
+       [46,-9-i*7,13,4],[51,-20-i*7,0,.5]]),trim,6,.76,ridge,true);
+     joint='body';
+     for(let i=0;i<3;i++){
+       sweep(R([[4,-69-i*16,34,5],[34,-57-i*15,29,9],[60,-45-i*14,23,15],
+         [79,-42-i*12,6,13],[91,-46-i*10,-18,2]]),shell,8,.8,ridge,true);
+     }
+     joint='head';
+   }
+ }
  if(r===1){
    // Squid mantle. A nacreous central seam descends to the siphon.
    const rose=C('#a15568'),jade=C('#357e76');

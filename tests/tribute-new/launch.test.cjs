@@ -4,10 +4,11 @@ const page=()=>loadBattle({modules:true,interactive:true,userAgent:'A real brows
 
 test('links round-trip random slots and reject partial, unbounded or invalid battles',()=>{
   const b=page();
-  const code='4294967295,24,-1,2,-2,-1';
-  assert.equal(b.run(`dealCode(readDeal("${code}"))`),code);
+  for(const code of ['4294967295,24,-1,2,-2,-1','77,45,23,24,25,-1,24','1337,40,25,23,-1,-1,23']){
+    assert.equal(b.run(`dealCode(readDeal("${code}"))`),code);
+  }
   for(const bad of ['','0,1','0,0,0,1,-2,-1','1,601,0,1,0,0','4294967296,50,1,2,3,4',
-    '1,50,0,23,0,1','1,50,-2,0,0,1','1,50,0,1,-3,2','1,50,1,2,3,4onclick','1,50,0,1,-2,-2,23']){
+    '1,50,0,26,0,1','1,50,-2,0,0,1','1,50,0,1,-3,2','1,50,1,2,3,4onclick','1,50,0,1,-2,-2,26']){
     assert.equal(b.run(`readDeal("${bad}")`),null);
   }
 });

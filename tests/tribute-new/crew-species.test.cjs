@@ -12,7 +12,7 @@ test('mixed fleets use multiple species, while ship provenance selects appropria
 });
 test('nonhuman silhouettes vary per identity, react and stay inside a bounded portrait mesh budget',()=>{
  const signatures=new Set();
- for(let race=0;race<18;race++){
+ for(let race=0;race<26;race++){
   const meshes=[];
   for(let seed=0;seed<8;seed++){
    const p=crew.profile(seed,race),mesh=crew.geometry(p,{fear:.2},1);
@@ -23,8 +23,8 @@ test('nonhuman silhouettes vary per identity, react and stay inside a bounded po
   }
   assert.equal(new Set(meshes).size,8,'distinct anatomy for fleet '+race);signatures.add(meshes[0]);
  }
- assert.equal(signatures.size,18);
- for(const race of [1,2,4,8,13,16,17]){const p=crew.profile(42,race);assert.notDeepEqual(crew.geometry(p,{},0),crew.geometry(p,{fear:.9,hit:1},2));}
+ assert.equal(signatures.size,26);
+ for(const race of [1,2,4,8,13,16,17,23,24,25]){const p=crew.profile(42,race);assert.notDeepEqual(crew.geometry(p,{},0),crew.geometry(p,{fear:.9,hit:1},2));}
 });
 test('Shadow portrait has a full spread of articulated limbs, and Yautja has four forward mandibles',()=>{
  const shadow=crew.geometry(crew.profile(42,8)),vs=shadow.flatMap(f=>f.v);

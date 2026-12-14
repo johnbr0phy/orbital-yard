@@ -1021,7 +1021,14 @@ function drawTransparent(m){guard(()=>{
 });}
 
 /* ------------------------------ the war ------------------------------ */
-function load(){try{const o=JSON.parse(localStorage.getItem("tributeCosmos1")||"null");if(o&&Array.isArray(o.owners)&&o.owners.length===U.WORLDS.length&&o.owners.every(v=>v>=0&&v<U.WORLDS.length))owners=o.owners;}catch(e){}}
+function load(){
+  try{
+    const saved=JSON.parse(localStorage.getItem("tributeCosmos1")||"null")?.owners;
+    // World IDs are appended. Keep previous conquests and give new worlds their own fleets.
+    if(Array.isArray(saved)&&saved.length<=U.WORLDS.length&&saved.every(v=>Number.isInteger(v)&&v>=0&&v<saved.length))
+      owners=saved.concat(U.freshOwners().slice(saved.length));
+  }catch(e){}
+}
 function save(){try{localStorage.setItem("tributeCosmos1",JSON.stringify({owners}));}catch(e){}}
 // The engine asks where this war is. Every war is over somebody's homeworld.
 function siteFor(attacker,defender,replaySite){

@@ -641,8 +641,8 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <div id="menuBackdrop" hidden aria-hidden="true"></div>
 <div class="hud" id="brand">
   <div class="t">ORBITAL YARD — THE TRIBUTE WAR</div>
-  <div class="s"><a href="index.html">&larr; the yard</a> · every fleet we grew up with · <a href="tribute-new-models.html">ship study</a> · <a href="tribute-new-crew.html">captains</a> · <a href="https://github.com/johnbr0phy/orbital-yard" target="_blank" rel="noopener">GitHub</a> · <a href="https://x.com/JohnBr0" target="_blank" rel="noopener">@JohnBr0</a></div>
-  <div class="s2"><a href="index.html">&larr; the yard</a> · <a href="tribute-new-models.html">ship study</a> · ★ heroes</div>
+  <div class="s"><a href="index.html">&larr; the yard</a> · every fleet we grew up with · <a href="tribute-new-models.html?v=banks-1">ship study</a> · <a href="tribute-new-crew.html">captains</a> · <a href="https://github.com/johnbr0phy/orbital-yard" target="_blank" rel="noopener">GitHub</a> · <a href="https://x.com/JohnBr0" target="_blank" rel="noopener">@JohnBr0</a></div>
+  <div class="s2"><a href="index.html">&larr; the yard</a> · <a href="tribute-new-models.html?v=banks-1">ship study</a> · ★ heroes</div>
 </div>
 <div class="hud" id="stat"></div>
 <div class="hud" id="wasd"><b>W</b><b>A</b><b>S</b><b>D</b> fly &nbsp;·&nbsp; <b>Q</b><b>E</b> climb &amp; dive</div>
@@ -775,7 +775,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <section id="warMenu" aria-labelledby="warMenuTitle">
   <header class="yardHead">
     <div class="yardMark"><img src="assets/tribute/orbit.svg" alt="" width="44" height="37">Orbital Yard</div>
-    <a class="crew-link" href="tribute-new-crew.html?v=ride-1" aria-label="Crew roster"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 2a6 6 0 0 1 4 6"/></svg>Crew</a>
+    <a class="crew-link" href="tribute-new-crew.html?v=banks-1" aria-label="Crew roster"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 2a6 6 0 0 1 4 6"/></svg>Crew</a>
     <button type="button" id="menuSound" aria-label="Mute sound" title="Sound">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"></path><path class="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14"></path><path class="silent" d="m16 9 6 6m0-6-6 6"></path></svg>
     </button>
@@ -831,29 +831,29 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
   </div><div class="go"><button id="pickGo" type="button">Start war</button></div>
 </div></section>
 <script src="armada-systems-new.js?v=muted-worlds-1"></script>
-<script src="armada-universe-new.js?v=city-blocks-3"></script>
-<script src="armada-crew-new.js?v=crew-2"></script>
+<script src="armada-universe-new.js?v=banks-1"></script>
+<script src="armada-crew-new.js?v=banks-1"></script>
 <script src="assets/tribute/crew-senses.js"></script>
 <script src="assets/tribute/faces.js?v=2"></script>
 <script src="assets/tribute/officers.js"></script>
 <script src="assets/tribute/helmet.js"></script>
 <script src="assets/tribute/suit.js"></script>
 <script src="assets/tribute/headgear.js"></script>
-<script src="assets/tribute/xeno.js"></script>
-<script src="assets/tribute/canopy.js?v=3"></script>
+<script src="assets/tribute/xeno.js?v=banks-1"></script>
+<script src="assets/tribute/canopy.js?v=banks-1"></script>
 <script src="assets/tribute/lifeboats.js?v=2"></script>
 <script src="assets/tribute/cascade.js?v=1"></script>
 <script src="assets/tribute/orbital-strike.js?v=3"></script>
 <script src="assets/tribute/orbital-light.js?v=1"></script>
-<script src="assets/tribute/flightdeck.js?v=3"></script>
-<script src="armada-battle-ai-new.js?v=missions-1"></script>
+<script src="assets/tribute/flightdeck.js?v=banks-1"></script>
+<script src="armada-battle-ai-new.js?v=banks-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
 <script src="armada-post-new.js?v=orbital-light-2"></script>
 <script src="armada-broadcast-new.js?v=tribute-polish-1"></script>
 <script src="assets/tribute/map.js?v=1"></script>
 <script src="armada-replay-new.js?v=inertial-replay-1"></script>
 <script src="armada-audio-new.js?v=resonance-3"></script>
-<script src="armada-cosmos-new.js?v=orbital-light-3"></script>
+<script src="armada-cosmos-new.js?v=banks-1"></script>
 <script>
 "use strict";
 /* ===================== vector ===================== */
@@ -11929,12 +11929,12 @@ var buildHero=function(f,seed){
     case 15:return buildEngineerHero(seed);
     case 16:return buildYautjaHero(seed);
     case 17:return buildFirstonesHero(seed);
-    case 18:case 19:case 20:case 21:case 22:return buildExtra(f,seed,0,true);
+    case 18:case 19:case 20:case 21:case 22:case 23:case 24:case 25:return buildExtra(f,seed,0,true);
     default:return buildYardHero(seed);
   }
 };
 /*__HEROES_END__*/
-/* Five additional tribute navies. Class silhouettes are reference-led; seeded
+/* Additional tribute navies. Class silhouettes are reference-led; seeded
    configurations and compressed battle lengths are deliberate game adaptations.
    Geometry is built once in the worker, with native weapon/engine sockets. */
 var EXTRA_CLASSES=[
@@ -11942,8 +11942,522 @@ var EXTRA_CLASSES=[
  ["JEM'HADAR SHUTTLE","JEM'HADAR ATTACK SHIP","JEM'HADAR HEAVY ESCORT","JEM'HADAR BATTLECRUISER","JEM'HADAR BATTLESHIP",'CARDASSIAN HIDEKI CORVETTE','CARDASSIAN GALOR WARSHIP','BREEN WARSHIP','BREEN RAIDER','CARDASSIAN KELDON CRUISER'],
  ['THUNDERHAWK GUNSHIP','HUNTER DESTROYER','GLADIUS FRIGATE','NOVA FRIGATE','STRIKE CRUISER','BATTLE BARGE','VANGUARD LIGHT CRUISER','XIPHON INTERCEPTOR','CAESTUS ASSAULT RAM','STORM EAGLE','GLORIANA BATTLESHIP','STORMBIRD GUNSHIP','DROP POD','BOARDING TORPEDO','SPACE HULK'],
  ['SPORE DRONE','ATTACK ORGANISM','KRAKEN BIO-SHIP','VANGUARD DRONE SHIP','RAZORFIEND CRUISER','HIVE SHIP','VOID PROWLER','DEVOURER CRUISER','BOARDING WORM','ESCORT DRONE'],
- ['OPTIMUS BLASTER','OPTIMUS HEAVY','FALCON 9','FALCON HEAVY','STARSHIP','STARSHIP / SUPER HEAVY','ROADSTER / STARMAN','STARLINK SWARMSAT','CARGO DRAGON','CYBERTRUCK GUNSHIP','GIGAFACTORY CARRIER']
+ ['OPTIMUS BLASTER','OPTIMUS HEAVY','FALCON 9','FALCON HEAVY','STARSHIP','STARSHIP / SUPER HEAVY','ROADSTER / STARMAN','STARLINK SWARMSAT','CARGO DRAGON','CYBERTRUCK GUNSHIP','GIGAFACTORY CARRIER'],
+ ['KNIFE MISSILE','COMBAT DRONE','LIMITED OFFENSIVE UNIT','RAPID OFFENSIVE UNIT','GENERAL CONTACT UNIT','GENERAL OFFENSIVE UNIT','GENERAL SYSTEMS VEHICLE'],
+ ['IDIRAN RAIDER','IDIRAN INTERCEPTOR','PICKET SHIP','TRIAD ESCORT','LIGHT CRUISER','HEAVY CRUISER','TEMPLE DREADNOUGHT'],
+ ['SKY HUNTER','BARBED HARRIER','PURSUIT SHIP','OUTRIDER','BELL CRUISER','MANTLE HEAVY CRUISER','GRAND HUNT FLAGSHIP']
 ];
+// Original designs inspired by Consider Phlebas and Excession. Distances
+// are compressed to battle scale, including the General Systems Vehicle.
+var BANKS_FLEETS=[
+ {build:banksCulture, lengths:[11,23,70,88,245,390,1220],mix:[.47,.38,.15],flagship:'GSV A SMALL MATTER OF TIMING'},
+ {build:banksIdiran, lengths:[20,33,64,87,225,460,900],mix:[.40,.38,.22],flagship:'CROWN OF THE THIRD VOW'},
+ {build:banksAffront, lengths:[15,35,62,85,165,330,700],mix:[.59,.29,.12],flagship:'A SPORTING CHANCE'}
+];
+// A separate name stream keeps callsigns stable across structural refits.
+// Each Mind names its own ship. Drones keep a short registry number.
+function banksDesignation(race,type,seed){
+ const R=vyStream(seed,0xBAA5),pick=a=>a[Math.floor(R()*a.length)];
+ if(race===23){
+  const prefix=['KM','DRONE','LOU','ROU','GCU','GOU','GSV'][type];
+  if(type<2)return prefix+' '+String(seed>>>0).slice(-5);
+  const adjective=pick(['UNSCHEDULED','RELUCTANT','TRIVIAL','UNASKED','BELATED','PARTIAL','PLAUSIBLE','TACTICAL','FORMAL','TEMPORARY','MINOR','CONSIDERED','GENTLE','UNEXPECTED','MUTUAL','PRIVATE']);
+  const noun=pick(['OBJECTION','COURTESY','OVERREACTION','OVERSIGHT','APOLOGY','DISAGREEMENT','CORRECTION','RESTRAINT','EXCEPTION','INTERRUPTION','SUGGESTION','MISGIVING','DISTRACTION','REBUTTAL','COMPROMISE','WARNING']);
+  return prefix+' '+adjective+' '+noun;
+ }
+ if(race===24)return pick(['OATH','VOICE','WITNESS','PILLAR','VIGIL','WARDEN','HAND','SHIELD','TRIAD','SPEAR'])+' OF '+pick(['IDIR','THE HOST','THE DAWN','THE VOW','THE FAITH','THE GATE','THE TEMPLE','THE MARCH','THE FLAME','THE THRONE']);
+ return pick(['HOUNDS','CLAWS','SPURS','TEETH','TALONS','HOOKS','BARBS','FANGS','HORNS','FAVOUR'])+' OF '+pick(['THE CHASE','THE SQUALL','THE DEEP','THE HUNT','THE STORM','THE FEAST','THE CLOUDS','THE GAMES','THE GALE','THE SPOILS']);
+}
+// Culture ships. The pale contours are stepped skins and field vanes.
+// All cross-sections run from stern to bow. Offset vanes bank out of plane.
+function banksCulture(g){
+ const {parts,box,tube,plate,body,pod,gun,drive,armourW,R,type,hero}=g;
+ const sides=[-1,1],span=R(),rise=R(),flare=R();
+ const pair=(rows,n=8,bank=0)=>{
+  // Interpolate the bends in each arc while keeping its end sockets fixed.
+  if(type>0&&type<6&&n>=8){
+   const curve=[];
+   for(let i=0;i<rows.length-1;i++){
+    const a=rows[Math.max(i-1,0)],b=rows[i],c=rows[i+1],d=rows[Math.min(i+2,rows.length-1)];
+    curve.push(b,b.map((v,j)=>j?(9*(v+c[j])-a[j]-d[j])/16:(v+c[j])*.5));
+   }
+   curve.push(rows[rows.length-1]);rows=curve;
+  }
+  for(const s of sides){
+   body(rows.map(([x,y,z,h,w])=>[x,y,s*z,h,w]),n);
+   if(bank)for(const [i,sec] of parts[parts.length-1].sec.entries())
+    for(const q of sec.pts)q[1]+=bank*(q[2]*s-rows[i][2]);
+  }
+ };
+ if(type===0){
+  // A single scalpel with the heel hollowed out between two swept tangs.
+  const heel=10+span*6,curl=1+rise*6;
+  body([[-46,0,0,3.7,4],[-37,0,0,6,6],[-14,1,0,6.5,8],[7,1,0,5,7],[30,0,0,2.6,4.5],[47,-1,0,.95,1.25]],8);
+  pair([[-44,curl,heel,.32,.5],[-34,curl*.8,heel-1,1.2,3],[-16,1,9,2.5,6],[4,0,6,1.8,6],[35,-.6,2,.25,.65]],6,-.16);
+  drive(-48,0,0,3.5);gun([44,-1,0],[50,-1,0],1.1);
+  return curl>4?'RAISED HEEL':'LOW HEEL';
+ }
+ if(type===1){
+  // An open iris around a plump, semi-independent central capsule.
+  const w=36+span*8,jaw=13+flare*13,h=14+rise*5;
+  body([[-46,0,0,6,7],[-35,0,0,13,16],[-16,0,0,h,21],[3,0,0,h*.9,20],[16,0,0,9,12],[21,0,0,3,4]],12);
+  pair([[-40,0,5,5,7],[-32,1,18,8,15],[-17,2,w*.76,7,11],[4,0,w,5.5,8],[21,-2,w-1,4,6],[36,-3,(jaw+w)*.5,3,6],[46,-2,jaw,1.8,2.8]],8,-.28);
+  body([[-10,h*.74,0,4,5],[7,h*.77,0,3,5],[24,4,0,1.5,3],[29,0,0,.5,.8]],8);
+  for(const s of sides)gun([45,-2,s*jaw],[50,-2,s*jaw],1.7);
+  drive(-48,0,0,5.8);
+  return jaw>19?'OPEN IRIS':'CLOSING IRIS';
+ }
+ if(type===2){
+  // A tuning fork with an echoing narrow slit under each tine.
+  const gap=6+span*7,tip=gap+flare*5,arc=3+rise*6;
+  body([[-45,0,0,4,5],[-34,0,0,8,14],[-19,1,0,10,16],[-4,2,0,7,10],[11,1,0,2,4],[15,0,0,.45,.6]],10);
+  pair([[-38,0,8,3,4],[-26,0,11,6,8],[-5,2,gap+6,6,7],[14,arc,gap+8,4.5,6],[30,arc*.7,gap+6,3,5],[46,0,tip,1.3,1.7]],8,.22);
+  pair([[-25,-1,9,2,5],[-7,-5,gap+5,2.6,5],[11,-5,gap+7,1.8,3],[30,-2,gap+6,1,2],[43,.5,tip,.65,1]],6,-.22);
+  for(const s of sides)gun([44,0,s*tip],[50,0,s*tip],1.45);
+  drive(-47,0,0,4);
+  return arc>6?'ARCHED FORK':'LEVEL FORK';
+ }
+ if(type===3){
+  // Long backswept wings carry the two slipstream outlets.
+  const w=21+span*10,sweep=11+flare*9,high=6+rise*8;
+  body([[-41,-2,0,1,1],[-30,0,0,4,4],[-9,1,0,8,9],[8,2,0,8,9],[25,1,0,5,6],[46,-1,0,1.35,1.6]],12);
+  pair([[-46,-3,w,3.7,3.8],[-36,-2,w,5,5],[-21,0,w-3,5,7],[-4,2,w*.61,4,7],[sweep,1,6,3,6],[34,0,2,.5,1]],8,-.35);
+  pair([[-45,high,w*.62,.3,.5],[-31,high*.85,w*.63,2.5,4],[-13,8,9,3.5,5],[1,6,6,3,4],[22,3,2,.65,1]],6,.47);
+  body([[-32,-3,0,.4,.6],[-15,-7,0,2,2],[1,-6,0,4,4],[28,-1,0,.5,1]],6);
+  for(const s of sides)drive(-48,-3,s*w,3.5);
+  gun([41,-1,0],[50,-1,0],1.55);
+  return high>10?'HIGH PINIONS':'SWEPT PINIONS';
+ }
+ if(type===4){
+  // Two returning crescents frame a softly domed, forward-slung habitat.
+  const w=27+span*8,h=10+rise*5,keel=6+flare*5;
+  body([[-46,0,0,4.6,6],[-39,0,0,7,11],[-27,0,0,6,10],[-9,1,0,6,9],[8,2,0,h*.85,16],[22,2,0,h,18],[35,1,0,h*.82,15],[44,0,0,6,9],[48,0,0,2,4]],14);
+  pair([[-43,0,5,3,4],[-37,1,14,5,8],[-23,2,w*.81,6,7],[-6,3,w,5.5,6],[10,2,w,5,5],[24,0,w-4,4,5],[36,-1,18,3,7],[44,-1,6,2,3]],10,-.31);
+  pair([[-37,-1,11,1.5,3],[-21,-keel*.7,19,2,5],[-4,-keel,21,2.5,4],[15,-keel*.8,20,2,4],[35,-3,10,1.4,4]],6,.15);
+  body([[-33,4,0,2,4],[-17,8,0,3,6],[1,h+1,0,3,7],[16,h+2,0,2,7],[31,h*.81,0,.6,3]],8);
+  for(const s of sides)gun([43,0,s*6],[50,0,s*6],1.3);
+  drive(-48,0,0,4.6);
+  return keel>8.5?'DEEP CRADLE':'SHALLOW CRADLE';
+ }
+ if(type===5){
+  // A low, broad mantle with three independent cutting edges. Shorter
+  // blades sweep up off the back, leaving a pair of side-view windows.
+  const w=29+span*9,jaw=w-6-flare*6,h=9+rise*6;
+  body([[-46,0,0,4,6],[-39,0,0,8,13],[-20,0,0,10,18],[-3,0,0,8,17],[13,0,0,6,13],[32,0,0,4,8],[47,0,0,1.5,2]],12);
+  pair([[-43,0,11,4.6,5],[-34,1,17,7,11],[-17,1,w*.75,8,14],[1,0,w,6,10],[17,-2,w,4,8],[31,-3,(w+jaw)*.5,3,6],[42,-3,jaw,1.4,2]],10,-.26);
+  pair([[-38,1,9,2,5],[-23,8,16,4,8],[-9,h,21,4,7],[8,h,21,3,5],[21,h*.79,17,2,4],[35,5,12,.55,.8]],8,-.28);
+  pair([[-39,-1,12,3,5],[-25,-6,19,4,8],[-5,-9,21,3,7],[10,-8,24,2,5],[28,-4,(w+jaw)*.5,1.2,4]],8,.28);
+  body([[-34,3,0,2,4],[-19,9,0,4,6],[-3,11,0,3,5],[14,6,0,3,4],[38,2,0,.4,1]],8);
+  for(const s of sides){
+   drive(-45,0,s*11,4.1);
+   gun([40,-3,s*jaw],[46,-3,s*jaw],1.6);
+   gun([18,h*.86,s*17.5],[25,h*.88,s*17.5],1.1);
+  }
+  drive(-48,0,0,4);gun([44,0,0],[50,0,0],1.55);
+  return jaw>24?'WIDE TRIDENT':'NARROW TRIDENT';
+ }
+ // GSV. A populated landscape enclosed between the lips of an enormous
+ // ovoid. The overhanging shorelines leave a deep trench at the waterline.
+ const w=19+span*3,wide=w+9+flare*3,h=hero?8.5:5.5+rise*3;
+ const deck=(x,z,length,width,levels,n)=>{
+  const ring=(y,k,shift=0)=>({pts:Array.from({length:n},(_,i)=>{
+   const a=i*2*Math.PI/n,c=Math.cos(a),s=Math.sin(a);
+   return [x+shift+length*k*c,y,z+width*k*s*(1.17-.19*s*s-.09*c)];
+  })});
+  parts.push({k:'loft',sec:levels.map(v=>ring(...v))});
+ };
+ deck(0,0,48,w,[[-10,.38,-4],[-8.3,.68,-3],[-5,.94,-1],[-2.4,1],[-1,.94]],28);
+ deck(0,0,46,w*.89,[[-2,1],[1.4,1]],24);
+ deck(0,0,48,w,[[.6,.94],[1.6,1],[3.6,.953],[4.4,.89]],28);
+ deck(-1,0,41,w*.83,[[4.1,1],[5.3,.95],[5.9,.85]],22);
+ // Two long skyways swing clear of the hull and return at the prow.
+ pair([[-45,0,9,3.5,4],[-39,0,16,5,7],[-29,1,wide*.8,5,6],[-14,1,wide,4,4.5],[6,1,wide+.6,3.6,4.5],[24,0,wide*.86,3,5],[37,-1,18,3,6],[45,0,7,1.8,3]],10,-.23);
+ pair([[-39,-1,13,2,5],[-27,-6,21,2,4],[-12,-8,23,1.6,3],[12,-7,22,1.6,3],[27,-4,18,2,4],[39,-1,10,1,2]],6,.15);
+ pair([[-37,1,14,2,5],[-20,5,wide*.87,2,5],[-3,6,wide,1.3,3],[17,4,wide*.96,1,3],[34,1,18,.6,2]],6,-.11);
+ // The lower pearl is cradled between two rails below the city decks.
+ body([[-40,-4,0,1,3],[-28,-7,0,3,6],[-12,-9,0,5,9],[5,-9,0,4.6,8],[22,-7,0,3,6],[38,-3,0,.6,1]],10);
+ // Broad elliptical terraces, arcologies with sloping roofs and a
+ // meandering line of stepped towers along the central transit corridor.
+ deck(-9,0,21,8,[[5.6,1],[7,.87],[7.5,.73]],16);
+ deck(20,0,12,6,[[5.5,1],[6.7,.92],[7.25,.74]],14);
+ body([[8,6,0,1,3],[13,7,0,3,4],[19,7,0,4,4.8],[25,7,0,3,4],[31,6,0,1,3]],10);
+ for(let i=0;i<8;i++){
+  const x=-25+4.1*i,z=2*Math.sin(i*.86),ht=h*(.37+.63*Math.sin((i+1)*Math.PI/9))*(.76+R()*.34);
+  deck(x,z,2.6,2.6+R()*2,[[6.2,1],[6.6+ht*.7,.74,.35],[7+ht,.38,1]],6);
+ }
+ for(const s of sides){
+  for(let i=0;i<8;i++){
+   const x=-28+i*7.7+R()*1.8,z=s*(7+4*Math.sin(i*.46)),k=1.3+R()*2.5;
+   deck(x,z,2+R()*2.2,2.2,[[4.2,1],[5.9+k*.67,.85],[6.3+k,.46,.6]],6);
+   if(i>0&&i<7)deck(x-2.6,z+s*(R()*2-1),1.6,1.55,[[5.1,1],[6.4+k*.9,.55,.55]],5);
+  }
+  drive(-47,0,s*9,3.25);
+  gun([43,0,s*7.5],[49,0,s*7.5],1.42);
+  gun([35,-1,s*19],[41,-1,s*19],1.1);
+ }
+ // A narrow suspended promenade follows the skyline. Its high point
+ // is well clear of the central gardens and the two ends meet the deck.
+ pair([[-36,4.3,4,1,2],[-28,8,5,1.1,1.7],[-19,11,6.5,.8,1.25],[-7,12,7,.75,1.1],[4,11,7,.7,1.1],[13,8,6,.9,1.5],[23,5,5,1,2]],6,.2);
+ drive(-47,0,0,3.1);
+ return h>7?'HIGH GARDENS':'LOW GARDENS';
+}
+// Idiran Empire. Three identical radial decks share a keel. Stations in a
+// deck are [x, radius, half-depth, half-width, optional sideways offset].
+function banksIdiran(g){
+ const {parts,box,tube,plate,body,pod,gun,drive,armourW,R,type,hero}=g;
+ const turn=2*Math.PI/3,wide=R(),rake=R(),order=hero?2:Math.floor(R()*3);
+ const frame=a=>{
+  const c=Math.cos(a),s=Math.sin(a);
+  return (x,r,z=0)=>[x,c*r-s*z,s*r+c*z];
+ };
+ const decks=[0,1,2].map(i=>frame(i*turn));
+ // Clipped triangular core. The three short flats are the deck foundations.
+ function keel(stations){
+  parts.push({k:'loft',sec:stations.map(([x,r])=>({pts:decks.flatMap(p=>[p(x,r,-r*.29),p(x,r,r*.29)])}))});
+ }
+ function rail(p,stations,thin=false){
+  parts.push({k:'loft',sec:stations.map(([x,r,h,w,z=0])=>({pts:thin?
+   [p(x,r+h,z),p(x,r,z+w),p(x,r-h,z),p(x,r,z-w)]:
+   [p(x,r+h,z-w*.55),p(x,r+h,z+w*.55),p(x,r-h*.14,z+w),p(x,r-h,z+w*.7),p(x,r-h,z-w*.7),p(x,r-h*.14,z-w)]}))});
+ }
+ function vane(p,pts,th){
+  parts.push({k:'panel',n:p(0,0,1),pts:pts.map(([x,r])=>p(x,r)),th});
+ }
+ // An open triangular ring. Each side meets the two corner keels, leaving
+ // clear sight lines through the axial well and through the spaces between ribs.
+ function rim(x,r,h,w){
+  for(let j=0;j<3;j++){
+   const p=frame((j+.5)*turn),d=r*.8661;
+   rail(p,[[x-w,r*.5,h*.5,d*.98],[x,r*.5,h,d],[x+w,r*.5,h*.67,d]],true);
+  }
+ }
+ function bell(p,x,r,b,z=0){drive(...p(x,r,z),b);}
+ function port(p,x,end,r,b,z=0){gun(p(x,r,z),p(end,r,z),b);}
+ if(type===0){
+  // A compact three-jawed shell with a single deep central throat.
+  const gap=8+wide*9,back=-29-rake*11;
+  keel([[-44,10],[-31,15],[-12,16],[11,11],[22,3]]);
+  drive(-46,0,0,7.7);
+  for(const p of decks){
+   rail(p,[[back,14,3,5],[-15,16,9,10],[3,17,7,8],[26,gap+3,5,5],[40,gap,2.6,3]]);
+   vane(p,[[back,15],[back-3,20+order*3],[-13,23],[1,18]],2.5);
+   port(p,37,50,gap,1.7);
+  }
+  return gap>12.5?'OPEN MANDIBLES':'CLOSED MANDIBLES';
+ }
+ if(type===1){
+  // An axial needle hanging far ahead of three swept outriggers.
+  const span=23+wide*13,heel=-31+12*rake;
+  keel([[-31,3],[-9,7],[15,6],[42,2.3]]);
+  gun([39,0,0],[51,0,0],1.45);
+  for(const p of decks){
+   vane(p,[[heel,4],[-41,span],[-26,span],[15,4]],3);
+   rail(p,[[-45,span,4,4],[-32,span,6,5],[-16,span-3,2,2.2]],true);
+   rail(p,[[-30,span,2,2],[3,10,2.7,2.2],[21,4,.8,1]],true);
+   if(order) vane(p,[[-41,span+2],[-46,span+6+order*3],[-26,span+3]],1.6);
+   bell(p,-47,span,3.1);
+  }
+  return order?'SWEPT STABILISERS':'FLUSH OUTRIGGERS';
+ }
+ if(type===2){
+  // The long sensor baseline forms a tilted, double-edged triangular halo.
+  const radius=38+wide*11,hub=-8+14*rake;
+  keel([[-43,8],[-30,10],[hub,6],[30,4.5],[41,2]]);
+  drive(-45,0,0,5.8);
+  gun([37,0,0],[49,0,0],1.5);
+  rim(hub,radius,2.8,4.4);
+  rim(hub+7,radius,1.25,1.8);
+  for(const p of decks){
+   rail(p,[[-32,6,4,3],[hub-6,radius-4,5,3],[hub,radius,2,2]],true);
+   rail(p,[[hub-9,radius,2,2],[hub,radius,5,5],[hub+11,radius,4,4],[hub+20,radius-1,1,1.5]]);
+   vane(p,[[hub-2,radius+2],[hub-7,radius+9+order*3],[hub+9,radius+2]],1.7);
+   rail(p,[[hub+6,radius,2,1.8],[22,4,2,1.6]],true);
+   port(p,hub+10,hub+23,radius,1.15);
+  }
+  return radius>43.5?'WIDE SENSOR HALO':'CLOSE SENSOR HALO';
+ }
+ if(type===3){
+  // Three independent hulls hold an empty launch passage between them.
+  const aft=17+wide*7,tip=11+rake*7;
+  rim(-29,aft,3.1,4.5);
+  rim(13,tip+2,2.2,3.4);
+  for(const p of decks){
+   rail(p,[[-46,aft,5,6],[-31,aft,8,8],[-15,aft,5,6],[13,tip+2,5,6],[34,tip,4,4],[40,tip,2.1,2.7]]);
+   rail(p,[[-32,aft+6,1,3],[-17,aft+6,4,4],[14,tip+6,2.6,4],[30,tip+3,.6,2]],true);
+   vane(p,[[-40,aft+3],[-35,aft+13+order*3],[-10,aft+5]],2.2);
+   for(const x of [-27,-20])rail(p,[[x,aft,8,8],[x+2,aft,8,8]],true);
+   port(p,38,49,tip,1.55);
+   bell(p,-48,aft,4.3);
+  }
+  return aft-tip>5?'TAPERED LAUNCH WELL':'PARALLEL LAUNCH WELL';
+ }
+ if(type===4){
+  // Forward hammerhead. The outer steps of the head overhang a very thin
+  // neck, and three small fins split the drive block at the other end.
+  const reach=29+wide*11,slope=12+rake*10;
+  keel([[-46,11],[-35,13],[-24,7],[9,5],[24,12],[38,9],[43,4]]);
+  for(const p of decks){
+   rail(p,[[-46,10,5,5],[-35,12,6,7],[-18,6,2,3]]);
+   bell(p,-48,10,3.6);
+   vane(p,[[-43,13],[-46,22+order*3],[-33,18],[-24,9]],2);
+   rail(p,[[6,6,3,4],[17,reach*.46,reach*.38,6],[29,reach*.48,reach*.46,8],[37,13,6,6]]);
+   rail(p,[[slope-8,reach,2,3],[slope,reach,6,7],[32,reach,5,7],[39,reach,3,4]]);
+   vane(p,[[slope-5,reach],[slope-7,reach+6],[26,reach+8],[35,reach+4],[31,reach]],3);
+   for(let j=0;j<3;j++){
+    const r=reach*(.36+j*.19);
+    rail(p,[[23,r,3,7],[32,r,3.4,8.8],[42-j*2,r,2,5]],true);
+   }
+   port(p,36,49,reach,1.6);
+  }
+  return slope>17?'FLUSH HAMMERHEAD':'RAKED HAMMERHEAD';
+ }
+ if(type===5){
+  // A terraced shield hull. Successive plates pass over the leading edge
+  // of the plate behind. The broad tail is cut into six separate outlets.
+  const breadth=17+wide*6,peak=-16+rake*14,rows=4+order;
+  keel([[-46,13],[-38,breadth*.9],[peak,breadth],[18,14],[31,12],[35,7],[43,5]]);
+  gun([41,0,0],[51,0,0],2.2);
+  for(const p of decks){
+   rail(p,[[-46,13,6,12],[-33,15,10,15],[peak,breadth,8,13],[23,13,4,9],[35,8,2,5]]);
+   for(const sign of [-1,1]){
+    bell(p,-48,13,4.6,sign*5.4);
+    rail(p,[[-46,13,5,5,sign*5.4],[-36,17,8,6,sign*7],[-23,17,3.5,4,sign*8]]);
+   }
+   for(let j=0;j<rows;j++){
+    const t=j/(rows-1),x=-34+49*t,r=17+(breadth-14)*Math.sin(Math.PI*t)-3*t,w=14-5*t;
+    rail(p,[[x-5,r,5,w*.96],[x,r,10-t*3,w],[x+13,r-1,4,w*.65]]);
+    vane(p,[[x-2,r+7],[x-1,r+12],[x+5,r+7],[x+8,r+4]],3.1);
+   }
+   rail(p,[[18,14,5,9],[29,14,6,8],[34,14,4.5,6],[39,14,2.4,3]]);
+   port(p,37,45,14,1.55);
+  }
+  return ['FOUR PLATE BELTS','FIVE PLATE BELTS','SIX PLATE BELTS'][order];
+ }
+ // The flagship. Three vaulted galleries connect the forward bastion to a
+ // triangular crown over the stern. Open arches expose the central shrine.
+ const crown=28+wide*6,shoulder=19+5*rake,spire=hero?14:6+3*order;
+ keel([[-46,10],[-37,16],[-23,10],[-12,5],[-4,8],[3,9],[9,5],[22,7],[29,13],[36,10],[40,6],[46,3]]);
+ drive(-48,0,0,6.7);
+ gun([43,0,0],[52,0,0],2);
+ rim(-34,crown,4.4,5);
+ rim(-26,crown,2.1,2);
+ for(const [x,r] of [[-18,9],[-8,8],[0,10.5],[7,8],[18,7.8],[26,12],[36,11.5],[41,6.8]])keel([[x-1,r*.91],[x,r],[x+1,r*.94]]);
+ for(const p of decks){
+  rail(p,[[-45,13,5,8],[-37,17,14,10],[-27,17,14,9],[-20,11,5,7]]);
+  rail(p,[[-46,crown,6,10],[-37,crown,9,12],[-25,crown,7,10],[-15,crown-3,5,6],[9,shoulder+3,4,5],[21,shoulder,6,8],[32,shoulder,6,8],[39,shoulder,3,4]]);
+  rail(p,[[16,8,3,5],[26,shoulder*.58,shoulder*.56,9],[34,shoulder*.61,shoulder*.48,8],[39,10,4,5]]);
+  for(const sign of [-1,1]){
+   bell(p,-48,crown,3.85,sign*4.3);
+   rail(p,[[-46,crown,5,4.6,sign*4.3],[-39,crown+2,7,6,sign*5.2],[-32,crown+3,5,5,sign*6]]);
+   rail(p,[[-30,crown,4,4,sign*8],[-8,crown-6,2,2.5,sign*5],[18,shoulder+1,2,2,sign*5],[32,shoulder,3,3,sign*6]],true);
+   rail(p,[[26,shoulder,4,3,sign*6],[36,shoulder,3.4,3,sign*5.4],[41,shoulder,1.4,2,sign*4]]);
+   port(p,39,47,shoulder,1.15,sign*4);
+  }
+  // Paired stepped crest and finials on each of the three towers.
+  for(let j=0;j<3;j++){
+   const x=-37+j*5,h=spire*(1-j*.27);
+   rail(p,[[x-3,crown+5,2,5],[x,crown+7+h*.39,4+h*.54,5-j],[x+6,crown+6,3,4]],true);
+  }
+  vane(p,[[-39,crown+6],[-42,crown+spire+14],[-36,crown+spire+8],[-27,crown+6]],1.7);
+  for(let j=0;j<5;j++){
+   const t=j/4,r=(crown-3)*(1-t)+(shoulder+3)*t,x=-15+24*t;
+   rail(p,[[x-1.5,r,5.5,7-t],[x,r,6.5,7-t],[x+2.2,r-.4,5.5,7-t]]);
+  }
+  rail(p,[[14,shoulder+3,2,4],[25,shoulder+5,6,6],[30,shoulder+4,5,5],[38,shoulder+2,1,2]]);
+  vane(p,[[17,shoulder+4],[20,shoulder+14],[26,shoulder+12],[36,shoulder+4]],2.4);
+  port(p,36,44,shoulder,1.6);
+ }
+ return hero?'HIGH CROWN OF THREE':spire>9?'TALL CROWN':'LOW CROWN';
+}
+// The Affront. A pressure bell hangs in a frame of curved, barbed outriggers.
+// Sister ships vary in the pitch of the frame and the cut of the gas cells.
+function banksAffront(g){
+ const {parts,box,tube,plate,body,pod,gun,drive,armourW,R,type,hero}=g;
+ const sides=[-1,1],open=hero||R()<.5,full=.91+.18*R(),reach=.92+.16*R();
+ // An inflated chamber with raised circumferential seams and a shallow keel.
+ // The ribs live in the loft profile so they survive the distant mesh cut.
+ const bell=(x,y,z,l,h,w,n,N)=>{
+  const sec=[],station=(t,d)=>{
+   const r=Math.sqrt(1-t*t)*d*(1+.12*t);
+   sec.push([x+l*t,y+h*(.11*(1-t*t)-.07*t),z,.24+h*r,.24+w*r]);
+  };
+  station(-1,0);station(-.86,.92);
+  for(let i=0;i<n;i++){
+   const t=-.61+i*1.22/(n-1);
+   station(t-.09,.91);station(t,1.04);station(t+.065,1);
+  }
+  station(.84,1);station(.96,.96);station(1,0);
+  body(sec,N);
+ };
+ // Flared drive cups seat in the flat back faces of swollen nacelles.
+ const jet=(x,y,z,len,r)=>{
+  body([[x+2,y,z,r*.84,r*.84],[x+4,y,z,r*1.17,r*1.17],
+        [x+6,y,z,r,r],[x+len*.46,y,z,r*1.36,r*1.22],
+        [x+len*.81,y,z,r*.83,r*.79],[x+len,y,z,.28,.28]],8);
+  drive(x,y,z,r);
+ };
+ // Curved cheek plates fold inwards at the tips. Each tip has a return barb.
+ const cheek=(s,x,y,z,l,d,b,r)=>{
+  const p=(t,h,w,a,c)=>[x+t*l,y+h*d,s*(z+w*b),a*r,c*r];
+  body([p(0,0,0,.85,.95),p(.24,.35,.65,1.22,1.35),p(.5,.79,1,1.02,1),
+        p(.74,1,.93,.69,.7),p(.91,.92,.55,.4,.44),p(1,.68,.04,.06,.06)],6);
+  body([p(.4,.72,.18,.05,.06),p(.65,.93,.85,.4,.5),p(.74,1,.93,.22,.32)],5);
+ };
+ if(type===0){
+  // The pilot sits up in a single bladder. The forelimbs curl under its chin.
+  const b=(open?19:13)*reach;
+  bell(-8,2,0,29,13*full,14*full,3,8);
+  jet(-47,0,0,30,5.2);
+  body([[-23,9,0,.4,.3],[-7,13,0,5,5],[5,14,0,4,4],[16,9,0,1,2]],6);
+  for(const s of sides){
+   cheek(s,-8,1,10,55,-11,b,4.8);
+   // Raised eye shields set into the sides of the pilot's cell.
+   body([[-13,9,s*8,.5,.4],[0,9,s*9,3.5,3.8],[10,7,s*8,3,3],[18,3,s*5,1,1]],6);
+   plate([[-39,7,s*23],[-20,4,s*7],[2,3,s*11],[-21,5,s*20]],1.4);
+   gun([30,-9,s*(10+.93*b)],[44,-9,s*(10+.93*b)],1.55);
+  }
+  return open?'WIDE TALONS':'CLOSE TALONS';
+ }
+ if(type===1){
+  // Crescent glider. The cambered wings carry a pair of trailing jet cups.
+  const span=(open?58:48)*reach,up=open?9:16;
+  bell(9,1,0,26,11*full,13,3,8);
+  body([[-33,-1,0,.3,.4],[-6,-1,0,6,8],[26,-3,0,6,6],[40,-4,0,2,2]],6);
+  gun([36,-4,0],[52,-4,0],1.85);
+  for(const s of sides){
+   body([[-31,up,s*span,.35,.35],[-22,up*.83,s*span*.84,2,span*.13],
+         [-11,up*.44,s*span*.63,3.8,span*.28],[0,2,s*span*.42,5,span*.35],
+         [18,0,s*12,5.3,12],[28,0,s*7,2.4,4]],8);
+   const z=span*.58;
+   jet(-45,-1,s*z,40,4);
+   plate([[-36,-6,s*(z+9)],[-17,0,s*z],[-4,0,s*(z+5)],[-26,-3,s*(z+9)]],1.25);
+   plate([[-31,-4,s*18],[-4,1,s*6],[3,2,s*23],[-13,-1,s*21]],1.5);
+   // Raised leading edges fan across the wing and turn back at the tips.
+   for(let i=0;i<2;i++){
+    const a=i*9;
+    body([[-26,up*.85,s*(span*.93-a),.24,.2],[-10,up*.54+3,s*(span*.68-a),1.25,2.2],
+          [6,up*.22+4,s*(span*.42-a),1.6,3],[18,2,s*9,.5,1]],5);
+   }
+  }
+  return open?'FLARED CRESCENT':'HIGH CRESCENT';
+ }
+ if(type===2){
+  // The narrow pursuit hull has a long bill, tall dorsal sail and forked tail.
+  const sail=(open?23:16)*full,w=reach*17;
+  bell(-9,0,0,23,9,9*full,4,10);
+  armourW([[-30,0,3.6,3.6],[-5,0,6,6],[14,0,5,5],[28,-1,2.6,2.8],[45,-1,1,1]]);
+  body([[-34,sail,0,.22,.25],[-21,sail*.62,0,sail*.29,1.1],
+        [-9,10,0,7.8,2.4],[6,6,0,3.8,3],[19,2,0,.5,1]],6);
+  gun([40,-1,0],[55,-1,0],1.18);
+  for(const s of sides){
+   body([[-44,7,s*(w+5),.24,.24],[-23,2,s*w,3.4,4],
+         [-9,0,s*(w*.74),4.3,5],[5,1,s*6,3,4],[13,0,s*3,.4,.5]],6);
+   jet(-41,-1,s*(w-1),31,3.65);
+   cheek(s,3,-2,4,30,-6,6,2.35);
+   body([[-24,9,s*9,.2,.2],[-7,7,s*6,1.7,2.2],[7,3,s*4,.7,.7]],5);
+   plate([[-44,-6,s*(w+8)],[-21,-1,s*(w-1)],[-13,-1,s*(w-2)],[-31,-5,s*(w+6)]],1);
+  }
+  return open?'HIGH SAIL':'REEFED SAIL';
+ }
+ if(type===3){
+  // A bridge sweeps up from twin pressure hulls over an open central channel.
+  const z=(open?26:20)*reach,high=full*(open?10:16);
+  bell(-15,high,0,17,6,8,2,8);
+  for(const s of sides){
+   body([[-34,1,s*z,2,5],[-25,high*.55,s*z*.5,6,z*.61],
+         [-12,high*.73,s*z*.47,5,z*.54],[-2,high*.28,s*z*.83,3,z*.32],
+         [4,0,s*z,1,3]],8);
+   bell(-1,0,s*z,27,10*full,9,4,10);
+   body([[-18,14,s*(z+3),.2,.3],[-7,10,s*z,3,2.8],[11,8,s*z,3,3.4],[24,2,s*z,1,1.1]],6);
+   jet(-46,0,s*z,31,4.8);
+   cheek(s,2,-3,z+6,47,-7,12*reach,4);
+   body([[9,2,s*z,4,5],[23,1,s*(z-3),5,4],[32,0,s*(z-6),2.4,2.5],
+         [39,0,s*(z-6),1.45,1.5]],6);
+   gun([35,0,s*(z-6)],[48,0,s*(z-6)],1.55);
+   plate([[-35,9,s*(z+14)],[-24,2,s*z],[-3,1,s*(z+4)],[-16,5,s*(z+13)]],2);
+  }
+  return open?'WIDE CHANNEL':'HIGH BRIDGE';
+ }
+ if(type===4){
+  // An upright lantern with a suspended chin and an aft-swept cage.
+  const h=full*(open?22:18),span=reach*(open?30:36);
+  bell(10,5,0,26,h,18,4,12);
+  armourW([[-41,2,4,4],[-21,2,9,8],[-6,0,11,8],[16,-6,10,8],[35,-7,3,5]]);
+  jet(-49,2,0,29,6);
+  bell(9,-15,0,21,8,9,3,8);
+  body([[-26,h+17,0,.2,.3],[-6,h+5,0,7,3],[12,h+3,0,6,4],[28,14,0,2,2]],6);
+  gun([26,-15,0],[48,-15,0],2);
+  for(const s of sides){
+   // The outer rails enclose two long openings behind the lantern.
+   body([[-42,3,s*21,.25,.35],[-30,1,s*(span-3),3,4.4],[-13,-2,s*span,5,5],
+         [4,1,s*(span-3),5.6,6.4],[18,4,s*17,6,6],[27,4,s*10,1,3]],8);
+   jet(-40,-3,s*(span-2),31,4.3);
+   tube([-31,2,s*3],[-21,-2,s*(span-2)],2.5,1.5);
+   cheek(s,5,7,13,45,10,12,3.6);
+   body([[-7,8,s*11,1,2],[8,11,s*16,3.5,3.7],[23,9,s*14,4,3.2],[33,6,s*9,1.3,2.2]],6);
+   tube([29,6,s*10],[43,2,s*6],1.8,.17);
+   cheek(s,-6,-9,9,42,-14,12,3.2);
+   gun([35,16,s*24],[46,16,s*24],1.5);
+   plate([[-35,-15,s*(span+5)],[-22,-4,s*(span-3)],[0,-1,s*(span-3)],[-23,-11,s*(span+5)]],1.5);
+  }
+  return open?'HIGH LANTERN':'WIDE CAGE';
+ }
+ if(type===5){
+  // Three banks of gas cells under a stepped shell. The chines sweep back
+  // over the outer bells, ending in serrations far outboard of the drives.
+  const w=(open?27:22)*reach,h=full*13;
+  bell(-6,6,0,36,h,15,5,12);
+  armourW([[-39,0,5,8],[-22,-1,9,14],[12,-5,8,15],[31,-5,5,10],[42,-4,2,3]]);
+  body([[-37,23,0,.2,.35],[-16,15,0,7,3],[13,13,0,6,4],[35,4,0,1,1]],6);
+  gun([39,-4,0],[52,-4,0],2.2);
+  for(const s of sides){
+   jet(-48,1,s*6,30,4.7);
+   body([[-32,-1,s*6,2,5],[-21,-3,s*w*.62,5,w*.63],
+         [0,-3,s*w*.63,7,w*.69],[19,-1,s*w*.5,5,w*.5],[30,0,s*8,2,3]],8);
+   bell(-5,-4,s*w,27,10,10,4,8);
+   jet(-41,-4,s*w,25,4.5);
+   for(let i=0;i<3;i++){
+    const x=19-13*i,z=w+14-3*i;
+    body([[x-34,4-i*4,s*(z+6),.2,.25],[x-22,3-i*3,s*z,3,6],
+          [x-12,3,s*(w*.88),5,12],[x,5,s*(w*.46),6,8],[x+6,8,s*7,2,4]],6);
+    plate([[x-25,2-i*3,s*z],[x-10,3,s*(z-9)],[x-7,3,s*(z-14)],[x-22,3-i*3,s*(z-6)]],1.3);
+   }
+   cheek(s,1,-5,w,48,-9,9,4.8);
+   body([[9,-4,s*(w-3),4,6],[22,-2,s*(w-4),5,5],[33,1,s*(w-5),3,3],[38,1,s*(w-5),2,2]],6);
+   gun([35,1,s*(w-5)],[47,1,s*(w-5)],1.85);
+  }
+  return open?'SPREAD MANTLE':'CLOSE MANTLE';
+ }
+ // The flagship's forward crown consists of six bowed, hollow-sided prongs.
+ // Alternate prongs rise over the bell and dip beneath the suspended gondola.
+ const radius=reach*(open?39:33),height=full*(open?31:37);
+ bell(-8,3,0,30,18*full,21,5,14);
+ bell(15,-13,0,21,10,13,3,10);
+ armourW([[-42,2,5,7],[-26,2,10,11],[3,-2,11,12],[24,-2,8,8],[42,0,3,3]]);
+ jet(-49,2,0,31,6.3);
+ gun([39,0,0],[53,0,0],2.45);
+ // A high, swept crest and a narrower ventral spur separate the six arms.
+ body([[-43,28,0,.2,.3],[-24,23,0,6,2.8],[-5,19,0,7,5],[17,8,0,3,5],[27,1,0,.3,.3]],8);
+ body([[-28,-28,0,.25,.3],[-6,-20,0,5,3],[14,-17,0,5,4],[35,-14,0,1,1]],6);
+ for(const s of sides){
+  for(let i=-1;i<=1;i++){
+   const side=i===0,ry=side?3:i*height,rz=side?radius:radius*.52,dx=side?0:i>0?-6:-10;
+   const q=(x,f,y,h,w)=>[x+dx,ry*f+y,s*rz*f,h,w];
+   // Broad rear flukes are continuous with the forward rail and its socket.
+   body([q(-31,.14,0,3,4),q(-21,.6,0,5.8,6),q(-9,.94,0,5,5.5),
+         q(5,1.04,1,4,5),q(20,1,0,3.6,4.6),q(33,.82,-1,3.8,3.7),
+         q(40,.65,-1,2.5,2.5),q(44,.64,-1,1.3,1.3)],8);
+   const y=ry*.64-1,z=s*rz*.64;
+   gun([40+dx,y,z],[51+dx,y,z],1.4);
+   // Inner barb and outer spur leave a clear view through the crown.
+   body([q(7,.66,-1,.2,.2),q(24,.91,0,2.2,2.6),q(30,.88,0,1.7,2)],5);
+   body([q(-29,1.27,1,.2,.2),q(-12,1.09,0,2,2.5),q(4,1.04,0,3,3),q(14,1,0,1,1)],6);
+   jet(-44+dx*.45,ry*.76,s*rz*.76,32,side?4.6:3.9);
+  }
+  cheek(s,11,-15,5,36,-14,4.5,2.5);
+ }
+ return open?'FLARED CROWN':'TALL CROWN';
+}
 function buildExtraClass(race,seed,type,hero=false){
  const R=mulberry32((seed^Math.imul(race,73471))>>>0),parts=[],muzzles=[],engines=[];
  const row=race-18,klass=EXTRA_CLASSES[row][type],variant=Math.floor(R()*3);
@@ -11959,8 +12473,12 @@ function buildExtraClass(race,seed,type,hero=false){
  const gun=(a,b,r=.8)=>{tube(a,b,r,r*.65);muzzles.push(b.slice());};
  const armourW=(stations)=>parts.push({k:'loft',sec:stations.map(([x,y,h,w])=>({pts:[[x,y+h,w*.72],[x,y+h*.72,w],[x,y-h*.72,w],[x,y-h,w*.72],[x,y-h,-w*.72],[x,y-h*.72,-w],[x,y+h*.72,-w],[x,y+h,-w*.72]]}))});
  const drive=(x,y,z,r)=>{tube([x+3,y,z],[x,y,z],r*.65,r);parts[parts.length-1].driveGroup='extra';engines.push([x,y,z,r]);};
+ const fleet=BANKS_FLEETS[race-23];
  let L;
- if(race===18){
+ if(fleet){
+  L=fleet.lengths[type];
+  arch=fleet.build({parts,box,tube,plate,body,pod,gun,drive,armourW,R,type,hero});
+ }else if(race===18){
   L=[24,100,210,650,1100,16,150,820,30][type];
   const span=(type===4?42:type===3?58:30)*( .93+R()*.14),sweep=-8-variant*5;
   if(type===0){
@@ -12449,11 +12967,12 @@ function buildExtraClass(race,seed,type,hero=false){
  if(warp&&!hero){const kk=VY_SISTER_K[race+'|'+klass]||1,m=VY_SISTER_AXIS[race+'|'+klass]||[0,0,0,1],u=vyStream(seed,0x1D1E+race*16+type)(),km=kk*(m[3]||1),w=(sg,amp)=>1+sg*u*amp;warp=m[0]||m[1]||m[2]?[w(m[0],.1*km),w(m[1],.14*km),w(m[2],.14*km)]:[1-(u-.5)*.1*km,1+(u-.5)*.14*km,1+(u-.5)*.14*km];vyWarpParts(parts,warp);for(const q of muzzles){q[0]*=warp[0];q[1]*=warp[1];q[2]*=warp[2];}for(const q of engines){q[0]*=warp[0];q[1]*=warp[1];q[2]*=warp[2];}}
  const scale=heroFit(parts,L*(.94+R()*.12)),bb=heroBB(parts);
  const names=['IRW KHOPESH','VICTORY IS LIFE',"MACRAGGE’S HONOUR",'THE GREAT DEVOURER',"ELON'S ROADSTER"];
- const meta={klass,desig:hero?names[row]:klass+' '+String(seed>>>0).slice(-5),hero,length:bb[1][0]-bb[0][0],beam:bb[1][2]-bb[0][2],height:bb[1][1]-bb[0][1],crew:race===21||race===22?1:Math.max(4,Math.round(L*1.5)),nativeMuzzles:true,liverySeed:seed>>>0,extraClass:type,architecture:arch||(race===21?['LEAN PREDATOR MORPH','EXTENDED FEEDER MORPH','HEAVY CARAPACE MORPH'][variant]:['PATROL CONFIGURATION','WIDE ASSEMBLY','HEAVY CONFIGURATION'][variant])};
+ const desig=hero?(fleet?.flagship||names[row]):fleet?banksDesignation(race,type,seed):klass+' '+String(seed>>>0).slice(-5);
+ const meta={klass,desig,hero,length:bb[1][0]-bb[0][0],beam:bb[1][2]-bb[0][2],height:bb[1][1]-bb[0][1],crew:race===21||race===22||(race===23&&type<4)?1:Math.max(4,Math.round(L*1.5)),nativeMuzzles:true,liverySeed:seed>>>0,extraClass:type,architecture:arch||(race===21?['LEAN PREDATOR MORPH','EXTENDED FEEDER MORPH','HEAVY CARAPACE MORPH'][variant]:['PATROL CONFIGURATION','WIDE ASSEMBLY','HEAVY CONFIGURATION'][variant])};
  meta.mass=Math.max(1,meta.length*meta.beam*meta.height*.035);
  return {parts,bb,meta,muzzles:muzzles.map(q=>q.map(v=>v*scale)),exhaust:engines.map(q=>q.map(v=>v*scale))};
 }
-// The five tribute navies' muster mix (RACE_DEFS 18-22), for an unbanded roll.
+// Muster mixes for an unbanded roll.
 var RACE_MIX_EXTRA=[[.28,.64,.08],[.64,.30,.06],[.38,.37,.25],[.62,.26,.12],[.76,.16,.08]];
 /* Band pools (VARIETY.md, UNIQUENESS-NEW.md): [type, weight] per muster
    band. A fleet listed here deals its class from the band the muster asked
@@ -12463,7 +12982,13 @@ var EXTRA_BAND_POOLS={
  19:[[[1,.30],[5,.26],[0,.22],[8,.22]],[[2,.35],[6,.65]],[[3,.27],[4,.22],[7,.27],[9,.24]]],
  22:[[[0,.28],[1,.12],[7,.20],[8,.20],[9,.20]],[[2,.55],[3,.45]],[[4,.40],[5,.35],[10,.25]]],
  20:[[[0,.25],[9,.20],[7,.20],[8,.17],[12,.18]],[[1,.26],[2,.26],[3,.26],[11,.22]],[[4,.34],[6,.26],[5,.22],[14,.18]]]};
+const BANKS_BANDS=[[[0,.54],[1,.46]],[[2,.45],[3,.55]],[[4,.63],[5,.32],[6,.05]]];
 function buildExtra(race,seed,hulls=0,hero=false,band){
+ const fleet=BANKS_FLEETS[race-23];
+ if(fleet){
+  const type=hero||hulls>=50?6:hulls?5:vyBandClass(vyStream(seed,0xB0A1+race),BANKS_BANDS,band,fleet.mix);
+  return buildExtraClass(race,seed,type,hero);
+ }
  const R=mulberry32((seed^0xADC73)>>>0),row=race-18;
  const pools=[[0,1,2,3,4],[1,1,1,2,3],[0,1,2,3,4,5,6,7,8,9],[0,1,2,3,4,5,6,7,8,9],[0,0,0,1,2,3,4,5]];
  const bandPools=EXTRA_BAND_POOLS[race];
@@ -13565,6 +14090,34 @@ void main(){
       // Chapter enamel on armour; graphite machinery and recessed launch decks.
       mask=max((1.0-smoothstep(-.20,-.13,p.y))*.65,(1.0-smoothstep(.02,.045,abs(p.y+.105)))*step(abs(p.x),.22)*step(.04,abs(p.z))*.6);
     }
+    // Hull markings stay in the local coordinates of the plate they occupy.
+    float field=0.;
+    if(style==16.){
+      float rim=abs(p.y)/max(.01,uPaint.w);
+      float arc=abs(abs(p.z)/max(.01,uPaint.z)-.31*(1.-3.3*p.x*p.x));
+      mask=max(.84*(1.-smoothstep(.04,.08,rim)),.66*(1.-smoothstep(.012,.021,arc)));
+      float edge=min(.09,.026+fwidth(rim)*.42);
+      field=max(1.-smoothstep(.009,edge,rim),.56*(1.-smoothstep(.002,.008,arc)));
+      // The GSV carries cities. Darken the gardens, glaze the tower walls
+      // and light narrow floors between the pearl roofs.
+      if(uMaterial.y>800.){
+        float deck=smoothstep(.036,.053,p.y)*(1.-smoothstep(.28,.39,length(p.xz*vec2(.81,1.65))));
+        float walls=1.-smoothstep(.42,.85,abs(localNormal.y));
+        float levels=abs(fract(108.*p.y)-.5);
+        mask=max(mask,deck*max(.78*walls,.85*(1.-smoothstep(.058,.073,p.y))));
+        field=max(field,deck*walls*(1.-smoothstep(.06,.18,levels))*(1.-smoothstep(.005,.011,fwidth(p.y))));
+      }
+    }else if(style==17.){
+      // Three bronze sectors, divided at the roots of the armoured fins.
+      float rays=cos(3.*atan(p.z,p.y+1e-5));
+      float sash=abs(p.x+.11-length(p.yz)*.39);
+      mask=max(panel*.52,max(.96*smoothstep(.39,.76,-rays),1.-smoothstep(.034,.042,sash)));
+      field=(1.-smoothstep(.004,.011,abs(sash-.054)))*smoothstep(-.5,.6,rays);
+    }else if(style==18.){
+      float ring=abs(fract((p.x+.36*p.y)*6.+.28)-.5);
+      mask=max(mask,.86*(1.-smoothstep(.10,.15,ring)));
+      field=(1.-smoothstep(.012,.042,abs(ring-.16)))*smoothstep(.035,.095,abs(p.z)+abs(p.y));
+    }
     // Broad livery lines survive the jump to fleet scale. Narrow companion
     // lines and the recessed keel break them up at inspection distance.
     float paintStrength=mechanical?(style==5.0?.97:.94):.82;
@@ -13621,6 +14174,8 @@ void main(){
     // Light leaks from ports in small interrupted runs between armour belts.
     float lights=metal.y*smoothstep(45.,240.,uMaterial.y);
     col+=mix(uAccent,vec3(1.,.91,.72),.45)*lights*3.35*(1.-uMaterial.w);
+    if(style==17.)col*=.64+.36*smoothstep(.0,.36,d);
+    col+=uAccent*field*(1.-uMaterial.w)*(.58+.55*sunSeen);
     if(style>7.5&&style<8.5){float hazard=step(.5,fract((p.x+p.z)*42.0))*stripe*step(.15,p.x);col=mix(col,vec3(.67,.48,.12)*shade,hazard*.7);}
     // Keep faction pigment on wrecks, with desaturation and scorch instead of a reset to gray.
     float gray=dot(col,vec3(.21,.72,.07));col=mix(col,mix(col,vec3(gray),.48)*(.65+.18*hash),uMaterial.w);
@@ -13640,7 +14195,7 @@ void main(){
       col=mix(col,col*vec3(.58,.79,.70),patina*.22);col+=vec3(.14,.10,.035)*spec;
     }else if(uMaterial.x<4.5){ // Minbari/Vorlon wave-like blue-violet plating.
       float wave=.5+.5*sin(p.x*68.0+sin(p.y*40.0+p.z*40.0)*2.0);
-      col*=.84+.16*wave;col+=vec3(.06,.08,.12)*spec;
+      col*=style==16. ? .87+.045*wave : .84+.16*wave;col+=vec3(.06,.08,.12)*spec;
     }else if(uMaterial.x<5.5){ // Borg machinery recesses, sparse green power points.
       vec3 grid=abs(fract(p*47.0)-.5);
       float seam=1.0-smoothstep(.035,.035+max(.015,fwidth(p.x)*47.0),min(grid.x,min(grid.y,grid.z)));
@@ -13862,6 +14417,9 @@ void main(){
     vec3 drive=fleet==6.0?vec3(1.0,.19,.095):fleet==9.0?vec3(1.0,.46,.09):fleet==14.0?vec3(.25,.62,1.0):vec3(.065,.38,1.0);
     // Only the bell itself has an overexposed throat. The two downstream
     // samples are cooler, so even a bank of drives keeps its colour.
+    if(fleet==23.)drive=vec3(.08,.88,.83);
+    if(fleet==24.)drive=vec3(1.,.24,.055);
+    if(fleet==25.)drive=vec3(.78,.94,.09);
     float core=exp(-r*r*38.0),bell=1.0-step(.2,vSeed);
     float veil=exp(-r*r*5.0),flare=exp(-abs(d.y)*75.0-r*r*3.2)*bell;
     vec3 flame=mix(drive,vec3(.94,.98,1.0),core*(.42+.48*bell));
@@ -14521,7 +15079,7 @@ const baseRaceBuild=(f,seed,hulls,hero,band)=>{
     case 15:return hulls?buildEngineerMega(seed,hulls):buildEngineer(seed,band);
     case 16:return hulls?buildYautjaMega(seed,hulls):buildYautja(seed,band);
     case 17:return hulls?buildFirstonesMega(seed,hulls):buildFirstones(seed);
-    case 18:case 19:case 20:case 21:case 22:return buildExtra(f,seed,hulls,hero,band);
+    case 18:case 19:case 20:case 21:case 22:case 23:case 24:case 25:return buildExtra(f,seed,hulls,hero,band);
     default:return hulls?buildMegaShip(seed,hulls):buildShip(seed,P,NL);
   }
 };
@@ -15712,13 +16270,24 @@ RACE_DEFS.push(
 {name:"TYRANIDS",fr:"warhammer 40,000",mix:[0.62, 0.26, 0.12],form:"swarm",fleetK:0.8,hold:260,beam:[0.68, 0.92, 0.27],ion:[0.68, 0.92, 0.27],anim:5,tone:1,hpdiv:19,spdK:1500,spdCap:78,turnK:38,cloak:false,msl:false,fire:"spore",boom:"burst",wpn:[[14,1],[28,2],[40,3],[54,4],[66,5],[78,6]],doct:{CHARGE:2,FLANK:4,ENVELOP:3,SWARM:3,HUNT:3,SCREEN:2,FEIGN:2,MINE:1}},
 {name:"TESLA",fr:"the electric armada",mix:[0.76, 0.16, 0.08],form:"swarm",fleetK:0.9,hold:480,beam:[0.35, 0.8, 1],ion:[0.35, 0.8, 1],anim:0,tone:1,hpdiv:26,spdK:1700,spdCap:90,turnK:44,cloak:false,msl:true,fire:"pulse",boom:"cookoff",wpn:[[14,1],[28,2],[40,3],[54,4],[66,5],[78,6]],doct:{CHARGE:2,FLANK:4,ENVELOP:3,SWARM:3,HUNT:3,SCREEN:2,FEIGN:2,MINE:1}}
 );
+// The Culture uses patient sweeps, the Idirans mass in a line, and the
+// Affront pursue in packs. The worker and the muster share the same mixes.
+for(const [i,spec] of [
+ {name:"THE CULTURE",form:"groups",fleetK:.49,hold:645,hpdiv:19,spdK:1820,spdCap:108,turnK:52,fire:"slicer",boom:"warp",
+  doct:{CHARGE:0,FLANK:4,ENVELOP:5,SWARM:1,HUNT:2,SCREEN:4,FEIGN:3,MINE:0}},
+ {name:"IDIRAN EMPIRE",form:"wall",fleetK:.55,hold:430,hpdiv:14,spdK:1310,spdCap:66,turnK:30,fire:"pulse",boom:"cookoff",
+  doct:{CHARGE:5,FLANK:1,ENVELOP:1,SWARM:0,HUNT:1,SCREEN:4,FEIGN:0,MINE:2}},
+ {name:"THE AFFRONT",form:"packs",fleetK:.73,hold:310,hpdiv:18,spdK:1720,spdCap:95,turnK:47,fire:"disruptor",boom:"burst",
+  doct:{CHARGE:3,FLANK:4,ENVELOP:2,SWARM:3,HUNT:6,SCREEN:0,FEIGN:2,MINE:0}}
+].entries())RACE_DEFS.push({...spec,fr:"Iain M. Banks · The Culture",mix:BANKS_FLEETS[i].mix,anim:0,tone:1,cloak:false,msl:true,
+  wpn:[[14,1],[28,2],[40,3],[54,4],[66,5],[78,6]]});
 // Weapon signatures stay tied to the fleet, including allied reinforcements.
 const FLEET_BEAM_HEX=[
   0x67bca6,0xff739d,0x6974ff,0xcc782a,0xfff0ac,
   0xff3829,0x66ff73,0x638cff,0xdc36ff,0xff944a,
   0xffca32,0x28ad55,0xb7ff19,0xffd5a8,0xc4d2b4,
   0x57b8df,0xff5075,0xd6c8ff,0x16e2b0,0x9861ff,
-  0xffece0,0xc6ad29,0x36dcff
+  0xffece0,0xc6ad29,0x36dcff,0x39ffe0,0xff5b27,0xd9ff42
 ];
 for(let race=0;race<RACE_DEFS.length;race++){
   const hex=FLEET_BEAM_HEX[race],rgb=[(hex>>16&255)/255,(hex>>8&255)/255,(hex&255)/255];
@@ -18377,7 +18946,7 @@ function beamWid(s,heavy){
 // Arrivals by franchise: hyperspace streaks, jump-point and transwarp
 // vortices, warp flashes, a hive rift, a rocket burn. Original shapes only.
 let streaks=[];
-const ARRIVAL_STYLE={5:"hyper",6:"hyper",7:"jump",8:"rift",9:"jump",10:"warp",11:"warp",12:"conduit",18:"warp",19:"warp",21:"rift",22:"rocket"};
+const ARRIVAL_STYLE={5:"hyper",6:"hyper",7:"jump",8:"rift",9:"jump",10:"warp",11:"warp",12:"conduit",18:"warp",19:"warp",21:"rift",22:"rocket",23:"warp",24:"jump",25:"rift"};
 function arrivalEffect(s,now){
   const style=ARRIVAL_STYLE[s.race];
   // Every fleet has a visible entry flash. For ships without a dedicated
@@ -18401,7 +18970,7 @@ function arrivalEffect(s,now){
 // shimmer green as they adapt. Rate-limited per hull.
 function shieldEffect(t,hit,now){
   if(!t||t.dead||now-(t.shieldT??-9)<.22)return;
-  if([10,11,18,19].includes(t.race)){t.shieldT=now;flash(hit[0],hit[1],hit[2],now,Math.max(18,Math.min(260,(t.slen||20)*.55)),35);}
+  if([10,11,18,19,23,24].includes(t.race)){t.shieldT=now;flash(hit[0],hit[1],hit[2],now,Math.max(18,Math.min(260,(t.slen||20)*.55)),35);}
   else if(t.race===12){t.shieldT=now;flash(hit[0],hit[1],hit[2],now,Math.max(14,Math.min(120,(t.slen||20)*.12)),13);}
 }
 /* A ship dies loudly. The hull still breaks up into real pieces (spawnBreakup);
@@ -18607,13 +19176,16 @@ const FLEET_ARSENALS=[
  ['Phased torpedoes','torpedo',1550,620,8,1.00,1,'Polaron bombardment','pulse',4400,1600,10,3.8],
  ['Bombardment shells','shell',1700,950,9,.95,2,'Siege torpedoes','missile',5200,680,12,4.5],
  ['Feeder spines','rail',1400,1250,8,.40,3,'Pyro-acid bombardment','bio',4300,500,11,3.9],
- ['Coilgun burst','rail',1400,1950,8,.45,2,'Magnetic accelerator','rail',4800,2400,10,4.0]
+ ['Coilgun burst','rail',1400,1950,8,.45,2,'Magnetic accelerator','rail',4800,2400,10,4.0],
+ ['Effector sweep','ion',1580,1650,8,.44,2,'Gridfire','pulse',5400,2100,12,4.2],
+ ['Plasma lances','plasma',1550,810,9,.58,2,'Conversion bombardment','shell',4800,940,12,4.5],
+ ['Hunting darts','missile',1480,530,8,.42,2,'Barbed salvo','torpedo',4050,690,10,3.8]
 ];
 const PAYLOAD_LIMITS={tracers:1080,plasmas:220,missiles:180};
 const PRIMARY_WEAPON_NAMES=['Modular batteries','Bio-cannons','Shard projectors','Rotary scrap guns','Resonant beams',
   'Turbolasers','Laser cannons','Neutron beams','Molecular slicers','Pulse cannons','Phaser arrays','Disruptor cannons',
   'Cutting beams','Elemental bolts','Smartgun batteries','Bioplasma cannons','Plasma casters','Ancient discharge',
-  'Disruptor arrays','Polaron beams','Macro-cannons','Bio-cannons','Ion pulse cannons'];
+  'Disruptor arrays','Polaron beams','Macro-cannons','Bio-cannons','Ion pulse cannons','Field projectors','Fusion batteries','Hunting beams'];
 // Entries follow RACE_DEFS. Seconds between beats, then cycle multiplier.
 // Divide the existing volley across the beats and scale recovery with damage.
 // This gives the fleets a recognisable rhythm without multiplying damage per second.
@@ -18629,7 +19201,8 @@ const FLEET_SIGNATURES=[
   ['Sun claw','sweep',.09,1.02],   ['Epoch','salvo',.31,1.22],
   ['Event horizon','siege',.26,1.22],['Afterimage','ion',.09,.98],
   ['Cathedral','siege',.32,1.28],  ['Wildfire','sweep',.07,.87],
-  ['Arc storm','ion',.11,1.04]
+  ['Arc storm','ion',.11,1.04],   ['Displacement','sweep',.065,.90],
+  ['Third vow','siege',.28,1.24], ['Blood sport','salvo',.10,.87]
 ];
 function tuneVolley(spec,style,interval,cycle,rounds){
   const total=spec.damage*spec.rounds;
@@ -19283,7 +19856,7 @@ function flightRenderTime(now){
   return interp.on?now-Math.max(0,1/30-battleAccumulator):now;
 }
 function driveTint(s){
-  return s.race===6?driveRose:s.race===9?driveAmber:driveCool;
+  return s.race>=23?RACE_DEFS[s.race].ion:s.race===6?driveRose:s.race===9?driveAmber:driveCool;
 }
 // A capital's engine bank has short, steady jets aligned with the outlets.
 // It does not lay a fighter's long curving trail across the formation.
@@ -19302,7 +19875,7 @@ function capitalJets(out,at,now,planes,pixelScale){
       if(port[3]<pixel)continue;
       pose??=drivePose(s,now,center);
       writeDrivePoint(portPos,0,pose,port);
-      const length=port[3]*(3.1+5.5*drive);
+      const length=port[3]*(3.1+5.5*drive)*(s.race===25?.62:1);
       for(let i=0;i<3;i++)tail[i]=portPos[i]-length*pose.axes[0][i];
       const light=(.32+.58*drive)*Math.min(1,port[3]/pixel-1)*(reducedMotion?.6:1);
       at=lightStreak(out,at,tail,portPos,0,1,port[3]*3.25,col,col,light);
@@ -19363,7 +19936,7 @@ function drawTrails(now,planes){
     const center=driveCenter(s,now),d=Math.hypot(center.x-cam.ex,center.y-cam.ey,center.z-cam.ez);
     if(d>reach||!sphereVis(planes,center.x,center.y,center.z,Math.max(220,(s.v||0)+80)))continue;
     const escort=s.hulls||s.slen>TRAIL.maxLen;
-    const col=s.race===6?wakeRed:s.race===9?wakeGold:wakeBlue;
+    const col=s.race>=23?RACE_DEFS[s.race].beam:s.race===6?wakeRed:s.race===9?wakeGold:wakeBlue;
     const pixel=d*pixelScale;
     const fade=(1-d/reach)*(escort?.53:s.exhaust?.length?1:.8)*(reducedMotion?.42:1);
     const intensity=driveIntensity(s),pose=drivePose(s,now,center);
@@ -22562,11 +23135,14 @@ const FLEET_FLAVOUR=["Ceramic navies from the Orbital Yard's own drawing boards.
  "Geometry that learns while it fights.","Bronze giants built to protect, slow to anger.","Kinetic bursts and very loud marines.",
  "Horseshoe hulls and plasma older than language.","Hunters who cloak, stalk and take trophies.","Eight ancients, old when the stars were young.",
  "Cloaks, plasma and a raptor's patience.","Beetle hulls and reinforcements without end.","Gothic battleships, armour thicker than faith.",
- "A hive that eats the sky.","Rockets, a roadster and a robot at the wheel."];
+ "A hive that eats the sky.","Rockets, a roadster and a robot at the wheel.",
+ "Minds dispatch knife missiles while pearl-white warships sweep the flanks.",
+ "Bronze dreadnoughts advance behind a wall of three-pronged escorts.",
+ "Harriers peel off in hunting packs to chase down stragglers."];
 // Relative fleet strength (Elo scale) from scripts/fleet-ratings.cjs: every
-// pairing, both sides, 24 ships a side, headless. Diagnostic, not canon.
-const FLEET_RATINGS=[1434,1491,1461,1424,1374,1394,1423,1489,1445,1481,1456,1453,1751,1477,1460,1438,1481,2137,1486,1395,1592,1512,1448]; // bench/ratings/ratings.json: 253 battles, 20 ships a side
-function fleetOdds(a,b){return BC&&a>=0&&b>=0&&a!==b?BC.odds(FLEET_RATINGS[a],FLEET_RATINGS[b]):null;}
+// pairing, 20 ships a side. The final 72 matchups extend the initial 253.
+const FLEET_RATINGS=[1434,1491,1461,1424,1374,1394,1423,1489,1445,1481,1456,1453,1751,1477,1460,1438,1481,2137,1486,1395,1592,1512,1448,1630,1501,1430]; // bench/ratings/ratings.json
+function fleetOdds(a,b){return BC&&a>=0&&b>=0&&a!==b&&Number.isFinite(FLEET_RATINGS[a]+FLEET_RATINGS[b])?BC.odds(FLEET_RATINGS[a],FLEET_RATINGS[b]):null;}
 // Original emblems: a seeded frame, motif and palette per fleet. No logos.
 function fleetEmblem(i,size=40){
   const R=mulberry32((i+1)*2654435761>>>0),rd=RACE_DEFS[i],hex=c=>"#"+c.map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,"0")).join("");
@@ -22574,7 +23150,10 @@ function fleetEmblem(i,size=40){
   const frames=["<circle cx='20' cy='20' r='17'/>","<polygon points='20,2 36,11 36,29 20,38 4,29 4,11'/>","<path d='M5 5h30v14c0 9-7 15-15 17C12 34 5 28 5 19z'/>","<polygon points='20,2 38,20 20,38 2,20'/>","<rect x='4' y='4' width='32' height='32' rx='7'/>"];
   const f=frames[Math.floor(R()*frames.length)];let m="";
   const kind=Math.floor(R()*5),n=3+Math.floor(R()*4);
-  if(kind===0)for(let k=0;k<n;k++){const y=11+k*(18/n);m+="<path d='M11 "+(y+5).toFixed(1)+"L20 "+y.toFixed(1)+"L29 "+(y+5).toFixed(1)+"' fill='none' stroke='"+ink+"' stroke-width='2.2'/>";}
+  if(i===23)m="<g fill='none' stroke='"+ink+"' stroke-width='1.65' transform='rotate(-30 20 20)'><ellipse cx='20' cy='20' rx='14' ry='5'/><ellipse cx='20' cy='20' rx='8' ry='10'/><circle cx='20' cy='20' r='1.8' fill='"+ink+"'/></g>";
+  else if(i===24)m="<path fill='"+ink+"' fill-rule='evenodd' d='M20 5 35 31H5ZM20 12 11 28H29ZM20 17 25 26H15Z'/>";
+  else if(i===25)m="<path fill='"+ink+"' d='M7 10Q5 26 20 34Q35 26 33 10L28 17 31 16Q29 23 20 27Q11 23 9 16L12 17ZM20 6 15 16 20 23 25 16Z'/>";
+  else if(kind===0)for(let k=0;k<n;k++){const y=11+k*(18/n);m+="<path d='M11 "+(y+5).toFixed(1)+"L20 "+y.toFixed(1)+"L29 "+(y+5).toFixed(1)+"' fill='none' stroke='"+ink+"' stroke-width='2.2'/>";}
   else if(kind===1)for(let k=0;k<n;k++)m+="<circle cx='20' cy='20' r='"+(4+k*3.2).toFixed(1)+"' fill='none' stroke='"+ink+"' stroke-width='"+(k?1.2:2.4)+"' opacity='"+(1-k*.14).toFixed(2)+"'/>";
   else if(kind===2){for(let k=0;k<n;k++){const a=k/n*Math.PI*2+R();m+="<line x1='20' y1='20' x2='"+(20+Math.cos(a)*12).toFixed(1)+"' y2='"+(20+Math.sin(a)*12).toFixed(1)+"' stroke='"+ink+"' stroke-width='2.4' stroke-linecap='round'/>";}m+="<circle cx='20' cy='20' r='4' fill='"+ink+"'/>";}
   else if(kind===3){const w=4+R()*4;m+="<rect x='"+(20-w/2).toFixed(1)+"' y='8' width='"+w.toFixed(1)+"' height='24' fill='"+ink+"'/><rect x='10' y='"+(15+R()*6).toFixed(1)+"' width='20' height='3' fill='"+ink+"'/>";}
@@ -23161,7 +23740,7 @@ function sideTitle(side){return fleetTitle(SIDE_NAME[side]||"");}
 function sideShort(side){return titleCase(raceShort(sideRace[side]));}
 const PLAN_TEXT={PINCER:["attempt{s} a pincer","the pincer"],AMBUSH:["lay{s} an ambush","the ambush"],HOLD:["will hold the line","holding the line"],RAID:["will raid and run","hit and run"],DECAPITATE:["will try to decapitate","the decapitation strike"],SIEGE:["will screen and siege","the siege"],CHARGE:["charge{s}","the charge"]};
 // What a commentator calls each side, and whether it takes a plural verb.
-const SIDE_WORD=[["the Yard",0],["the Shoal",0],["the Lattice",0],["the Drift",0],["the Choir",0],["the Empire",0],["the Rebels",1],["the Minbari",1],["the Shadows",1],["EarthForce",0],["the Federation",0],["the Klingons",1],["the Borg",1],["the Mondoshawan",1],["the Marines",1],["the Engineers",1],["the Yautja",1],["the First Ones",1],["the Romulans",1],["the Dominion",0],["the Space Marines",1],["the Tyranids",1],["Tesla",0]];
+const SIDE_WORD=[["the Yard",0],["the Shoal",0],["the Lattice",0],["the Drift",0],["the Choir",0],["the Empire",0],["the Rebels",1],["the Minbari",1],["the Shadows",1],["EarthForce",0],["the Federation",0],["the Klingons",1],["the Borg",1],["the Mondoshawan",1],["the Marines",1],["the Engineers",1],["the Yautja",1],["the First Ones",1],["the Romulans",1],["the Dominion",0],["the Space Marines",1],["the Tyranids",1],["Tesla",0],["the Culture",0],["the Idirans",1],["the Affront",1]];
 function sideWord(side,cap){const w=(SIDE_WORD[sideRace[side]]||["the fleet"])[0];return cap?w.charAt(0).toUpperCase()+w.slice(1):w;}
 function planVerb(side,kind){return PLAN_TEXT[kind][0].replace("{s}",(SIDE_WORD[sideRace[side]]||[0,0])[1]?"":"s");}
 const OBJECTIVE_TEXT={ANNIHILATE:"Last fleet flying wins.",FLAGSHIP:"First to kill the enemy flagship wins.",CONVOY:"",STATION:"Hold the station to win."};
@@ -24056,10 +24635,10 @@ function recordHighlights(){
 // streams or writes to a ship. It runs in three places: per sim step (new shots, from
 // broadcastTick), at events (deaths, ion strikes, arrivals, hits) and per frame (updateAudio:
 // the listener and every emitter near it).
-const AUDIO_STYLE={0:"laser",1:"plasma",2:"beam",3:"kinetic",4:"beam",5:"laser",6:"laser",7:"beam",8:"beam",9:"pulse",10:"phaser",11:"pulse",12:"beam",13:"pulse",14:"kinetic",15:"plasma",16:"plasma",17:"arc",18:"pulse",19:"phaser",20:"kinetic",21:"organic",22:"kinetic"};
-const ENGINE_STYLE={1:"organic",8:"organic",21:"organic",15:"organic",12:"hum",7:"hum",17:"hum",10:"hum",22:"roar",14:"roar",20:"roar"};
+const AUDIO_STYLE={0:"laser",1:"plasma",2:"beam",3:"kinetic",4:"beam",5:"laser",6:"laser",7:"beam",8:"beam",9:"pulse",10:"phaser",11:"pulse",12:"beam",13:"pulse",14:"kinetic",15:"plasma",16:"plasma",17:"arc",18:"pulse",19:"phaser",20:"kinetic",21:"organic",22:"kinetic",23:"beam",24:"pulse",25:"plasma"};
+const ENGINE_STYLE={1:"organic",8:"organic",21:"organic",15:"organic",12:"hum",7:"hum",17:"hum",10:"hum",22:"roar",14:"roar",20:"roar",23:"hum",24:"roar",25:"organic"};
 // Shields where the lore has them: deflectors ring, the Klingon and Romulan ones buzz, the Borg crackle.
-const SHIELD_SOUND={10:"shield-ring",19:"shield-ring",11:"shield-hum",18:"shield-hum",12:"shield-crackle"};
+const SHIELD_SOUND={10:"shield-ring",19:"shield-ring",11:"shield-hum",18:"shield-hum",12:"shield-crackle",23:"shield-hum",24:"shield-ring"};
 let audioFocusId=null;// scripted captures may name the subject a wide shot frames
 function audio(){
   if(bc.audio!==null)return bc.audio;
@@ -24508,7 +25087,10 @@ function hullFinish(s){
     [[.49,.46,.61],[.25,.22,.36],[.67,.53,1],1,0,.65],
     [[.27,.36,.49],[.16,.18,.20],[.84,.65,.38],15,0,.18],
     [[.65,.57,.43],[.32,.15,.35],[.74,.88,.26],14,0,.5],
-    [[.81,.83,.85],[.12,.14,.17],[.32,.75,1],0,0,.85]
+    [[.81,.83,.85],[.12,.14,.17],[.32,.75,1],0,0,.85],
+    [[.81,.90,.94],[.063,.205,.255],[.22,1,.90],16,4,.89],
+    [[.82,.445,.17],[.17,.065,.075],[1,.24,.065],17,0,.71],
+    [[.68,.28,.63],[.16,.06,.25],[.86,1,.20],18,0,.75]
   ];
   const r=Math.max(0,Math.min(families.length-1,s.race||0)),row=families[r];
   let [color,trim,accent,pattern,surface,gloss]=row;

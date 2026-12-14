@@ -10,13 +10,13 @@ const fs=require('node:fs'),path=require('node:path');
     await page.goto('http://127.0.0.1:3000/tribute-new-crew.html');
     const data=await page.evaluate(()=>{
       const atlas=document.createElement('canvas'),c=document.createElement('canvas');
-      atlas.width=4*260;atlas.height=6*150;
+      const tile=document.createElement('canvas'),pilots=document.querySelectorAll('.pilot');
+      if(pilots.length!==26)throw Error('Missing fleet portraits');
+      atlas.width=4*260;atlas.height=Math.ceil(pilots.length/4)*150;
       const ctx=atlas.getContext('2d');
       ctx.imageSmoothingQuality='high';
       if(!window.PilotCanopy||!window.PilotFace||!window.PilotXeno||!c.getContext('webgl2'))throw Error('Check the pilot models and WebGL support');
-      const tile=document.createElement('canvas'),pilots=document.querySelectorAll('.pilot');
-      if(pilots.length!==23)throw Error('Missing fleet portraits');
-      for(let i=0;i<23;i++){
+      for(let i=0;i<pilots.length;i++){
         ArmadaCrew.draw(tile,ArmadaCrew.profile(Number(pilots[i].dataset.seed),i),{turn:.14,hull:1,speed:278},4);
         ctx.drawImage(tile,i%4*260,Math.floor(i/4)*150,260,150);
       }

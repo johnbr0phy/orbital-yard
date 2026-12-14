@@ -7,12 +7,13 @@ const ship=(id,side=0,race=0,extra={})=>({id,side,race,seed:10000+id,x:0,y:0,z:0
   hp:10,hpMax:10,slen:30,rad:15,spd:60,spdMax:85,turn:1,v:40,vy:0,hulls:0,
   arr:true,grace:false,dead:false,vao:{},squad:-1,kills:0,...extra});
 
-test('all 18 fleets generate reproducible, varied pilots and a conserved body budget',()=>{
-  for(let race=0;race<18;race++){
+test('all fleets generate reproducible, varied pilots and a conserved body budget',()=>{
+  for(let race=0;race<AI.PROFILES.length;race++){
     const b=new AI.FleetMinds(definitions),variants=new Set();
     for(let i=0;i<40;i++){
       const s=ship(i,0,race),copy=ship(i,0,race);
       b.equip(s);b.equip(copy);
+      assert.equal(s.ai.profile.race,race);
       assert.deepEqual(s.ai.traits,copy.ai.traits);assert.deepEqual(s.ai.budget,copy.ai.budget);
       assert.equal(s.ai.budget.reduce((a,b)=>a+b),100);
       assert.ok(s.ai.budget.every(n=>n>0));assert.ok(s.spd>0&&s.hpMax>0);

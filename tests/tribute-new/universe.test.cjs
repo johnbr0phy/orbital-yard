@@ -3,7 +3,7 @@ const U=require('../../armada-universe-new.js');
 const {len,sub,dot}=U.v;
 
 test('the galaxy has one separated, deterministic homeworld system per fleet',()=>{
-  const G=U.galaxy();assert.equal(G.systems.length,U.WORLDS.length);assert.equal(G.systems.length,23);
+  const G=U.galaxy();assert.equal(G.systems.length,U.WORLDS.length);assert.equal(G.systems.length,26);
   assert.equal(G,U.galaxy());
   G.systems.forEach((s,i)=>{assert.equal(s.i,i);assert.equal(s.name,U.WORLDS[i].world);assert.ok(len(s.pos)<U.SPAN*1.2);});
   for(const a of G.systems)for(const b of G.systems)if(a!==b)assert.ok(len(sub(a.pos,b.pos))>=6.99*U.LY,a.name+' / '+b.name);
@@ -42,7 +42,7 @@ test('the engine is handed the right sky for a site',()=>{
   assert.ok(Math.abs(-home.center[1]-home.radius-s.R*U.ALT)<1);
   assert.ok(sun&&sun.base&&sys.bodies.every(b=>b.cosmos));
   assert.ok(dot(sys.light,s.sunDir)/len(sys.light)>.999);
-  assert.equal(sys.worlds.filter(b=>b.role==='home').length,23);
+  assert.equal(sys.worlds.filter(b=>b.role==='home').length,U.WORLDS.length);
   for(const b of sys.worlds)assert.ok(b.center.every(Number.isFinite)&&b.radius>0&&b.name);
 });
 

@@ -54,9 +54,9 @@ function command(race) {
 }
 
 const officers = [7, 11, 12, 15];
-test('all 23 fleets have finite, distinct head and uniform or body geometry', () => {
+test('all fleets have finite, distinct head and uniform or body geometry', () => {
   const heads = new Map(), bodies = new Map();
-  for (let race = 0; race < 23; race++) {
+  for (let race = 0; race < 26; race++) {
     const {kind, head, body} = command(race);
     assert.ok(!heads.has(head.shape), kind + ' duplicates the head of ' + heads.get(head.shape));
     assert.ok(!bodies.has(body.shape), kind + ' duplicates the body of ' + bodies.get(body.shape));
@@ -74,8 +74,8 @@ test('open faces carry both blink directions, gaze, brow and mouth expression ch
 });
 
 test('the same seed reproduces the pilot while another seed changes physical features', () => {
-  // Sample a helmet, an organism and a face without retaining all 23 models.
-  for (const race of [0, 1, 9]) {
+  // Sample a helmet, a face and several nonhuman crews.
+  for (const race of [0, 1, 9, 23, 24, 25]) {
     const build = seed => buildPilot(crew.profile(seed, race));
     const first = command(race), again = build(42);
     for (const joint of ['head', 'body']) {

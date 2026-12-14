@@ -1,8 +1,8 @@
 /* Seeded crew studies: the same feature-by-feature principle as /faces,
    projected as shaded 3D geometry only for the visible captain. Original interpretations, with no portrait service. */
 (function(root){
- const races=['Yard','Shoal','Lattice','Drift','Choir','Imperial','Rebel','Minbari','Shadow','Earthforce','Federation','Klingon','Borg','Mondoshawan','Colonial Marine','Engineer','Yautja','First One','Romulan','Dominion','Space Marine','Tyranid','Tesla'];
- const colors=['#76b9c4','#80bca0','#c3a7eb','#deab73','#e9d495','#9db3d4','#d39975','#86cad6','#a184c7','#9bafd2','#dcb871','#c29b70','#8fca94','#cfb876','#abb78a','#b8ced1','#c5b187','#d7bde6','#74aa83','#afa0cf','#8dabc8','#b09cb8','#b6cbd4'];
+ const races=['Yard','Shoal','Lattice','Drift','Choir','Imperial','Rebel','Minbari','Shadow','Earthforce','Federation','Klingon','Borg','Mondoshawan','Colonial Marine','Engineer','Yautja','First One','Romulan','Dominion','Space Marine','Tyranid','Tesla','The Culture','Idiran Empire','The Affront'];
+ const colors=['#76b9c4','#80bca0','#c3a7eb','#deab73','#e9d495','#9db3d4','#d39975','#86cad6','#a184c7','#9bafd2','#dcb871','#c29b70','#8fca94','#cfb876','#abb78a','#b8ced1','#c5b187','#d7bde6','#74aa83','#afa0cf','#8dabc8','#b09cb8','#b6cbd4','#79f4ee','#ff9e69','#ccf660'];
  function rng(seed){return()=>{seed|=0;seed=seed+0x6d2b79f5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
  function profile(seed,race,klass="",bridgeDuty=true){
   const R=rng((seed^Math.imul(race+1,2654435761))>>>0),pick=a=>a[Math.floor(R()*a.length)];
@@ -12,13 +12,19 @@
   const S=rng(seed^0x71ca9),choose=a=>a[Math.floor(S()*a.length)];
   p.species=['Human','Shoal cephalopod','Lattice intelligence','Human','Choir radial','Human',
    choose(['Human','Mon Calamari','Sullustan',"Twi'lek"]),'Minbari','Shadow','Human',
-   choose(['Human','Vulcan','Andorian']),'Klingon','Borg','Mondoshawan','Human','Engineer','Yautja','Ancient presence','Romulan',"Jem’Hadar",'Adeptus Astartes','Tyranid synapse beast','Optimus'][race];
+   choose(['Human','Vulcan','Andorian']),'Klingon','Borg','Mondoshawan','Human','Engineer','Yautja','Ancient presence','Romulan',"Jem’Hadar",'Adeptus Astartes','Tyranid synapse beast','Optimus',bridgeDuty?'Mind avatar':'Drone','Idiran','Affronter'][race];
   if(race===6&&/MC[378]|MON CAL|HOME ONE|LIBERTY/i.test(klass))p.species='Mon Calamari';
   if(race===13&&klass)p.species=/MANGALORE/i.test(klass)?'Mangalore':/MONDOSHAWAN/i.test(klass)?'Mondoshawan':'Human';
   if(race===17&&/VORLON|KOSH/i.test(klass))p.species='Vorlon encounter suit';
   if(race===17&&!klass)p.species=choose(['Vorlon encounter suit','Ancient presence']);
   if(race===22&&/ROADSTER|STARMAN/i.test(klass)){p.species='Starman';p.name='Starman';}
   if(race===21)p.role='Synapse';if(race===22)p.role='Autopilot';
+  if(race===23){
+   p.role=bridgeDuty?'Ship Mind':'Flight drone';
+   p.name=pick(['Modest','Accidental','Provisional','Optional','Belated','Quiet','Minor','Likely'])+' '+pick(['Amendment','Miracle','Detour','Courtesy','Objection','Correction','Exception','Triumph']);
+  }
+  if(race===24){p.role=bridgeDuty?'War captain':'Lancer';p.name=pick(['Urr','Vhos','Khir','Drai','Soth','Azh'])+'-'+name;}
+  if(race===25){p.role=bridgeDuty?'Hunt master':'Beater';p.name=pick(['Raucous','Gallant','Swaggering','Ravenous','Dashing','Insistent'])+' '+pick(['Whistle','Boast','Whoop','Guffaw','Snort','Grin','Howl','Cackle']);}
   p.chapter=/GLORIANA/.test(klass)?0:(seed>>>0)%4;
   p.substrate=race===12?choose(['Human','Vulcan','Klingon']):p.species;
   p.crest=.75+S()*.5;p.tendril=.75+S()*.5;p.plate=.8+S()*.4;
@@ -44,6 +50,46 @@
    for(const i of [0,rings.length-1])for(let k=0;k<sides;k++)m.push({v:[points[i],rings[i][k],rings[i][(k+1)%sides]],col});
   }
   const pulse=Math.sin(time*1.3+phase),sp=p.species;
+  if(p.race===23){
+   const pearl='#e2f0ed',teal='#136576',lit=e.hurt>.5?'#ffb873':p.color;
+   const lift=pulse*4,R=42*p.plate;
+   for(const s of [-1,1]){
+    const arc=Array.from({length:13},(_,i)=>{const a=i*Math.PI/12;return [s*Math.sin(a)*(R+19),Math.cos(a)*66+lift,-14+s*Math.cos(a)*16];});
+    tube(arc,arc.map((_,i)=>2+Math.sin(i*Math.PI/12)*3),s===1?pearl:lit);
+   }
+   ell(0,lift,0,R,36,34,pearl);ell(0,lift,14,R+1,14,28,teal);
+   ell(0,lift,41,18,10,5,'#132636');ell(0,lift,46,10,2+e.fear*3,2,lit);
+   ell(0,-85,0,55,11,35,teal);ell(0,-81,0,42,8,28,lit);
+   return m;
+  }
+  if(sp==='Idiran'){
+   const bronze='#ae6639',dark='#522e27',ridge='#dcaa66';
+   ell(0,-81,-9,84,58,42,dark);ell(0,2,0,45*p.jaw,59,34,bronze);
+   for(const s of [-1,1]){
+    ell(s*61,-54,0,31,36,32,bronze,8,6);
+    ell(s*23,9,28,16,7,7,dark,8,5);ell(s*23,9,35,8,3*(1-blink)+1,2,'#ff612a',8,4);
+    tube([[0,19,38],[s*31,26,30],[s*54,42*p.crest,0]],[6,10,1],ridge);
+    tube([[s*37,-9,18],[s*26,-29,36],[s*(8+e.hurt*6),-38,43]],[12,8,3],dark);
+    for(let i=0;i<3;i++)tube([[0,-64-i*15,40],[s*41,-51-i*15,34],[s*75,-42-i*15,12]],[5,6,4],ridge);
+   }
+   tube([[0,66*p.crest,0],[0,27,37],[0,-9,45],[0,-32,44]],[3,10,12,2],bronze);
+   return m;
+  }
+  if(sp==='Affronter'){
+   const bag='#9556c1',dusk='#512e75',band='#d991f2';
+   ell(0,26+pulse*2,-7,62*p.plate,49,46,bag);ell(0,-6,0,47,24,34,dusk);
+   for(const s of [-1,1]){
+    const eye=s*(52+e.fear*5);
+    tube([[s*27,-5,14],[s*45,2,33],[eye,18,42]],[9,7,5],band);
+    ell(eye,18,42,13,11,11,p.color,8,6);ell(eye,18,52,3,8,2,dusk,8,4);
+    for(let j=0;j<4;j++){
+     const x=10+j*10,y=-99+j*7;
+     tube([[s*x,-14,17],[s*(x+13),-38,31],[s*(x+21+j*6),y+28,24],[s*(x+7+pulse*6),y,44],[s*(x+3),y+7,48]],[10,8,5,3,.5],j%2?bag:band);
+    }
+   }
+   ell(0,-13,34,15,10+e.hurt*6,8,'#2f173c',8,5);
+   return m;
+  }
   if(sp==='Tyranid synapse beast'){
    const shell=['#62436f','#703638','#716444'][p.seed%3],bone='#bcb494';
    ell(0,-63,-4,61*p.jaw,44,36,shell,10,6);ell(0,13,-10,37*p.jaw,65*p.crest,34,shell,10,7);
@@ -191,7 +237,7 @@
   const c=canvas.getContext('2d');if(!c)return;if(canvas.width!==520){canvas.width=520;canvas.height=300;}
   const e=emotion(state),R=rng(p.seed^712987);c.fillStyle='#0b131b';c.fillRect(0,0,520,300);
   c.strokeStyle=e.hurt>.3?'#cc6856':p.color;c.lineWidth=2;
-  const alienRoom=[1,2,4,8,15,17,21].includes(p.race);
+  const alienRoom=[1,2,4,8,15,17,21,23,25].includes(p.race);
   if(alienRoom){c.lineWidth=5;for(let j=0;j<7;j++){const x=25+j*78;c.beginPath();c.moveTo(x,260);c.bezierCurveTo(260+(x-260)*.4,130,x,40,260+(x-260)*.7,0);c.stroke();}c.lineWidth=2;}
   else for(let j=0;j<3+p.bridge;j++)c.strokeRect(10+j*510/(3+p.bridge),14,490/(3+p.bridge),146);
   for(let i=0;i<35;i++){c.fillStyle='#91a7b7';c.fillRect(R()*520,24+R()*120,2,2);}
@@ -203,7 +249,7 @@
    const light=.56+.44*Math.abs((n[0]*-.4+n[1]*.5+n[2]*.76)/len),rgb=f.col.match(/\w\w/g).map(x=>Math.min(255,Math.round(parseInt(x,16)*light)));
    c.fillStyle='rgb('+rgb.join(',')+')';c.beginPath();f.v.forEach((v,i)=>{const k=1+v[2]/450,x=280+v[0]*k*1.25,y=146-v[1]*k*1.25+Math.sin(time*1.7)*.8;if(i)c.lineTo(x,y);else c.moveTo(x,y);});c.closePath();c.fill();
   }
-  c.fillStyle=e.fear>.7?'#ed9a84':p.color;c.font='13px monospace';c.fillText(['Shadow','Ancient presence','Lattice intelligence','Choir radial','Borg','Vorlon encounter suit'].includes(p.species)?(e.hurt>.5?'Signal disrupted':e.fear>.4?'Elevated activity':'Linked'):e.label,16,205);c.fillStyle='#8397a6';c.font='10px monospace';c.fillText(p.species.toUpperCase(),16,222);
+  c.fillStyle=e.fear>.7?'#ed9a84':p.color;c.font='13px monospace';c.fillText(['Shadow','Ancient presence','Lattice intelligence','Choir radial','Borg','Vorlon encounter suit','Mind avatar','Drone'].includes(p.species)?(e.hurt>.5?'Signal disrupted':e.fear>.4?'Elevated activity':'Linked'):e.label,16,205);c.fillStyle='#8397a6';c.font='10px monospace';c.fillText(p.species.toUpperCase(),16,222);
  }
  // A single visible interior over the live battle. No per-ship cockpit meshes,
  // textures, GL contexts or additional animation loop are allocated.
@@ -213,7 +259,7 @@
   const width=Math.min(1100,Math.max(390,canvas.clientWidth||1100)),height=Math.round(width*(canvas.clientHeight||660)/(canvas.clientWidth||1100));
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
   c.clearRect(0,0,width,height);
-  const e=emotion(state),organic=[1,2,4,8,15,17,21].includes(p.race),cockpit=mode==='cockpit',portrait=width<height;
+  const e=emotion(state),organic=[1,2,4,8,15,17,21,23,24,25].includes(p.race),cockpit=mode==='cockpit',portrait=width<height;
   // Dark window surrounds leave the actual ships, weapons and planets visible.
   const frame='#111920',rim='#3b4850',base=height*(portrait?.78:.82);
   c.fillStyle=frame;c.beginPath();c.moveTo(0,0);c.lineTo(width*.065,height*.06);c.lineTo(width*.12,base);c.lineTo(0,height);c.closePath();c.fill();

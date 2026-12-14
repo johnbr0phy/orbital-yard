@@ -150,5 +150,5 @@ test('fighters take imperfect forward shots without bending bolts toward the tar
 
 test('each fleet retains its own laser colour rather than inheriting generic red hardware',()=>{
  const b=scene();
- assert.ok(b.run(`(()=>{const colors=new Set();for(let race=0;race<RACE_DEFS.length;race++){const s={...fighter,race,weaponHardware:null};const c=weaponProfile(s).color;if(c.join()!==RACE_DEFS[race].beam.join())return false;colors.add(c.join());}return colors.size===23;})()`));
+ assert.ok(b.run(`(()=>{const colors=new Set();for(let race=0;race<RACE_DEFS.length;race++){const s={...fighter,race,weaponHardware:null};const c=weaponProfile(s).color;if(c.join()!==RACE_DEFS[race].beam.join())return false;colors.add(c.join());}return colors.size===RACE_DEFS.length;})()`));
 });

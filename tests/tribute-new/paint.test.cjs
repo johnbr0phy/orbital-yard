@@ -1,8 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {loadBattle}=require('./headless-battle.cjs');
-test('all eighteen families and featured classes receive finite, distinct hull and trim',()=>{
- const b=loadBattle();const paints=b.run(`Array.from({length:18},(_,race)=>hullFinish({race,meta:buildHero(race,42).meta}))`);
- assert.equal(new Set(paints.map(p=>p.color.join(','))).size,18);
+test('all fleet families and featured classes receive finite, distinct hull and trim',()=>{
+ const b=loadBattle();const paints=b.run(`Array.from({length:RACE_DEFS.length},(_,race)=>hullFinish({race,meta:buildHero(race,42).meta}))`);
+ assert.equal(new Set(paints.map(p=>p.color.join(','))).size,26);
  for(const p of paints){assert.ok([...p.color,...p.trim,...p.accent,p.gloss,p.seed,p.pattern,p.surface].every(Number.isFinite));assert.ok(p.gloss>0&&p.pattern>=0);assert.notDeepEqual(p.color,p.trim);}
 });
 test('mixed convoy and fighter class identities override their family paint',()=>{

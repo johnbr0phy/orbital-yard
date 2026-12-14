@@ -60,7 +60,10 @@
     ['Dominion',[.82,.86,.96,.95,.90,.38], 1450,300,'pounce', [43,29,28]],
     ['Space Marines',[.84,.78,.97,.94,.88,.42], 1400,280,'broadside', [42,42,16]],
     ['Tyranids',[.62,.94,.99,.72,.99,.33], 1200,340,'swarm', [40,25,35]],
-    ['Tesla',[.68,.62,.81,.88,.92,.72], 1400,310,'skirmish', [30,22,48]]
+    ['Tesla',[.68,.62,.81,.88,.92,.72], 1400,310,'skirmish', [30,22,48]],
+    ['The Culture',[.98,.45,.84,.95,.96,.96], 2200,360,'flank', [36,16,48]],
+    ['Idiran Empire',[.79,.85,.98,.96,.88,.36], 1500,285,'pounce', [40,43,17]],
+    ['The Affront',[.72,.88,.64,.35,.78,.83], 1350,315,'ambush', [38,21,41]]
   ].map((p, race) => ({ race, name:p[0], traits:p[1], range:p[2], fov:p[3], style:p[4], budget:p[5] }));
   const alive = s => !s.dead && s.arr !== false && !s.grace;
   const radius = s => Math.max(8, s.rad || 0, s.exL || (s.slen || 30) * .5);
@@ -815,7 +818,10 @@
     D(null,false,.1,0,.50,3,1,'jump',0,0,[.9,.1,0],true,[3,1,0,1,3,0],'The Jem\'Hadar never retreat. Losing command only makes them charge.'),
     D(null,true,.1,0,.20,3,.7,'jump',.5,.6,[.5,.5,0],false,[1,0,3,1,3,1],'Space Marines do not break, though a lone ship may fall back to its brothers.'),
     D(null,false,0,.60,.40,10,1,'edge',0,0,[.8,.2,0],true,[3,2,0,1,1,0],'The swarm cannot rout; when the hive ship dies the broods lose synapse and go feral.'),
-    D(.60,true,.8,.25,.10,4,.5,'jump',.5,.7,[.4,.2,.4],false,[2,1,1,3,2,1],'A startup fleet: fast, improvised, and willing to pull out and relaunch.')
+    D(.60,true,.8,.25,.10,4,.5,'jump',.5,.7,[.4,.2,.4],false,[2,1,1,3,2,1],'A startup fleet: fast, improvised, and willing to pull out and relaunch.'),
+    D(null,true,0,0,0,.45,.05,'jump',.95,1,[0,.35,.65],false,[4,1,0,2,5,0],'Each Mind can take command. They cut the opposing chain of command and cover the evacuation.'),
+    D(.92,false,.18,.03,.55,3,.8,'jump',.7,.5,[.35,.65,0],false,[2,0,1,0,2,5],'Idiran captains close ranks under fire and carry the assault through even after losing their flagship.'),
+    D(.58,true,1.1,.28,.45,7,1,'jump',.25,.1,[.15,.55,.3],true,[2,4,0,5,1,0],'Affront hunting parties spring from cover, chase stragglers and scatter when the hunt turns against them.')
   ];
   // The swarm never holds ground: its capitals go to the prey, even in a station war.
   DOCTRINE[21].hunts=true;
@@ -825,7 +831,10 @@
     9:['Alpha','Beta','Zeta','Delta','Kappa','Omega','Sigma','Tango'],10:['Alpha','Beta','Gamma','Delta','Epsilon','Zeta','Eta','Theta'],
     11:['Blood','Fang','Talon','Blade','Fire','Claw','Spear','Storm'],12:['Nexus','Vinculum','Conduit','Adjunct','Tertiary','Subunit','Cortex','Relay'],
     19:['First','Second','Third','Fourth','Fifth','Sixth','Seventh','Eighth'],20:['Storm','Thunder','Iron','Blade','Hammer','Wrath'],
-    21:['Brood','Maw','Spine','Claw','Sway','Hunger'],22:['Falcon','Merlin','Raptor','Dragon','Kestrel','Grasshopper']};
+    21:['Brood','Maw','Spine','Claw','Sway','Hunger'],22:['Falcon','Merlin','Raptor','Dragon','Kestrel','Grasshopper'],
+    23:['Footnote','Aside','Caveat','Postscript','Quibble','Errata','Rebuttal','Addendum'],
+    24:['Vow','Edict','Vigil','Testament','Pillar','Decree','Penance','Litany'],
+    25:['Goad','Spur','Hound','Trophy','Lure','Bait','Snare','Barb']};
   const DEFAULT_SQUADS=['Alpha','Bravo','Cobalt','Delta','Echo','Falcon','Granite','Hammer','Jade','Kestrel','Lancer','Mercury'];
   const ACE_NAMES=['Vane','Kestrel','Hollow','Saint','Jackal','Ember','Rook','Tally','Spinner','Ghost','Nines','Brass','Lucky','Halo','Tinder','Mako','Dagger','Sparrow','Wick','Cinder','Quill','Slate','Morrow','Juno'];
   const ACE_KILLS=2;
@@ -1488,6 +1497,12 @@
     const [lo,hi]=SPREAD[key],order=HANDLING.map((row,i)=>[row[key],i]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
     order.forEach(([,i],j)=>{HANDLING[i][key]=+(lo+(hi-lo)*j/(order.length-1)).toFixed(3);});
   }
+  // Tune these in final units so the existing fleets retain their seeded handling ranks.
+  HANDLING.push(
+    HD('line abreast','slash',.96,.24,.02,.12,.05,.78,.65,.97,.10,.05,.18,.42,'Minds cross the line in long, level cuts and reform almost immediately.'),
+    HD('wedge','joust',.72,.48,.13,.19,.06,.98,.06,.94,.42,.12,.37,.94,'Idiran wedges stay together, hold their heading and drive straight through.'),
+    HD('cluster','stalk',.26,1.21,.61,.52,.17,.48,.83,.47,.24,.84,1.13,.38,'Affront packs bank hard behind their quarry and peel away in pursuit.')
+  );
   // Attack geometry: orbit radius, extend after a pass, climb before a run.
   const GEOMETRY={slash:{r:1.25,extend:1.45,climb:0},joust:{r:.8,extend:1,climb:0},orbit:{r:1.4,extend:.8,climb:0},
     dive:{r:1,extend:1.25,climb:.6},stalk:{r:.9,extend:1.1,climb:0},swarm:{r:1.05,extend:1,climb:.2}};

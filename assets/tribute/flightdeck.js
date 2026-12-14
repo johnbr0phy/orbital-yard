@@ -307,7 +307,7 @@ function pack(mesh){
  return data;
 }
 
-const suitsPilot=p=>![1,2,4,8,17,21].includes(p.race);
+const suitsPilot=p=>![1,2,4,8,17,21,23,24,25].includes(p.race);
 // Choose flight gear from the posting as well as the crew's fleet.
 // The same ship always gets the same face in the card, cockpit and results.
 const bridgeSpecies=[7,11,12,15];

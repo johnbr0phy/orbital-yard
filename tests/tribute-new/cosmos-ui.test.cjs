@@ -9,7 +9,7 @@ const cosmos=fs.readFileSync(path.join(__dirname,'../../armada-cosmos-new.js'),'
 
 // Run the actual universe, navigation and UI updates. Only DOM painting and
 // the host camera are stubbed, so no WebGL context or battle simulation is needed.
-function setup(){
+function setup(saved=null){
   const elements=new Map(),noop=()=>{};
   const drawing=new Proxy({},{get:(_,key)=>key==='measureText'?()=>({width:0}):noop});
   let document;
@@ -41,7 +41,7 @@ function setup(){
   }
   document={createElement:make,getElementById:id=>elements.get(id)||null,body:make('body'),head:make('head')};
   const context=vm.createContext({console,document,innerWidth:390,innerHeight:844,
-    performance:{now:()=>0},localStorage:{getItem:()=>null,setItem:noop},setTimeout:noop});
+    performance:{now:()=>0},localStorage:{getItem:()=>saved,setItem:noop},setTimeout:noop});
   context.window=context;
   vm.runInContext(universe,context,{filename:'armada-universe-new.js'});
   vm.runInContext(cosmos,context,{filename:'armada-cosmos-new.js'});
@@ -72,6 +72,14 @@ function setup(){
   tick();
   return {C,U,state,cam,panel,elements,document,tick,finish,click,moveToWorld};
 }
+
+test('previous conquests survive when new homeworlds join the campaign',()=>{
+  const owners=Array.from({length:23},(_,i)=>i);
+  owners[11]=6;
+  const {C,U}=setup(JSON.stringify({owners}));
+  assert.deepEqual(Array.from(C.owners),owners.concat(23,24,25));
+  for(const race of [23,24,25])assert.equal(C.siteFor(6,race).name,U.WORLDS[race].world);
+});
 
 test('battle taps, pans and zoom do not opt in to world information',()=>{
   const b=setup();assert.equal(b.panel.hidden,true);

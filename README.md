@@ -115,10 +115,16 @@ frame goes, and `?quality=low|medium|high|ultra` overrides the automatic tier.
 See [DECISIONS.md](DECISIONS.md), [PERFORMANCE.md](PERFORMANCE.md) and
 [WRITEUP.md](WRITEUP.md).
 
-Every war is now fought somewhere. The page holds one spiral galaxy with a
-homeworld for each of the 23 fleets: Coruscant, Qo'noS, Minbar, Z'ha'dum, Earth,
-the Unicomplex and the rest, each with its own sun, air, weather and named
-cities. A battle happens in low orbit over the defender's capital, so the planet
+Three fleets inspired by Iain M. Banks’s *Consider Phlebas* and *Excession*
+bring 21 original ship designs to Tribute New. Watch
+[the Culture face the Idiran Empire over Idir](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=77,45,23,24,-1,-1,24)
+or [the Affront hunt the Culture over Kitefall](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=1337,40,25,23,-1,-1,23).
+[Ship Study](https://johnbr0phy.github.io/orbital-yard/tribute-new-models.html?fleet=23&class=6)
+lets you rotate each hull. Ship sizes, names and the battle sites Kitefall
+and Hunting Weather are game inventions or adaptations.
+
+Each of the 26 fleets has a homeworld in the spiral galaxy, with its own
+sun, air, weather and named cities. A battle happens in low orbit over the defender's capital, so the planet
 fills the sky under the ships and its cities burn as the defence fails. The strip
 along the bottom jumps the camera from homeworld to homeworld; `Tab` shows the
 whole galaxy; or just drive there with `W` (`Shift` is faster), because free
