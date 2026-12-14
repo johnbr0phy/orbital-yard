@@ -4,11 +4,11 @@
  const races=['Yard','Shoal','Lattice','Drift','Choir','Imperial','Rebel','Minbari','Shadow','Earthforce','Federation','Klingon','Borg','Mondoshawan','Colonial Marine','Engineer','Yautja','First One','Romulan','Dominion','Space Marine','Tyranid','Tesla'];
  const colors=['#76b9c4','#80bca0','#c3a7eb','#deab73','#e9d495','#9db3d4','#d39975','#86cad6','#a184c7','#9bafd2','#dcb871','#c29b70','#8fca94','#cfb876','#abb78a','#b8ced1','#c5b187','#d7bde6','#74aa83','#afa0cf','#8dabc8','#b09cb8','#b6cbd4'];
  function rng(seed){return()=>{seed|=0;seed=seed+0x6d2b79f5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
- function profile(seed,race,klass=""){
+ function profile(seed,race,klass="",bridgeDuty=true){
   const R=rng((seed^Math.imul(race+1,2654435761))>>>0),pick=a=>a[Math.floor(R()*a.length)];
   const syll=['Ka','Ve','Or','Tal','Ren','Sa','Mor','Li','Da','Tor','Esh','Na','Kel','Vo','Ar','Sen'];
   const name=pick(syll)+pick(syll).toLowerCase()+' '+pick(syll)+pick(syll).toLowerCase();
-  const p={seed:seed>>>0,race,name,role:race===12?'Command node':race===8?'Linked host':race===17?'Presence':'Captain',kind:races[race],color:colors[race],skin:pick(['#b98061','#dbb59a','#8e604d','#c5937a','#68483d']),jaw:.75+R()*.4,eyes:.7+R()*.7,nose:R(),hair:R(),age:R(),scar:R(),bridge:Math.floor(R()*4),uniform:R(),earSize:.65+R()*.9,earFlare:R(),eyeSpace:.72+R()*.55,eyeTilt:(R()-.5)*.35,iris:pick(["#77a8a2","#927148","#6d86b0","#766591"]),noseWidth:.65+R()*.95,noseLength:.6+R()*.95,noseBridge:.6+R()*.9,mouthWidth:.65+R()*.65,lip:.5+R(),forehead:.8+R()*.4,cheeks:.75+R()*.5,chin:.7+R()*.65,hairStyle:Math.floor(R()*5),beard:R(),brow:.6+R(),marks:Array.from({length:12},()=>R())};
+  const p={seed:seed>>>0,race,name,bridgeDuty,role:race===12?'Command node':race===8?'Linked host':race===17?'Presence':'Captain',kind:races[race],color:colors[race],skin:pick(['#b98061','#dbb59a','#8e604d','#c5937a','#68483d']),jaw:.75+R()*.4,eyes:.7+R()*.7,nose:R(),hair:R(),age:R(),scar:R(),bridge:Math.floor(R()*4),uniform:R(),earSize:.65+R()*.9,earFlare:R(),eyeSpace:.72+R()*.55,eyeTilt:(R()-.5)*.35,iris:pick(["#77a8a2","#927148","#6d86b0","#766591"]),noseWidth:.65+R()*.95,noseLength:.6+R()*.95,noseBridge:.6+R()*.9,mouthWidth:.65+R()*.65,lip:.5+R(),forehead:.8+R()*.4,cheeks:.75+R()*.5,chin:.7+R()*.65,hairStyle:Math.floor(R()*5),beard:R(),brow:.6+R(),marks:Array.from({length:12},()=>R())};
   const S=rng(seed^0x71ca9),choose=a=>a[Math.floor(S()*a.length)];
   p.species=['Human','Shoal cephalopod','Lattice intelligence','Human','Choir radial','Human',
    choose(['Human','Mon Calamari','Sullustan',"Twi'lek"]),'Minbari','Shadow','Human',

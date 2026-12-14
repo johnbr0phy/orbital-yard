@@ -1,6 +1,6 @@
 # Captain anatomy research and implementation
 
-Reviewed 6 September 2026. These are original, stylized low-poly interpretations of the referenced species, not scans of actors or film assets. Fleet and species are now separate: a Rebel captain is not automatically human, and the Borg can retain different assimilated anatomies. Seeded identities retain their names; their anatomy is rebuilt.
+The original research notes below informed the stylized crew models. Fleet and species are separate. For example, a Rebel captain can belong to one of four species. The seed determines the name and physical features. The ship class can also influence species and equipment.
 
 | Fleet | Anatomy and reference |
 |---|---|
@@ -22,13 +22,26 @@ Reviewed 6 September 2026. These are original, stylized low-poly interpretations
 | Engineer | Bald pale humanoid, black eyes, raised brow and biomechanical collar/ribbing. [Engineer physiology](https://avp.fandom.com/wiki/Engineer). |
 | Yautja | Broad skull, recessed eyes, four articulated mandibles with tusks, no protruding human nose or ears, tapered dreadlocks and mottling. [Anatomy reference](https://www.avpcentral.com/yautja-anatomy). |
 | First Ones | Vorlon ships show an encounter suit with a central aperture. Other ancient ships show a deliberately interpretive radial presence: their occupants' anatomy is not established by a ship silhouette. [Encounter suits](https://babylon5.fandom.com/wiki/Encounter_suit), [First Ones](https://babylon5.fandom.com/wiki/First_Ones). |
+| Romulan | High angular shoulders, tapered ears and a short, straight fringe. |
+| Dominion | Tapered cheek ridges and a purple asymmetric tunic. |
+| Space Marine | Heavy respirator, broad shoulder plates and chapter colors. |
+| Tyranid | Paired scythes, a ridged carapace and several sets of eyes. |
+| Tesla | White pressure shell and a continuous dark, curved faceplate. |
+
+## Pilot camera and roster
+
+Open **Crew** on the title screen to compare the 23 fleets. Drag the portrait or use the arrow keys to turn the head. The roster URL retains the fleet, identity number and gear selection. The gallery uses the same profile and rendering code as the game. Rebuild its thumbnails with `node scripts/crew-roster.cjs` while serving the repository on localhost port 3000 with Playwright and Chromium installed.
+
+During a battle, choose **Options → Pilot cam** or select a ship and press **Pilot cam**. The director shows the captain and then the view from the side of the cockpit before resuming the action. The camera leaves the ship under its existing orders.
 
 ## Variation and motion
 
-Independent seeded head proportions, plates, crest dimensions, tendril spread, facial features, skin and markings distinguish individuals. Species retain defining anatomy. Alien mandibles, antennae, limbs and sensory structures move; humanoid eyes, mouths and head pose react to stress. Nonhuman linked entities show activity/signal states rather than an indiscriminate human fear label. Generic alien chamber framing replaces human bridge windows for the original alien fleets, Shadows, Engineers and First Ones.
+Seven fleets expose faces in both roles. Minbari, Klingon, Borg and Engineer officers show their faces on the bridge and wear sealed gear in smaller craft. Six fleets use entirely separate nonhuman head and body models. The remaining crews wear fleet-specific sealed helmets. The anatomy notes also describe features of the original software portraits that may be concealed by flight gear.
+
+Profiles persist across the ship card, helm and camera cuts. Facial proportions, hair, scars, skin, markings and equipment vary with the ship seed. A visible pilot turns with the craft, blinks if the eyes are exposed, and reacts to impacts. The exterior battle continues through the canopy.
 
 ## Rendering and validation
 
-Vertices remain actual local 3D geometry, rotated, lit and depth sorted into the existing Canvas portrait. The implementation does not add a WebGL context or modify ship meshes. Visible portraits retain their existing 10 Hz cap. Sampled species meshes stay below 3,500 triangles; no new fleet-wide geometry processing is introduced.
+The high-detail renderer uses one additional shared WebGL 2 canvas. It builds and uploads the separate head and torso meshes only when the displayed profile changes. The main battle canvas retains the ship meshes. Comms portraits refresh at up to 10 Hz and interiors at up to 15 Hz. The original Canvas 2D portraits remain available when WebGL 2 is unavailable.
 
-Tests cover all 18 fleets, mixed-species coverage, ship-class selection, deterministic individual anatomy, finite geometry, mesh budgets, reactions, Shadow limb spread and all four Yautja mandibles. Existing helm and watch integration checks also pass. Static browser contact sheets check the silhouettes without running a battle.
+The pilot model tests check finite vertex data, distinct head and torso outlines for all 23 fleets independently of paint, repeatable identities, expression controls and role-specific equipment. The existing species tests also cover the original software meshes and class-based species selections.

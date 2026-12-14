@@ -1,0 +1,98 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
+const crew = require('../../armada-crew-new.js');
+for (const name of ['faces', 'officers', 'helmet', 'suit', 'headgear', 'xeno']) {
+  require('../../assets/tribute/' + name + '.js');
+}
+const {buildPilot, pack} = require('../../assets/tribute/flightdeck.js');
+
+// The vertex shader reads position, normal, RGB, material and three expression channels.
+const stride = 13, visor = 6;
+function inspect(mesh, label) {
+  const data = pack(mesh);
+  assert.ok(mesh.length > 0, label);
+  assert.equal(data.length, mesh.length * 3 * stride, label);
+  assert.ok(data.every(Number.isFinite), label + ' has non-finite vertex data');
+
+  // Compare front and side outlines in horizontal bands. Ignore paint, triangle
+  // ordering, repeated vertices and sub-unit differences in surface detail.
+  const bands = new Map();
+  let sealed = false, upper = false, lower = false, brow = false, mouth = false;
+  for (let i = 0; i < data.length; i += stride) {
+    const x = Math.round(data[i]), y = Math.floor(data[i + 1] / 5), z = Math.round(data[i + 2]);
+    if (!bands.has(y)) bands.set(y, [x, x, z, z]);
+    const row = bands.get(y);
+    row[0] = Math.min(row[0], x);
+    row[1] = Math.max(row[1], x);
+    row[2] = Math.min(row[2], z);
+    row[3] = Math.max(row[3], z);
+    sealed ||= data[i + 9] === visor;
+    upper ||= data[i + 10] < 0;
+    lower ||= data[i + 10] > 0;
+    brow ||= data[i + 11] === 1;
+    mouth ||= data[i + 12] === 1;
+  }
+  const shape = JSON.stringify([...bands].sort(([a], [b]) => a - b));
+  const digest = createHash('sha256').update(data).digest('hex');
+  return {shape, digest, sealed, upper, lower, brow, mouth};
+}
+
+// Cache summaries only. A complete model can contain tens of thousands of vertices.
+const commands = new Map();
+function command(race) {
+  if (!commands.has(race)) {
+    const p = crew.profile(42, race), mesh = buildPilot(p);
+    commands.set(race, {
+      kind: p.kind,
+      head: inspect(mesh.head, p.kind + ' head'),
+      body: inspect(mesh.body, p.kind + ' body')
+    });
+  }
+  return commands.get(race);
+}
+
+const officers = [7, 11, 12, 15];
+test('all 23 fleets have finite, distinct head and uniform or body geometry', () => {
+  const heads = new Map(), bodies = new Map();
+  for (let race = 0; race < 23; race++) {
+    const {kind, head, body} = command(race);
+    assert.ok(!heads.has(head.shape), kind + ' duplicates the head of ' + heads.get(head.shape));
+    assert.ok(!bodies.has(body.shape), kind + ' duplicates the body of ' + bodies.get(body.shape));
+    heads.set(head.shape, kind);
+    bodies.set(body.shape, kind);
+    assert.ok(!body.upper && !body.lower && !body.brow && !body.mouth, kind + ' body moves with expression');
+  }
+});
+
+test('open faces carry both blink directions, brow and mouth expression channels', () => {
+  for (const race of [3, 6, 9, 10, 14, 18, 19, ...officers]) {
+    const {kind, head} = command(race);
+    assert.ok(!head.sealed && head.upper && head.lower && head.brow && head.mouth, kind);
+  }
+});
+
+test('the same seed reproduces the pilot while another seed changes physical features', () => {
+  // Sample a helmet, an organism and a face without retaining all 23 models.
+  for (const race of [0, 1, 9]) {
+    const build = seed => buildPilot(crew.profile(seed, race));
+    const first = command(race), again = build(42);
+    for (const joint of ['head', 'body']) {
+      assert.equal(first[joint].digest, inspect(again[joint], joint).digest, `fleet ${race} unstable ${joint}`);
+    }
+    assert.notEqual(first.head.shape, inspect(build(77).head, 'alternate').shape,
+      'unchanged head for fleet ' + race);
+  }
+});
+
+test('bridge officers swap the expressive face and open collar for sealed flight gear', () => {
+  for (const race of officers) {
+    const p = crew.profile(42, race, '', false);
+    const flight = buildPilot(p), bridge = command(race);
+    const helmet = inspect(flight.head, p.kind + ' helmet');
+    assert.ok(helmet.sealed && !helmet.upper && !helmet.lower && !helmet.brow && !helmet.mouth, p.kind);
+    assert.ok(!bridge.head.sealed, p.kind);
+    assert.notEqual(helmet.shape, bridge.head.shape, p.kind + ' helmet');
+    assert.notEqual(inspect(flight.body, p.kind + ' flight suit').shape, bridge.body.shape, p.kind + ' collar');
+  }
+});

@@ -19010,7 +19010,7 @@ function pickShip(px,py){
 function card(id){
   const el=document.getElementById('card');
   if(id==null||!ships[id]?.meta){el.style.display='none';crewShown=null;return;}
-  const s=ships[id],crew=window.ArmadaCrew?.profile(s.seed??s.id,s.race,s.meta?.klass||"");
+  const s=ships[id],crew=window.ArmadaCrew?.profile(s.seed??s.id,s.race,s.meta?.klass||"",!!s.hulls||s.slen>=180);
   el.style.display='block';s.thAt=0;s.thLine=null;
   el.innerHTML='<button id="cardX" aria-label="Hide ship details">×</button><h2>'+s.meta.desig+'</h2><div class="k">'+s.meta.klass+'</div><div class="k">Integrity <span id="chp">'+Math.ceil(s.hp)+'/'+s.hpMax+'</span> · <span id="ckl">'+(s.kills||0)+'</span> victories</div>'+
     (crew?'<canvas id="crewPortrait" aria-label="Generated '+crew.kind+' captain and bridge"></canvas><div id="crewName">'+crew.role+' '+crew.name+'</div><div class="k">'+crew.kind+' · Bridge crew</div>':'')+
@@ -19113,7 +19113,7 @@ function setWatchView(mode){
       const s=ships[sel];if(!s.arr||s.grace){toast('Wait for this ship to arrive');return;}
       pilotId=sel;flightFrameAt=crewFrameAt=0;s.pilotThrottle=Math.max(0,Math.min(1,(s.v||0)/(s.spdMax||s.spd||20)));s.pilotBoost??=1;s.pilotYawRate=0;s.pilotPitchRate=0;card(null);watchMode='fly';document.body.classList.add('piloting');document.getElementById('cockpitHud').hidden=false;
       cvs.setAttribute('tabindex','-1');cvs.focus?.({preventScroll:true});
-      document.getElementById('cockpitHud').style.color=window.ArmadaCrew?.profile(s.seed??s.id,s.race,s.meta?.klass||"").color||'#d5e5ed';
+      document.getElementById('cockpitHud').style.color=window.ArmadaCrew?.profile(s.seed??s.id,s.race,s.meta?.klass||"",!!s.hulls||s.slen>=180).color||'#d5e5ed';
     }else{leaveHelm();orb=chaseCamInit(ships[sel]);watchMode='follow';}updateWatchDock();return;
   }
   leaveHelm();if(intro&&!intro.done)endIntro();sel=null;orb=null;card(null);watchMode=mode;directorAt=0;actionCamera=null;if(bc.director)bc.director.reset();updateHeroBtn();updateWatchCamera(battleTime,1,true);updateWatchDock();
@@ -19208,15 +19208,27 @@ function updateCinemaInterior(now){
     cinemaInteriorCanvas=document.createElement('canvas');cinemaInteriorCanvas.id='cinemaInterior';cinemaInteriorCanvas.setAttribute('aria-label','Live ship interior and animated captain');
     cinemaInteriorCanvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2';document.body.appendChild(cinemaInteriorCanvas);
     cinemaInteriorLabel=document.createElement('div');cinemaInteriorLabel.id='cinemaCrewLabel';
-    cinemaInteriorLabel.style.cssText='position:fixed;left:14%;top:27%;max-width:65%;pointer-events:none;z-index:3;color:#d1dde0;text-shadow:0 2px 5px #000;font:clamp(11px,1.1vw,15px)/1.65 system-ui;white-space:pre-line';document.body.appendChild(cinemaInteriorLabel);
+    cinemaInteriorLabel.style.cssText='position:fixed;pointer-events:none;z-index:3;padding:9px 16px 10px 12px;border-left:3px solid;background:linear-gradient(90deg,#040b15dc,#040b1573 78%,transparent);color:#d9eaf5;text-shadow:0 1px 4px #000;font:500 clamp(11px,1vw,14px)/1.4 system-ui';
+    for(const style of ['display:block;font:bold .94em/1.25 monospace;text-transform:uppercase;letter-spacing:.1em;color:#ffe1ae','display:block;font:bold 1.58em/1.4 system-ui;color:white','display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis']){
+      const line=document.createElement('span');line.style.cssText=style;cinemaInteriorLabel.appendChild(line);
+    }
+    document.body.appendChild(cinemaInteriorLabel);
   }
   cinemaInteriorCanvas.hidden=cinemaInteriorLabel.hidden=false;
   const key=s.id+':'+a.kind;if(key===cinemaInteriorId&&now<cinemaInteriorAt)return;cinemaInteriorId=key;cinemaInteriorAt=now+1/15;
-  const p=s.crewProfile??=window.ArmadaCrew.profile(s.seed??s.id,s.race,s.meta?.klass||''),d=battleAI.describe(s);
+  const p=s.crewProfile??=window.ArmadaCrew.profile(s.seed??s.id,s.race,s.meta?.klass||'',!!s.hulls||s.slen>=180),d=battleAI.describe(s);
   const state={fear:d.fear,hull:s.hp/s.hpMax,hit:Math.max(0,1-(now-(s.hurtT??-100))/1.5),firing:now-(s.lastFire??-100)<1,speed:s.v||0,turn:s.yawV||0};
   const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   window.ArmadaCrew.drawInterior(cinemaInteriorCanvas,p,state,reduced?0:now,a.kind);
-  cinemaInteriorLabel.textContent=p.role+' '+p.name+'\n'+(s.meta?.desig||s.meta?.klass||raceShort(s.race))+' · '+p.species+'\n'+(a.kind==='cockpit'?'At the controls':'On the bridge');
+  const wide=innerWidth>innerHeight;
+  cinemaInteriorLabel.style.left=wide?'49%':'12%';
+  cinemaInteriorLabel.style.top=wide?'34%':'max(106px,18%)';
+  cinemaInteriorLabel.style.maxWidth=wide?'39%':'71%';
+  cinemaInteriorLabel.style.borderColor=p.color;
+  const lines=cinemaInteriorLabel.children;
+  lines[0].textContent=p.kind+' · '+(a.kind==='cockpit'?'Cockpit':'Bridge');
+  lines[1].textContent=p.role+' '+p.name;
+  lines[2].textContent=(s.meta?.desig||s.meta?.klass||raceShort(s.race))+(p.species!==p.kind?' · '+p.species:'');
 }
 
 // A ship may return fire while its squad still has a different target.
@@ -19515,11 +19527,11 @@ function updateActionCamera(now,dt){
   dt=Math.max(0,Math.min(.15,dt));
   if(!actionCamera)actionCamera={clock:0,until:0,index:0,subject:null,partner:null,kind:null,history:[],kindAt:{},lastWide:0,scanAt:0};
   const a=actionCamera;a.clock+=dt;
-  const age=now-warT0,opening=age<9,stage=age<2.8?0:age<5.9?1:2;
+  const age=now-warT0,opening=age<9&&!a.visit,stage=age<2.8?0:age<5.9?1:2;
   let live=null,cut=!a.kind||a.clock>=a.until;
   const s=ships[a.subject],partner=ships[a.partner];
   const ancient=ships.find(q=>!q.dead&&(q.foCharge||q.foEvent?.until>now));
-  if(!opening&&ancient&&a.clock-a.started>3.8){
+  if(!opening&&!a.visit&&ancient&&a.clock-a.started>3.8){
     if(a.subject!==ancient.id||cinemaInteriorKind(a.kind))cut=true;
     else {a.until=Math.max(a.until,a.clock+1);cut=false;}
   }
@@ -19575,7 +19587,9 @@ function updateActionCamera(now,dt){
       shot={kind:stage===0?'arrival':'formation',subject:subject.id,partner:null};
     }else if(a.payoff?.follow&&!ancient&&live.includes(partner)){
       shot={kind:'capital',subject:partner.id,partner:null};
-    }else shot=cinemaChoose(a,live,now);
+    }else if(a.visit&&a.kind==='captain'&&s&&!s.dead&&!s.cloaked){
+      shot={kind:'cockpit',subject:s.id,partner:null};
+    }else{a.visit=false;shot=cinemaChoose(a,live,now);}
     layout=cinemaStart(a,shot,live,now);
   }else layout=cinemaLayout(a,now,dt);
   const [dx,dy,dz]=V.sub(layout.focus,layout.eye);
@@ -19672,7 +19686,7 @@ function updateCrewPortrait(now,force=false){
   updateCinemaInterior(now);
   if(!window.ArmadaCrew||(!crewShown&&pilotId==null)||(!force&&now<crewFrameAt))return;crewFrameAt=now+.1;
   const s=ships[crewShown?.id??pilotId],canvas=document.getElementById(crewShown?'crewPortrait':'helmPortrait');if(!s||!canvas)return;
-  const profile=crewShown?.profile||(s.crewProfile??=window.ArmadaCrew.profile(s.seed??s.id,s.race,s.meta?.klass||""));
+  const profile=crewShown?.profile||(s.crewProfile??=window.ArmadaCrew.profile(s.seed??s.id,s.race,s.meta?.klass||"",!!s.hulls||s.slen>=180));
   const d=battleAI.describe(s),state={fear:d.fear,hull:s.hp/s.hpMax,hit:s.hp<s.hpMax?Math.max(0,1-(now-(s.hurtT??-100))/1.5):0,firing:now-(s.lastFire??-100)<1};
   const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   window.ArmadaCrew.draw(canvas,profile,state,reduced?0:now);
@@ -20972,7 +20986,7 @@ function showEndCard(){
   const S=battleSummary();bc.summary=S;
   const lines=BC.story(bc.log,S,bc.momentum);
   const called=bc.prediction==null?"":bc.prediction===winner?"<p class=\"bcCall ok\">You called it.</p>":"<p class=\"bcCall\">You called "+escapeHtml(S.names[bc.prediction])+". Not this time.</p>";
-  const mvp=S.mvp,crew=mvp&&window.ArmadaCrew?.profile(mvp.seed??mvp.id,mvp.race,mvp.meta?.klass||"");
+  const mvp=S.mvp,crew=mvp&&window.ArmadaCrew?.profile(mvp.seed??mvp.id,mvp.race,mvp.meta?.klass||"",!!mvp.hulls||mvp.slen>=180);
   el.innerHTML="<div class=\"bcEndPanel\"><div class=\"dialogHeader\"><h2>Battle result</h2><button type=\"button\" data-end=\"close\">Close</button></div><div class=\"dialogBody\"><div class=\"eyebrow\">"+BC.fmt(S.duration)+(S.place?" · "+escapeHtml(S.place):"")+"</div><h2>"+escapeHtml(S.names[winner])+" "+escapeHtml((VICTORY_LINE[S.reason]||VICTORY_LINE.annihilation).toLowerCase())+"</h2>"+called+
     "<div class=\"bcLosses\"><span>"+SIDE_SHAPE[0]+" "+escapeHtml(S.names[0])+" lost "+S.lost[0]+" of "+S.spawned[0]+(S.escaped[0]?", "+S.escaped[0]+" withdrew":"")+"</span><span>"+SIDE_SHAPE[1]+" "+escapeHtml(S.names[1])+" lost "+S.lost[1]+" of "+S.spawned[1]+(S.escaped[1]?", "+S.escaped[1]+" withdrew":"")+"</span></div>"+
     (mvp?"<div class=\"bcMvp\"><canvas id=\"bcMvpPortrait\" width=\"260\" height=\"150\" aria-label=\"MVP captain\"></canvas><div><div class=\"eyebrow\">MVP"+(S.mvpAce?" · ace":"")+"</div><b>"+escapeHtml(S.mvpName+(S.mvpAce?" “"+S.mvpAce+"”":""))+"</b><div>"+escapeHtml(shipClass(mvp))+" · "+S.mvpKills+" kill"+(S.mvpKills===1?"":"s")+"</div>"+(crew?"<div>"+escapeHtml(crew.role+" "+crew.name)+"</div>":"")+"<div class=\"bcRecord\">"+escapeHtml(BC.serviceRecord(mvp.seed??mvp.id,mvp.meta?.klass))+"</div></div></div>":"")+

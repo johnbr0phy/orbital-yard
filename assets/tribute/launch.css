@@ -10,7 +10,10 @@
 .yardHead{gap:10px}
 .yardMark{margin-right:auto;gap:13px;font:650 14px system-ui;letter-spacing:.23em;text-transform:uppercase}
 .yardHead button{width:44px;height:44px;justify-content:center;background:#050d19a8;color:inherit;border:1px solid #b3d7ef50;border-radius:50%;cursor:pointer}
-.yardHead button:hover{background:#173149}
+.yardHead .crew-link{display:flex;gap:7px;align-items:center;text-decoration:none;font:600 14px system-ui;color:inherit;min-height:44px;padding:0 12px;background:#050d19a8;border:1px solid #b3d7ef50;border-radius:22px}
+@media(max-width:420px){#warMenu .crew-link svg{display:none}.yardMark{letter-spacing:.11em}.yardMark img{width:32px}}
+@media(max-width:354px){.yardMark img{display:none}.yardHead .crew-link{padding:0 7px}}
+.yardHead .crew-link:hover,.yardHead button:hover{background:#173149}
 #warMenu svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
 #menuSound[aria-pressed=true] .waves,#menuSound:not([aria-pressed=true]) .silent{display:none}
 #warMenu .warMenuPanel{width:min(40vw,600px);margin:auto 0 auto calc(var(--left) - 4vw);padding:32px 0}

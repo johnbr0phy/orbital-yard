@@ -632,7 +632,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 }
 </style>
 <link rel="stylesheet" href="assets/tribute/helm.css">
-<link rel="stylesheet" href="assets/tribute/launch.css?v=map-1">
+<link rel="stylesheet" href="assets/tribute/launch.css?v=crew-2">
 <link rel="icon" href="assets/tribute/orbit.svg">
 </head>
 <body class="menu-start">
@@ -652,7 +652,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
   <button id="quickMute" type="button" title="Toggle sound (M)" aria-label="Mute sound" aria-pressed="false">Sound on</button>
   <details id="battleOptions"><summary aria-controls="bar">Options</summary><div id="bar" aria-label="Battle options">
     <div class="dialogHeader"><h2>Options</h2><button id="optionsClose" type="button">Close</button></div><div class="optionsBody">
-    <h2>Camera</h2><nav id="watchDock" aria-label="Battle cameras"><div id="watchLabel">Watch the battle</div><div class="watchButtons"><button data-view="action">Action</button><button data-view="broadcast">Broadcast</button><button data-view="all">All ships</button><button data-view="top">Top down</button><button data-view="hero">Hero</button><button data-view="follow">Follow</button><button data-view="bridge">Crew</button><button data-view="fly">Take control</button></div></nav>
+    <h2>Camera</h2><nav id="watchDock" aria-label="Battle cameras"><div id="watchLabel">Watch the battle</div><div class="watchButtons"><button data-view="action">Action</button><button data-view="broadcast">Broadcast</button><button data-view="all">All ships</button><button data-view="top">Top down</button><button data-view="hero">Hero</button><button data-view="follow">Follow</button><button data-view="bridge">Pilot cam</button><button data-view="fly">Take control</button></div></nav>
     <h2>Playback</h2><div id="bcSpeed" role="group" aria-label="Time controls"><button type="button" data-rate="0" title="Pause (Space)" aria-label="Pause">⏸</button><button type="button" data-rate="0.25" title="0.25x (1)">¼</button><button type="button" data-rate="0.5" title="0.5x (2)">½</button><button type="button" data-rate="1" title="1x (3)">1×</button><button type="button" data-rate="2" title="2x (4)">2×</button><button type="button" data-rate="4" title="4x (5)">4×</button><span id="bcClock">0:00</span><button type="button" id="bcReplayBtn" title="Instant replay (R)">↺</button><button type="button" id="bcHelpBtn" title="Shortcuts (?)" aria-label="Keyboard shortcuts">?</button><button type="button" id="uiHide" title="Hide all UI (U)" aria-label="Hide all UI" aria-pressed="false">⛶</button></div>
     <div class="optionActions"><button id="copyBattle" type="button">Copy battle link</button><button id="restartBattle" type="button">Restart battle</button></div>
     <h2>Sound &amp; display</h2>
@@ -762,6 +762,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <section id="warMenu" aria-labelledby="warMenuTitle">
   <header class="yardHead">
     <div class="yardMark"><img src="assets/tribute/orbit.svg" alt="" width="44" height="37">Orbital Yard</div>
+    <a class="crew-link" href="tribute-new-crew.html" aria-label="Crew roster"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 2a6 6 0 0 1 4 6"/></svg>Crew</a>
     <button type="button" id="menuSound" aria-label="Mute sound" title="Sound">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"></path><path class="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14"></path><path class="silent" d="m16 9 6 6m0-6-6 6"></path></svg>
     </button>
@@ -818,7 +819,15 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 </div></section>
 <script src="armada-systems-new.js?v=muted-worlds-1"></script>
 <script src="armada-universe-new.js?v=city-blocks-3"></script>
-<script src="armada-crew-new.js?v=action-interiors-1"></script>
+<script src="armada-crew-new.js?v=crew-2"></script>
+<script src="assets/tribute/faces.js"></script>
+<script src="assets/tribute/officers.js"></script>
+<script src="assets/tribute/helmet.js"></script>
+<script src="assets/tribute/suit.js"></script>
+<script src="assets/tribute/headgear.js"></script>
+<script src="assets/tribute/xeno.js"></script>
+<script src="assets/tribute/canopy.js"></script>
+<script src="assets/tribute/flightdeck.js"></script>
 <script src="armada-battle-ai-new.js?v=missions-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
 <script src="armada-post-new.js?v=orbital-light-2"></script>
@@ -20800,12 +20809,15 @@ function pickShip(px,py){
 function card(id){
   const el=document.getElementById('card');
   if(id==null||!ships[id]?.meta){el.style.display='none';crewShown=null;return;}
-  const s=ships[id],crew=window.ArmadaCrew?.profile(s.seed??s.id,s.race,s.meta?.klass||"");
+  const s=ships[id],crew=s.crewProfile??=window.ArmadaCrew?.profile(s.seed??s.id,s.race,s.meta?.klass||"",!!s.hulls||s.slen>=180);
   el.style.display='block';s.thAt=0;s.thLine=null;
   el.innerHTML='<button id="cardX" aria-label="Hide ship details">×</button><h2>'+s.meta.desig+'</h2><div class="k">'+s.meta.klass+'</div><div class="k">Integrity <span id="chp">'+Math.ceil(s.hp)+'/'+s.hpMax+'</span> · <span id="ckl">'+(s.kills||0)+'</span> victories</div>'+
-    (crew?'<canvas id="crewPortrait" aria-label="Generated '+crew.kind+' captain and bridge"></canvas><div id="crewName">'+crew.role+' '+crew.name+'</div><div class="k">'+crew.kind+' · Bridge crew</div>':'')+
+    (crew?'<canvas id="crewPortrait" aria-label="Generated '+crew.kind+' captain and bridge"></canvas><div id="crewName">'+crew.role+' '+crew.name+'</div><div class="k">'+crew.kind+' · Bridge crew</div><button type="button" id="crewCamBtn">Pilot cam</button>':'')+
     '<details><summary>Ship status</summary><div class="thought"><span id="cth">'+craftThought(s,battleTime)+'</span></div><div id="cmd">'+(s.mood||'')+'</div><div id="cbrain">'+battleReadout(s)+'</div><button id="brainSensors">'+(showSensors?'Hide sensors':'Show sensors')+'</button></details>';
-  if(crew){crewShown={id,profile:crew};updateCrewPortrait(battleTime,true);}
+  if(crew){
+    crewShown={id,profile:crew};updateCrewPortrait(battleTime,true);
+    document.getElementById('crewCamBtn').onclick=()=>visitPilot(id);
+  }
   document.getElementById('brainSensors').onclick=()=>{showSensors=!showSensors;card(id);};
 }
 function battleReadout(s){
@@ -20891,11 +20903,24 @@ function leaveHelm(){
   if(sel!=null&&ships[sel])orb=chaseCamInit(ships[sel]);
   updateWatchDock();
 }
+// Visit a real crew without taking the helm or changing their orders.
+// Resume automatic cuts after the close-up and over-the-shoulder shot.
+function visitPilot(id){
+  const live=ships.filter(s=>s.arr&&s.vao&&!s.dead&&!s.cloaked&&!s.reliefPending);
+  const ship=live.find(s=>s.id===id)||live.find(s=>!s.grace)||live[0];
+  if(!ship||!window.ArmadaCrew||replayState){toast('Waiting for the pilots to arrive');return;}
+  setWatchView('action');
+  const a=actionCamera;
+  if(!a)return;
+  a.openStage=null;a.visit=true;
+  cinemaStart(a,{kind:'captain',subject:ship.id,partner:null},live,battleTime);
+  updateActionCamera(battleTime,0);updateWatchDock();updateCinemaInterior(battleTime);
+}
 function setWatchView(mode){
   if(['follow','fly'].includes(mode)&&sel==null&&watchMode==='action'&&cinemaInteriorKind(actionCamera?.kind)){
     const current=ships[actionCamera.subject];if(current&&!current.dead){sel=current.id;orb=chaseCamInit(current);}
   }
-  if(mode==='bridge'){if(sel!=null)card(sel);else toast('Select a ship to meet its crew');return;}
+  if(mode==='bridge'){visitPilot(sel??actionCamera?.subject);return;}
   if(mode==='hero'){followHero();watchMode='hero';updateWatchDock();return;}
   if(mode==='follow'||mode==='fly'){
     if(sel==null||!ships[sel]||ships[sel].dead){toast('Select a ship first');return;}
@@ -20997,15 +21022,27 @@ function updateCinemaInterior(now){
     cinemaInteriorCanvas=document.createElement('canvas');cinemaInteriorCanvas.id='cinemaInterior';cinemaInteriorCanvas.setAttribute('aria-label','Live ship interior and animated captain');
     cinemaInteriorCanvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2';document.body.appendChild(cinemaInteriorCanvas);
     cinemaInteriorLabel=document.createElement('div');cinemaInteriorLabel.id='cinemaCrewLabel';
-    cinemaInteriorLabel.style.cssText='position:fixed;left:14%;top:27%;max-width:65%;pointer-events:none;z-index:3;color:#d1dde0;text-shadow:0 2px 5px #000;font:clamp(11px,1.1vw,15px)/1.65 system-ui;white-space:pre-line';document.body.appendChild(cinemaInteriorLabel);
+    cinemaInteriorLabel.style.cssText='position:fixed;pointer-events:none;z-index:3;padding:9px 16px 10px 12px;border-left:3px solid;background:linear-gradient(90deg,#040b15dc,#040b1573 78%,transparent);color:#d9eaf5;text-shadow:0 1px 4px #000;font:500 clamp(11px,1vw,14px)/1.4 system-ui';
+    for(const style of ['display:block;font:bold .94em/1.25 monospace;text-transform:uppercase;letter-spacing:.1em;color:#ffe1ae','display:block;font:bold 1.58em/1.4 system-ui;color:white','display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis']){
+      const line=document.createElement('span');line.style.cssText=style;cinemaInteriorLabel.appendChild(line);
+    }
+    document.body.appendChild(cinemaInteriorLabel);
   }
   cinemaInteriorCanvas.hidden=cinemaInteriorLabel.hidden=false;
   const key=s.id+':'+a.kind;if(key===cinemaInteriorId&&now<cinemaInteriorAt)return;cinemaInteriorId=key;cinemaInteriorAt=now+1/15;
-  const p=s.crewProfile??=window.ArmadaCrew.profile(s.seed??s.id,s.race,s.meta?.klass||''),d=battleAI.describe(s);
+  const p=s.crewProfile??=window.ArmadaCrew.profile(s.seed??s.id,s.race,s.meta?.klass||'',!!s.hulls||s.slen>=180),d=battleAI.describe(s);
   const state={fear:d.fear,hull:s.hp/s.hpMax,hit:Math.max(0,1-(now-(s.hurtT??-100))/1.5),firing:now-(s.lastFire??-100)<1,speed:s.v||0,turn:s.yawV||0};
   const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   window.ArmadaCrew.drawInterior(cinemaInteriorCanvas,p,state,reduced?0:now,a.kind);
-  cinemaInteriorLabel.textContent=p.role+' '+p.name+'\n'+(s.meta?.desig||s.meta?.klass||raceShort(s.race))+' · '+p.species+'\n'+(a.kind==='cockpit'?'At the controls':'On the bridge');
+  const wide=innerWidth>innerHeight;
+  cinemaInteriorLabel.style.left=wide?'49%':'12%';
+  cinemaInteriorLabel.style.top=wide?'34%':'max(106px,18%)';
+  cinemaInteriorLabel.style.maxWidth=wide?'39%':'71%';
+  cinemaInteriorLabel.style.borderColor=p.color;
+  const lines=cinemaInteriorLabel.children;
+  lines[0].textContent=p.kind+' · '+(a.kind==='cockpit'?'Cockpit':'Bridge');
+  lines[1].textContent=p.role+' '+p.name;
+  lines[2].textContent=(s.meta?.desig||s.meta?.klass||raceShort(s.race))+(p.species!==p.kind?' · '+p.species:'');
 }
 
 // A ship may return fire while its squad still has a different target.
@@ -21304,11 +21341,11 @@ function updateActionCamera(now,dt){
   dt=Math.max(0,Math.min(.15,dt));
   if(!actionCamera)actionCamera={clock:0,until:0,index:0,subject:null,partner:null,kind:null,history:[],kindAt:{},lastWide:0,scanAt:0};
   const a=actionCamera;a.clock+=dt;
-  const age=now-warT0,opening=age<9,stage=age<2.8?0:age<5.9?1:2;
+  const age=now-warT0,opening=age<9&&!a.visit,stage=age<2.8?0:age<5.9?1:2;
   let live=null,cut=!a.kind||a.clock>=a.until;
   const s=ships[a.subject],partner=ships[a.partner];
   const ancient=ships.find(q=>!q.dead&&(q.foCharge||q.foEvent?.until>now));
-  if(!opening&&ancient&&a.clock-a.started>3.8){
+  if(!opening&&!a.visit&&ancient&&a.clock-a.started>3.8){
     if(a.subject!==ancient.id||cinemaInteriorKind(a.kind))cut=true;
     else {a.until=Math.max(a.until,a.clock+1);cut=false;}
   }
@@ -21364,7 +21401,9 @@ function updateActionCamera(now,dt){
       shot={kind:stage===0?'arrival':'formation',subject:subject.id,partner:null};
     }else if(a.payoff?.follow&&!ancient&&live.includes(partner)){
       shot={kind:'capital',subject:partner.id,partner:null};
-    }else shot=cinemaChoose(a,live,now);
+    }else if(a.visit&&a.kind==='captain'&&s&&!s.dead&&!s.cloaked){
+      shot={kind:'cockpit',subject:s.id,partner:null};
+    }else{a.visit=false;shot=cinemaChoose(a,live,now);}
     layout=cinemaStart(a,shot,live,now);
   }else layout=cinemaLayout(a,now,dt);
   const [dx,dy,dz]=V.sub(layout.focus,layout.eye);
@@ -21460,10 +21499,12 @@ function pilotStep(s,now,dt){
 }
 function updateCrewPortrait(now,force=false){
   updateCinemaInterior(now);
-  if(!window.ArmadaCrew||(!crewShown&&pilotId==null)||(!force&&now<crewFrameAt))return;crewFrameAt=now+.1;
+  if(!window.ArmadaCrew||(!crewShown&&pilotId==null)||(!force&&now<crewFrameAt))return;
+  if(!crewShown&&innerHeight<=680)return;
+  crewFrameAt=now+.1;
   const s=ships[crewShown?.id??pilotId],canvas=document.getElementById(crewShown?'crewPortrait':'helmPortrait');if(!s||!canvas)return;
-  const profile=crewShown?.profile||(s.crewProfile??=window.ArmadaCrew.profile(s.seed??s.id,s.race,s.meta?.klass||""));
-  const d=battleAI.describe(s),state={fear:d.fear,hull:s.hp/s.hpMax,hit:s.hp<s.hpMax?Math.max(0,1-(now-(s.hurtT??-100))/1.5):0,firing:now-(s.lastFire??-100)<1};
+  const profile=crewShown?.profile||(s.crewProfile??=window.ArmadaCrew.profile(s.seed??s.id,s.race,s.meta?.klass||"",!!s.hulls||s.slen>=180));
+  const d=battleAI.describe(s),state={fear:d.fear,hull:s.hp/s.hpMax,hit:s.hp<s.hpMax?Math.max(0,1-(now-(s.hurtT??-100))/1.5):0,firing:now-(s.lastFire??-100)<1,speed:s.v||0,turn:s.yawV||0};
   const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   window.ArmadaCrew.draw(canvas,profile,state,reduced?0:now);
 }
@@ -23243,7 +23284,7 @@ function showEndCard(){
   const S=bc.summary??(bc.summary=battleSummary()),jumped=S.escaped.some(Boolean);
   const called=S.prediction==null?"":S.prediction===S.winner?'<p class="bcCall ok">You called it.</p>':
     '<p class="bcCall">Your pick · '+escapeHtml(S.names[S.prediction])+'</p>';
-  const mvp=S.mvp,crew=mvp&&window.ArmadaCrew?.profile(mvp.seed??mvp.id,mvp.race,mvp.meta?.klass||"");
+  const mvp=S.mvp,crew=mvp&&window.ArmadaCrew?.profile(mvp.seed??mvp.id,mvp.race,mvp.meta?.klass||"",!!mvp.hulls||mvp.slen>=180);
   const rows=S.names.map((name,i)=>`<tr class="${i===S.winner?"won":""}">
     <th scope="row"><span class="fleet">${fleetEmblem(S.races[i],32)}<span>${escapeHtml(name)}${S.allies[i]?"<small>+ "+escapeHtml(S.allies[i])+"</small>":""}</span></span></th>
     <td>${S.spawned[i]}</td><td>${S.lost[i]}</td>${jumped?"<td>"+S.escaped[i]+"</td>":""}<td>${S.alive[i]}</td></tr>`).join("");

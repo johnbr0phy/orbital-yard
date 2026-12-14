@@ -1,5 +1,163 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tribute · Captain studies</title><style>body{margin:0;background:#101820;color:#d5e2ea;font:15px system-ui}main{max-width:850px;margin:5vh auto;padding:24px}a{color:#aacdd5}h1{font-size:26px}nav{display:flex;gap:12px;flex-wrap:wrap;align-items:center}button,select,input{font:inherit;background:#203342;color:#d5e2ea;padding:10px;border:1px solid #68828e;border-radius:4px}canvas{width:100%;display:block;margin:24px 0;background:#0b131b}p{color:#a7bac6}button:focus-visible{outline:2px solid #ccecf1}</style><main><a href="armada-war-tribute-new.html">← Battle</a><h1>Captain studies</h1><nav><label>Fleet <select id="race"></select></label><label>Identity <input id="seed" type="number" value="42" style="width:110px"></label><button id="next">Another captain</button><select id="feeling" aria-label="Emotion"><option value="0">Focused</option><option value=".55">Tense</option><option value=".95">Afraid</option><option value="hit">Under fire</option></select><button id="motion">Animate</button></nav><canvas id="portrait" width="520" height="300"></canvas><h2 id="name"></h2><p>Species-specific anatomy, built in 3D: carapaces, mandibles, bone crests, sensory organs and encounter suits. Each captain keeps their own proportions and markings.</p></main><script src="armada-crew-new.js?v=marine-liveries-2"></script><script>
-const $=id=>document.getElementById(id);for(let r=0;r<23;r++){const o=document.createElement('option');o.value=r;o.textContent=ArmadaCrew.profile(42,r).kind;$('race').append(o)}$('race').value=8;let timer=0,t=0;
-function draw(){const p=ArmadaCrew.profile(Number($('seed').value)||0,Number($('race').value)),v=$('feeling').value;ArmadaCrew.draw($('portrait'),p,{fear:v==='hit'?.65:Number(v),hit:v==='hit'?1:0},t);$('name').textContent=p.role+' '+p.name+' · '+p.species;}
-for(const id of ['race','seed','feeling'])$(id).onchange=draw;$('next').onclick=()=>{$('seed').value=(Number($('seed').value)+7919)>>>0;draw()};$('motion').onclick=()=>{if(timer){clearInterval(timer);timer=0;$('motion').textContent='Animate'}else{timer=setInterval(()=>{t+=.1;draw()},100);$('motion').textContent='Pause'}};document.addEventListener('visibilitychange',()=>{if(document.hidden&&timer)$('motion').click()});draw();
-</script></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070f19">
+<title>Crew roster · Orbital Yard</title>
+<link rel="icon" href="assets/tribute/orbit.svg">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--amber:#ffc16d;--edge:#31455a;--dim:#a9bfd1;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+body{margin:0;font:15px/1.4 system-ui,sans-serif;color:#f3f7ff;background:#060d15}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(140deg,#09172999,#060d15 82%),url(assets/tribute/horizon.webp) center/cover;opacity:.67}
+main{margin:auto;max-width:1310px;padding:max(20px,env(safe-area-inset-top)) max(4%,env(safe-area-inset-right)) max(48px,env(safe-area-inset-bottom)) max(4%,env(safe-area-inset-left))}
+header,header a,.brand,.namebar,.feed,.controls,.caption{display:flex;align-items:center;gap:10px}
+header,.namebar,.feed,.caption{justify-content:space-between}
+header{padding-bottom:16px;border-bottom:1px solid #89afcb40;margin-bottom:26px}
+header a{color:var(--amber);text-decoration:none;font-weight:650;min-height:44px}
+.brand,.kicker,.feed,.index{font:600 12px var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.brand{color:var(--amber);letter-spacing:.16em;font-size:14px}
+h1,h2,p{margin:0}h1{font-size:clamp(28px,3vw,42px);letter-spacing:-.04em;line-height:1.1}
+.kicker{color:var(--dim);letter-spacing:.1em;font-size:11px}
+.columns{display:grid;grid-template-columns:45% 1fr;align-items:start;gap:4%;margin-top:24px}
+.selected{position:sticky;top:18px;min-width:0}
+.screen{overflow:hidden;position:relative;border-radius:12px;border:1px solid #506779;background:#09121f;box-shadow:0 20px 44px #03081359}
+canvas{width:100%;display:block;aspect-ratio:26/15;touch-action:pan-y;cursor:ew-resize}
+.feed{background:linear-gradient(#0e1f31,#0a1624);padding:0 14px;min-height:44px;color:#99cce0;font-size:11px}
+#status:before{display:inline-block;content:"";width:7px;height:7px;border-radius:50%;background:#70efcf;margin-right:8px;box-shadow:0 0 10px #7ff0cf}
+#status.paused:before{background:#95a6b2;box-shadow:none}
+#dragTip{color:var(--dim);font:500 12px system-ui;letter-spacing:0;text-transform:none}
+@media(max-width:365px){#dragTip{display:none}}
+#motion{background:none;color:white;border:none;font-size:14px;font-family:system-ui,sans-serif;min-width:84px;padding:0}
+.caption{padding:15px 18px;background:linear-gradient(90deg,#101f2f,#0a1522);border-top:1px solid var(--edge);position:relative}
+.caption:before{position:absolute;content:"";left:0;background:var(--fleet);width:3px;height:58%}
+h2{font-size:clamp(19px,1.8vw,26px);letter-spacing:-.025em;line-height:1.22}
+#identity{font-size:14px;color:var(--dim);margin-top:4px}
+button,input,select{background:#112132;color:#eef6ff;border:1px solid #435a71;border-radius:7px;min-height:44px;font:600 15px system-ui;padding:0 10px;min-width:0;cursor:pointer}
+input,select{font-size:16px;font-weight:500}
+button:hover,select:hover,input:hover{border-color:var(--amber)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.controls{margin-top:13px}
+.controls>*{flex:1}#next{color:var(--amber);border-color:#9a774c;background:#261f18}
+.controls label{min-width:0;display:grid;gap:5px}
+.controls input{width:100%;font-family:var(--mono)}
+#duty{color:#a4e3f6;font-size:13px;flex-shrink:0}
+#roster{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.pilot{display:block;overflow:hidden;text-align:left;padding:0;background:#0c1928;border-color:#33475c;border-radius:8px}
+.pilot b{display:block;padding:8px 9px;font-size:clamp(12px,1.1vw,15px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:600}
+.pilot i{display:block;aspect-ratio:26/15;background:url(assets/tribute/roster.webp) no-repeat;background-size:400% 600%}
+.pilot[aria-pressed=true]{border-color:var(--amber);background:var(--amber);color:#101725;box-shadow:0 0 0 1px var(--amber)}
+.index{color:var(--amber)}
+@media(max-width:1080px){#roster{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.columns{gap:3%;grid-template-columns:46% 1fr}.controls{gap:7px}.controls button{font-size:14px;padding:0 4px}}
+@media(max-width:780px){
+ main{padding-top:max(10px,env(safe-area-inset-top));max-width:596px}
+ .columns{display:block;margin-top:14px}.selected{position:static}
+ header{margin-bottom:15px;padding-bottom:9px}.brand{font-size:12px;gap:6px}.brand img{width:30px}
+ header a{font-size:14px}.caption{padding:12px}.controls{margin-top:10px}.feed{min-height:42px}
+ #roster{margin-top:20px;gap:8px}.pilot b{padding:7px 5px;font-size:clamp(11px,3vw,14px)}
+}
+@media(max-width:360px){#roster{grid-template-columns:repeat(2,minmax(0,1fr))}.controls button{font-size:13px}.controls{gap:5px}#duty{padding:0 5px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><img src="assets/tribute/orbit.svg" alt="" width="40" height="34">Orbital Yard</div>
+<a href="armada-war-tribute-new.html">Back to battle <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 17 17 3M4 3h13v13"/></svg></a></header>
+<div class="namebar"><h1>Crew roster</h1><span class="index">23 fleets</span></div>
+<div class="columns">
+<section class="selected" aria-label="Selected crew">
+<div class="screen">
+<div class="feed"><span id="status">Live feed</span><span id="dragTip">Drag to turn</span><button id="motion">Ⅱ &nbsp;Pause</button></div>
+<canvas tabindex="0" id="portrait" width="520" height="300" aria-label="Pilot portrait"></canvas>
+<div class="caption"><div aria-live="polite"><h2 id="name"></h2><p id="identity"></p></div>
+<button hidden id="duty" aria-pressed="false">Flight gear</button></div>
+</div>
+<div class="controls"><label><span class="kicker">Fleet</span><select id="race"></select></label>
+<label><span class="kicker">Reaction</span><select id="feeling"><option value="0">Focused</option><option value=".55">Tense</option><option value=".95">Afraid</option><option value="hit">Under fire</option></select></label></div>
+<div class="controls"><input aria-label="Identity number" id="seed" type="number" min="0" max="4294967295" inputmode="numeric" value="42"><button id="next">Another pilot ↻</button></div>
+</section>
+<nav id="roster" aria-label="Fleet portraits"></nav>
+</div>
+</main>
+<script src="armada-crew-new.js?v=crew-2"></script>
+<script src="assets/tribute/faces.js"></script>
+<script src="assets/tribute/officers.js"></script>
+<script src="assets/tribute/helmet.js"></script>
+<script src="assets/tribute/suit.js"></script>
+<script src="assets/tribute/headgear.js"></script>
+<script src="assets/tribute/xeno.js"></script>
+<script src="assets/tribute/canopy.js"></script>
+<script src="assets/tribute/flightdeck.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),canvas=$('portrait'),query=new URLSearchParams(location.search);
+let pilot,flight=false,angle=0,drag=null,t=4,timer=0;
+// Pick a representative pilot for each thumbnail. Entering an identity
+// manually still gives the same pilot as the corresponding ship in battle.
+const sample=r=>r===9?1169:42;
+const buttons=[];
+for(let r=0;r<23;r++){
+  const p=ArmadaCrew.profile(sample(r),r);
+  $('race').add(new Option(p.kind,r));
+  const btn=document.createElement('button'),tile=document.createElement('i'),label=document.createElement('b');
+  btn.className='pilot';btn.dataset.seed=sample(r);tile.style.backgroundPosition=(r%4*100/3)+'% '+Math.floor(r/4)*20+'%';
+  label.textContent=p.kind;btn.append(tile,label);
+  btn.onclick=()=>{
+    $('race').value=r;$('seed').value=sample(r);flight=false;selectPilot();
+    if(canvas.getBoundingClientRect().top<0)window.scrollTo(0,0);
+  };
+  $('roster').append(btn);buttons.push(btn);
+}
+function paint(){
+  const v=$('feeling').value,hit=v==='hit';
+  ArmadaCrew.draw(canvas,pilot,{fear:hit?.65:Number(v),hit:hit?1:0,turn:.14,look:angle,hull:hit?.34:1,speed:278},t);
+}
+function selectPilot(){
+  const r=Number($('race').value),seed=Number($('seed').value)>>>0;
+  $('seed').value=seed;angle=0;
+  const canSwitch=[7,11,12,15].includes(r);
+  if(!canSwitch)flight=false;
+  pilot=ArmadaCrew.profile(seed,r,'',!flight);
+  $('duty').hidden=!canSwitch;$('duty').textContent=flight?'Bridge gear':'Flight gear';
+  $('duty').setAttribute('aria-pressed',String(flight));
+  $('name').textContent=pilot.role+' '+pilot.name;
+  $('identity').textContent=pilot.kind+(pilot.species===pilot.kind?'':' · '+pilot.species);
+  canvas.setAttribute('aria-label',pilot.name+' • '+pilot.kind+'. Drag or use the arrow keys to turn.');
+  document.documentElement.style.setProperty('--fleet',pilot.color);
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===r)));
+  history.replaceState(null,'','?fleet='+r+'&seed='+seed+(flight?'&flight=1':'')+(query.has('v')?'&v='+encodeURIComponent(query.get('v')):''));
+  paint();
+}
+function animate(on){
+  clearInterval(timer);timer=on?setInterval(()=>{t+=.1;paint()},100):0;
+  $('motion').textContent=on?'Ⅱ  Pause':'▷  Animate';
+  $('status').textContent=on?'Live feed':'Still frame';
+  $('status').classList.toggle('paused',!on);
+}
+canvas.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight','Home'].includes(e.key))return;
+  e.preventDefault();
+  angle=e.key==='Home'?0:Math.max(-1.6,Math.min(1,angle+(e.key==='ArrowRight'?.2:-.2)));
+  paint();
+};
+canvas.onpointerdown=e=>{drag={x:e.clientX,start:angle};canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{
+  if(!drag)return;
+  angle=Math.max(-1.6,Math.min(1,drag.start+(e.clientX-drag.x)*3/canvas.clientWidth));
+  if(!timer)paint();
+};
+canvas.onlostpointercapture=()=>{drag=null};
+$('feeling').onchange=paint;$('seed').onchange=selectPilot;
+$('race').onchange=()=>{flight=false;selectPilot()};
+$('next').onclick=()=>{$('seed').value=(Number($('seed').value)+7919)>>>0;selectPilot()};
+$('duty').onclick=()=>{flight=!flight;selectPilot()};
+$('motion').onclick=()=>animate(!timer);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&timer)animate(false)});
+$('race').value=query.has('fleet')&&(Number(query.get('fleet'))>>>0)<23?Number(query.get('fleet'))>>>0:10;
+$('seed').value=query.has('seed')?Number(query.get('seed'))>>>0:sample(Number($('race').value));
+flight=query.get('flight')==='1';
+selectPilot();animate(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+</script>
+</body>
+</html>
