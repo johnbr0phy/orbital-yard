@@ -19596,6 +19596,9 @@ function cinemaLayout(a,now,dt,reset=false){
   const s=ships[a.subject],partner=ships[a.partner],p=cinemaPosition(s,now);
   const u=reducedMotion?.5:Math.min(1,(a.clock-a.started)/Math.max(1,a.duration)),ease=u*u*(3-2*u),sweep=ease-.5;
   const aspect=cvs.width/Math.max(1,cvs.height),tanX=Math.tan(.44)*aspect;
+  // Horizontal field of view narrows in portrait. Scale the orbit across
+  // the shot, leaving pursuit of the actual subject and vertical tilt intact.
+  const pan=sweep*Math.min(1,aspect);
   const wide=a.members.length>0,duel=a.exchange&&partner,chase=a.kind==='chase'&&!!partner,pass=a.kind==='capital';
   const tall=Math.max(0,Math.min(1,(1.12-aspect)*1.55));
   let center=p,points=cinemaCorners(s,now),angle=a.bearing+a.angleOffset,pitch=a.height;
@@ -19610,9 +19613,9 @@ function cinemaLayout(a,now,dt,reset=false){
       const d=V.len(V.sub(cinemaPosition(q,now),p)),k=Math.max(0,Math.min(1,(d/radius-1)/.7)),weight=1-k*k*(3-2*k);
       if(weight>0)for(const point of cinemaCorners(q,now))points.push(V.lerp(p,point,weight));
     }
-    angle+=sweep*.18;scale=1.075;
+    angle+=pan*.18;scale=1.075;
   }else if(wide){
-    center=a.groupCenter||p;points=a.groupPoints||points;angle+=sweep*.16;scale=1.09-ease*.07;
+    center=a.groupCenter||p;points=a.groupPoints||points;angle+=pan*.16;scale=1.09-ease*.07;
   }else if(chase||duel){
     // Follow the actual line of sight in three dimensions. The lead ship
     // stays on the near third while the other end of the exchange fills the
@@ -19632,7 +19635,7 @@ function cinemaLayout(a,now,dt,reset=false){
     // On a close pass the far silhouette can span both edges of a narrow
     // viewport. Ease back and favour one end of its keel over a central crop.
     const crowd=approach?Math.max(0,Math.min(1,(partner.slen/(2*tanX*Math.max(1,span))-.85)/.72)):0;
-    const flank=(approach?.40+.40*crowd:.53)*width+cross*(.70-.47*tall)+sweep*(pass?.32:.085);
+    const flank=(approach?.40+.40*crowd:.53)*width+cross*(.70-.47*tall)+pan*(pass?.32:.085);
     angle=Math.atan2(dir[2],dir[0])+a.angleOffset-a.travel*flank;
     // Stack the pair diagonally on tall screens. Choose the lift direction
     // once so a dive through the horizon cannot flip the local camera axis.
@@ -19646,7 +19649,7 @@ function cinemaLayout(a,now,dt,reset=false){
     // and leave the background without dragging the lens out to their bounds.
     const inbound=a.kind==='arrival';
     const entry=inbound&&!reducedMotion?Math.exp(-Math.max(0,now-warT0-(s.delay||0))*2.7):0;
-    angle+=a.travel*sweep*(pass?.84:inbound?.38:.63);
+    angle+=a.travel*pan*(pass?.84:inbound?.38:.63);
     pitch+=sweep*(pass?.36:-.20);
     if(!a.alone){x=Math.min(.9,tanX)*a.travel*(inbound?.09+.24*entry:.18);y=.048+.025*sweep;}
     scale=inbound?1.12-.10*ease:pass?1.04+.10*ease:1.11-.09*ease;

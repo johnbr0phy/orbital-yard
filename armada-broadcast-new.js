@@ -123,7 +123,7 @@
   // The simulation always advances in fixed 1/30 s steps. This clock only
   // decides how many sim seconds a wall second buys, so slow motion and fast
   // forward cannot change the outcome of a seeded war.
-  const RATES = [0, .25, .5, 1, 2, 4];
+  const RATES = [0, .25, .5, .75, 1, 2, 4];
   function createClock() {
     const c = {
       rate: 1, slow: 1, slowT: -1, slowHold: 0, reduced: false, paused: false,
@@ -140,6 +140,7 @@
         return 1;
       },
       advance(wallDt) {
+        if (c.paused) return 0;
         if (c.slowT >= 0) { c.slowT += wallDt; if (c.slowT > .35 + c.slowHold + .7) c.slowT = -1; }
         c.slow = c.slowFactor();
         return wallDt * c.rate * c.slow;

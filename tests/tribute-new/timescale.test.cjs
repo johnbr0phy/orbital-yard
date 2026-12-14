@@ -12,9 +12,9 @@ function run(schedule){
   }
   return new Map(b.run('[...__h]'));
 }
-test('pause, 0.25x, 4x and slow motion reproduce the 1x war step for step',()=>{
+test('pause, phone speed, 0.25x, 4x and slow motion reproduce the 1x war step for step',()=>{
   const base=run([[1,40]]);
-  const varied=run([[.25,6],[0,2],[4,5,false],[1,4,true],[2,6],[.5,4]]);
+  const varied=run([[.25,6],[.75,4],[0,2],[4,5,false],[1,4,true],[2,6],[.5,4]]);
   const shared=[...varied.keys()].filter(k=>base.has(k));
   assert.ok(shared.length>150,'compared '+shared.length+' step counts');
   assert.ok(Math.max(...shared)>=600,'reaches 20 s of battle');

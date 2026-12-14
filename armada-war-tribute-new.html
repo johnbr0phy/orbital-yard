@@ -494,7 +494,16 @@ body:not(.menu-start) #brand{display:none}
 #bar #watchDock .watchButtons{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;overflow:visible;width:100%}
 #bar #watchDock button{min-width:0;min-height:38px;font-size:12px;padding:5px}
 #watchLabel{display:none!important}
-#bar #bcSpeed button{min-width:36px;min-height:36px;padding:4px 8px;font-size:12px}
+#quickPause,#bcSpeed [data-rate="0"]{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 3h5v18H5zM14 3h5v18h-5z'/%3E%3C/svg%3E")}
+#quickPause[aria-pressed=true],#bcSpeed [data-rate="0"][aria-pressed=true]{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 2 21 12 5 22Z'/%3E%3C/svg%3E")}
+#bar #bcSpeed{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+#bar #bcSpeed button{min-width:0;min-height:36px;padding:4px 2px;font-size:14px}
+#bar #bcSpeed button[aria-pressed=true]{background:var(--accent);color:#0a1725}
+#bar #bcSpeed #bcClock{grid-column:span 2}
+#bcSpeed [data-rate="0"]::before{
+  content:"";display:block;margin:auto;width:18px;height:18px;background:currentColor;
+  -webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat;
+}
 #bar #bcClock{min-width:42px;display:block;font-size:11px}
 #bar #bcReplayBtn{margin-left:0}
 #bar .bcSetting,#bar #camCtl{grid-column:auto;min-height:36px;font:13px system-ui;letter-spacing:0;color:var(--text);opacity:1;display:flex;align-items:center;justify-content:space-between;gap:14px}
@@ -589,8 +598,6 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
     -webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat;
   }
   #bCurate{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 2 21 21 12 17 3 21Z M12 17V9'/%3E%3C/svg%3E")}
-  #quickPause{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 3h5v18H5zM14 3h5v18h-5z'/%3E%3C/svg%3E")}
-  #quickPause[aria-pressed=true]{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 2 21 12 5 22Z'/%3E%3C/svg%3E")}
   #quickMute{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 9H6L12 4V20L6 15H2Z M15 8Q19 12 15 16M18 5Q25 12 18 19'/%3E%3C/svg%3E")}
   #quickMute[aria-pressed=true]{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 9H6L12 4V20L6 15H2Z M16 9L22 15M16 15L22 9'/%3E%3C/svg%3E")}
   #battleOptions>summary{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' stroke-width='2'%3E%3Cpath d='M2 5H22M2 12H22M2 19H22'/%3E%3Ccircle cx='7' cy='5' r='2'/%3E%3Ccircle cx='17' cy='12' r='2'/%3E%3Ccircle cx='10' cy='19' r='2'/%3E%3C/svg%3E")}
@@ -598,8 +605,9 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
   #quickBar #quickMute[aria-pressed=true]{color:#ffd19f}
   #quickBar>button:active,#quickBar>details>summary:active,#pick button:active{filter:brightness(1.35);box-shadow:inset 0 0 0 2px #aad5ff}
   #battleOptions #bar{position:fixed;left:var(--edge-x);right:var(--edge-x);width:auto;max-width:460px;margin:auto;bottom:calc(72px + var(--edge-y));max-height:calc(100dvh - 86px - var(--edge-y) - env(safe-area-inset-top))}
-  #bar #bcSpeed button,#bar #watchDock button,#bar .optionActions button,#bar .optionActions #bRand{min-width:44px;min-height:44px}
-  #bar #watchDock button[aria-pressed=true],#bar #bcSpeed button.on{background:var(--accent);color:#0a1725}
+  #bar #bcSpeed button{min-width:0;min-height:44px}
+  #bar #watchDock button,#bar .optionActions button,#bar .optionActions #bRand{min-width:44px;min-height:44px}
+  #bar #watchDock button[aria-pressed=true]{background:var(--accent);color:#0a1725}
   #uiBack{right:var(--edge-x);bottom:var(--edge-y);min-height:44px}
   #bcTop,body.battle-details #bcTop{
     width:min(540px,calc(100vw - 2 * var(--edge-x)));top:calc(8px + env(safe-area-inset-top));
@@ -659,7 +667,20 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
   <details id="battleOptions"><summary aria-controls="bar">Options</summary><div id="bar" aria-label="Battle options">
     <div class="dialogHeader"><h2>Options</h2><button id="optionsClose" type="button">Close</button></div><div class="optionsBody">
     <h2>Camera</h2><nav id="watchDock" aria-label="Battle cameras"><div id="watchLabel">Watch the battle</div><div class="watchButtons"><button data-view="action">Action</button><button data-view="broadcast">Broadcast</button><button data-view="all">All ships</button><button data-view="top">Top down</button><button data-view="hero">Hero</button><button data-view="follow">Follow</button><button data-view="bridge">Pilot cam</button><button data-view="fly">Take control</button></div></nav>
-    <h2>Playback</h2><div id="bcSpeed" role="group" aria-label="Time controls"><button type="button" data-rate="0" title="Pause (Space)" aria-label="Pause">⏸</button><button type="button" data-rate="0.25" title="0.25x (1)">¼</button><button type="button" data-rate="0.5" title="0.5x (2)">½</button><button type="button" data-rate="1" title="1x (3)">1×</button><button type="button" data-rate="2" title="2x (4)">2×</button><button type="button" data-rate="4" title="4x (5)">4×</button><span id="bcClock">0:00</span><button type="button" id="bcReplayBtn" title="Instant replay (R)">↺</button><button type="button" id="bcHelpBtn" title="Shortcuts (?)" aria-label="Keyboard shortcuts">?</button><button type="button" id="uiHide" title="Hide all UI (U)" aria-label="Hide all UI" aria-pressed="false">⛶</button></div>
+    <h2>Playback</h2>
+    <div id="bcSpeed" role="group" aria-label="Time controls">
+      <button type="button" data-rate="0.25" title="0.25× (1)" aria-label="Quarter speed">¼×</button>
+      <button type="button" data-rate="0.5" title="0.5× (2)" aria-label="Half speed">½×</button>
+      <button type="button" data-rate="0.75" title="0.75×" aria-label="Three-quarter speed">¾×</button>
+      <button type="button" data-rate="1" title="1× (3)" aria-label="Normal speed">1×</button>
+      <button type="button" data-rate="2" title="2× (4)" aria-label="Double speed">2×</button>
+      <button type="button" data-rate="4" title="4× (5)" aria-label="Quadruple speed">4×</button>
+      <button type="button" data-rate="0" title="Pause or resume (Space)" aria-label="Pause battle"></button>
+      <span id="bcClock">0:00</span>
+      <button type="button" id="bcReplayBtn" title="Instant replay (R)" aria-label="Instant replay">↺</button>
+      <button type="button" id="bcHelpBtn" title="Shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+      <button type="button" id="uiHide" title="Hide all UI (U)" aria-label="Hide all UI" aria-pressed="false">⛶</button>
+    </div>
     <div class="optionActions"><button id="copyBattle" type="button">Copy battle link</button><button id="restartBattle" type="button">Replay this start</button></div>
     <h2>Sound &amp; display</h2>
     <div class="soundCheck"><button type="button" id="soundTest">Test sound</button><span id="soundStatus" role="status"></span></div>
@@ -809,7 +830,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="armada-battle-ai-new.js?v=cavalry-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
 <script src="armada-post-new.js?v=drive-heat-1"></script>
-<script src="armada-broadcast-new.js?v=relief-cut-1"></script>
+<script src="armada-broadcast-new.js?v=phone-pace-1"></script>
 <script src="armada-replay-new.js?v=inertial-replay-1"></script>
 <script src="assets/tribute/score.js?v=meridian-1"></script>
 <script src="armada-audio-new.js?v=meridian-1"></script>
@@ -27419,6 +27440,9 @@ function cinemaLayout(a,now,dt,reset=false){
   const s=ships[a.subject],partner=ships[a.partner],p=cinemaPosition(s,now);
   const u=reducedMotion?.5:Math.min(1,(a.clock-a.started)/Math.max(1,a.duration)),ease=u*u*(3-2*u),sweep=ease-.5;
   const aspect=cvs.width/Math.max(1,cvs.height),tanX=Math.tan(.44)*aspect;
+  // Horizontal field of view narrows in portrait. Scale the orbit across
+  // the shot, leaving pursuit of the actual subject and vertical tilt intact.
+  const pan=sweep*Math.min(1,aspect);
   const wide=a.members.length>0,duel=a.exchange&&partner,chase=a.kind==='chase'&&!!partner,pass=a.kind==='capital';
   const tall=Math.max(0,Math.min(1,(1.12-aspect)*1.55));
   let center=p,points=cinemaCorners(s,now),angle=a.bearing+a.angleOffset,pitch=a.height;
@@ -27433,9 +27457,9 @@ function cinemaLayout(a,now,dt,reset=false){
       const d=V.len(V.sub(cinemaPosition(q,now),p)),k=Math.max(0,Math.min(1,(d/radius-1)/.7)),weight=1-k*k*(3-2*k);
       if(weight>0)for(const point of cinemaCorners(q,now))points.push(V.lerp(p,point,weight));
     }
-    angle+=sweep*.18;scale=1.075;
+    angle+=pan*.18;scale=1.075;
   }else if(wide){
-    center=a.groupCenter||p;points=a.groupPoints||points;angle+=sweep*.16;scale=1.09-ease*.07;
+    center=a.groupCenter||p;points=a.groupPoints||points;angle+=pan*.16;scale=1.09-ease*.07;
   }else if(chase||duel){
     // Follow the actual line of sight in three dimensions. The lead ship
     // stays on the near third while the other end of the exchange fills the
@@ -27455,7 +27479,7 @@ function cinemaLayout(a,now,dt,reset=false){
     // On a close pass the far silhouette can span both edges of a narrow
     // viewport. Ease back and favour one end of its keel over a central crop.
     const crowd=approach?Math.max(0,Math.min(1,(partner.slen/(2*tanX*Math.max(1,span))-.85)/.72)):0;
-    const flank=(approach?.40+.40*crowd:.53)*width+cross*(.70-.47*tall)+sweep*(pass?.32:.085);
+    const flank=(approach?.40+.40*crowd:.53)*width+cross*(.70-.47*tall)+pan*(pass?.32:.085);
     angle=Math.atan2(dir[2],dir[0])+a.angleOffset-a.travel*flank;
     // Stack the pair diagonally on tall screens. Choose the lift direction
     // once so a dive through the horizon cannot flip the local camera axis.
@@ -27469,7 +27493,7 @@ function cinemaLayout(a,now,dt,reset=false){
     // and leave the background without dragging the lens out to their bounds.
     const inbound=a.kind==='arrival';
     const entry=inbound&&!reducedMotion?Math.exp(-Math.max(0,now-warT0-(s.delay||0))*2.7):0;
-    angle+=a.travel*sweep*(pass?.84:inbound?.38:.63);
+    angle+=a.travel*pan*(pass?.84:inbound?.38:.63);
     pitch+=sweep*(pass?.36:-.20);
     if(!a.alone){x=Math.min(.9,tanX)*a.travel*(inbound?.09+.24*entry:.18);y=.048+.025*sweep;}
     scale=inbound?1.12-.10*ease:pass?1.04+.10*ease:1.11-.09*ease;
@@ -29129,7 +29153,7 @@ addEventListener("keydown",e=>{
   if((k==="?"||(e.key==="/"&&e.shiftKey))&&!e.repeat){openHelp();}
   if(pilotId==null&&!e.repeat){
     if(k===" "||k==="0"){e.preventDefault();togglePause();}
-    const rates={"1":.25,"2":.5,"3":1,"4":2,"5":4};if(rates[k]!=null){bc.lastRate=rates[k];setRate(rates[k]);}
+    const rates={"1":.25,"2":.5,"3":1,"4":2,"5":4};if(rates[k]!=null)setRate(rates[k]);
   }
   if(k==="p"){palI=(palI+1)%PAL.length;applyPal();}
   if(k==="h")followHero();
@@ -29217,7 +29241,7 @@ function describeSizes(f){
 // ships actually alive, folded into this machine's factor for the next war.
 const simClock={ms:0,steps:0,ships:0,from:0};
 function noteSimCost(ms,steps){
-  if(!Number.isFinite(warT0)||battleTime-warT0<20||warClock.rate!==1||replayState)return;
+  if(!Number.isFinite(warT0)||battleTime-warT0<20||(warClock.rate!==1&&warClock.rate!==.75)||replayState)return;
   let alive=0;for(const s of ships)if(!s.dead&&s.arr)alive++;
   simClock.ms+=ms;simClock.steps+=steps;simClock.ships+=alive*steps;
   if(simClock.steps<30*15)return;
@@ -29447,6 +29471,9 @@ gl.bindVertexArray(null);
 const BC=typeof ArmadaBroadcast!=="undefined"?ArmadaBroadcast:null;
 const RP=typeof ArmadaReplay!=="undefined"?ArmadaReplay:null;
 const PX=typeof ArmadaPost!=="undefined"?ArmadaPost:null;
+// Use the short edge so rotating a phone before the next war keeps its pace.
+const openingRate=typeof matchMedia==="function"&&matchMedia("(pointer:coarse)").matches&&
+  Math.min(innerWidth,innerHeight)<=600 ? .75 : 1;
 const warClock=BC?BC.createClock():{rate:1,slow:1,slowing:false,paused:false,advance:d=>d,slowMo(){return false},setRate(){}};
 const reducedMotion=typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches;
 warClock.reduced=reducedMotion;
@@ -30148,7 +30175,8 @@ function replayFrame(elapsed){
   const r=replayState;if(!r)return false;
   let speed=1;
   if(r.slowAt!=null&&!reducedMotion){const d=r.t-r.slowAt;speed=d>-.6&&d<1.8?.3:1;}
-  r.t+=elapsed*speed*(warClock.paused?0:1);
+  r.frameDt=elapsed*speed*warClock.rate;
+  r.t+=r.frameDt;
   if(r.t>=r.t1){endReplay();return !!replayState;}
   return true;
 }
@@ -30505,7 +30533,6 @@ function updateHud(wall,now){
   const rp=document.getElementById("bcReplayBar");rp.hidden=!replayState;
   if(replayState){const r=replayState,lab=rp.querySelector("b"),bar=rp.querySelector("i");if(lab)lab.textContent=r.label;if(bar)bar.style.width=(100*(r.t-r.t0)/Math.max(.01,r.t1-r.t0)).toFixed(1)+"%";}
   const clock=document.getElementById("bcClock");if(clock)clock.textContent=BC.fmt(Math.max(0,now-warT0))+(warClock.slowing?" · SLOW MOTION":"");
-  for(const b of document.querySelectorAll("#bcSpeed [data-rate]"))b.setAttribute("aria-pressed",String(+b.dataset.rate===warClock.rate));
 }
 // Floating labels identify flagships, aces, heroes and breaking squadrons.
 const tagEls=[];
@@ -30793,7 +30820,7 @@ document.addEventListener?.("click",e=>{
   }
   else if(k==="next"){hideEndCard();spectacleWar(true);}
   else if(k==="choose"){hideEndCard();openPicker();}
-  if(replayState&&warClock.paused){bc.returnPaused=true;warClock.setRate(1);syncPauseButton();}
+  if(replayState&&warClock.paused){bc.returnPaused=true;warClock.setRate(bc.lastRate||openingRate);syncPauseButton();}
 });
 document.getElementById("bcEnd").addEventListener("keydown",e=>{
   if(e.key!=="Tab")return;
@@ -31242,8 +31269,17 @@ function hoverLabel(e){
 }
 
 /* ---------- controls ---------- */
-function togglePause(){if(warClock.rate>0)bc.lastRate=warClock.rate;setRate(warClock.rate===0?(bc.lastRate||1):0);}
-function syncPauseButton(){const b=document.getElementById("quickPause");if(!b)return;const paused=warClock.rate===0;b.textContent=paused?"Resume":"Pause";b.setAttribute("aria-pressed",String(paused));b.setAttribute("aria-label",paused?"Resume battle":"Pause battle");}
+function togglePause(){
+  if(warClock.rate>0)bc.lastRate=warClock.rate;
+  setRate(warClock.paused?(bc.lastRate||openingRate):0);
+}
+function syncPauseButton(){
+  const paused=warClock.rate===0;
+  const b=document.getElementById("quickPause"),p=document.querySelector('#bcSpeed [data-rate="0"]');
+  if(b){b.textContent=paused?"Resume":"Pause";b.setAttribute("aria-pressed",String(paused));b.setAttribute("aria-label",paused?"Resume battle":"Pause battle");}
+  if(p)p.setAttribute("aria-label",paused?"Resume battle":"Pause battle");
+  for(const rate of document.querySelectorAll("#bcSpeed [data-rate]"))rate.setAttribute("aria-pressed",String(+rate.dataset.rate===warClock.rate));
+}
 function setRate(r){warClock.setRate(r);syncPauseButton();ui("tick");updateHud(0,battleTime);}
 function bcReset(){
   if(!bc.log)return;
@@ -31252,7 +31288,7 @@ function bcReset(){
   if(bc.reel)bc.reel.clear();retireMeshes(0,true);
   if(RP){bc.ring=RP.createRing({seconds:20,hz:10,maxShips:Math.max(64,ships.length+64)});}
   if(replayState){replayRestore();replayState=null;document.body.classList.remove("replaying");}
-  warClock.setRate(1);warClock.slowT=-1;syncPauseButton();
+  bc.lastRate=openingRate;warClock.setRate(openingRate);warClock.slowT=-1;syncPauseButton();
   hideEndCard();
   const top=document.getElementById("bcScore");if(top)top.dataset.frame="";
 }
@@ -31468,7 +31504,7 @@ function frame(nowMs){
   if(warT0===Infinity)battleAccumulator=0;else battleAccumulator+=simElapsed;
   let stepped=0;const simulationStarted=performance.now();
   const maxSteps=warClock.rate>1?Math.ceil(warClock.rate*2):2;
-  while(battleAccumulator>=1/30&&stepped<maxSteps){
+  while(simElapsed>0&&battleAccumulator>=1/30&&stepped<maxSteps){
     capturePrevious();
     battleTime+=1/30;simStep(battleTime,1/30);introStep(battleTime,1/30);
     battleAccumulator-=1/30;stepped++;
@@ -31496,7 +31532,7 @@ function frame(nowMs){
   /* camera: chase is the default hold — behind her, looking down her
      nose. Drag breaks into an orbit. Empty sky is free flight. */
   if(cosmosDriving){}
-  else if(replayState){replayCamera(elapsed);}
+  else if(replayState){replayCamera(replayState.frameDt||0);}
   else if(pilotId!=null){updateWatchCamera(renderNow,renderDt);}
   else if(sel!=null&&ships[sel]&&!ships[sel].dead){
     const s=ships[sel];
@@ -31549,7 +31585,10 @@ function frame(nowMs){
   }
   const volley=surfaceScene(renderNow);
   if(pilotId==null&&!replayState&&!cosmosDriving){
-    updateWatchCamera(renderNow,elapsed);
+    // Use the time the ships actually travelled. After a missed frame the
+    // automatic camera must not race ahead, even when the sim drops debt.
+    // Keep fast-forward cuts at most as fast as normal playback.
+    updateWatchCamera(renderNow,Math.min(elapsed,renderDt));
     if(volley)frameSurfaceStrike(renderNow,volley);
   }
   if(worldBodies.length){const end=[cam.ex,cam.ey,cam.ez],move=worldMove(watchMode==='free'&&!cosmosDriving?cameraStart:end,end,3);[cam.ex,cam.ey,cam.ez]=move.position;}
@@ -32143,7 +32182,7 @@ function peekControls(){
   uiPeekTimer=setTimeout(()=>document.body.classList.remove("uiPeek"),2400);
 }
 addEventListener("pointermove",peekControls);
-for(const b of document.querySelectorAll("#bcSpeed [data-rate]"))b.addEventListener("click",()=>{const r=+b.dataset.rate;if(r)bc.lastRate=r;setRate(r===0&&warClock.rate===0?(bc.lastRate||1):r);});
+for(const b of document.querySelectorAll("#bcSpeed [data-rate]"))b.addEventListener("click",()=>{const r=+b.dataset.rate;if(r)setRate(r);else togglePause();});
 document.getElementById("bcReplayBtn").addEventListener("click",()=>{closeOptions();instantReplay();});
 document.getElementById("bcReplayChip").addEventListener("click",()=>instantReplay());
 document.getElementById("battleOptions").addEventListener("toggle",syncOptions);
