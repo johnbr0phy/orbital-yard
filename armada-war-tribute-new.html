@@ -804,8 +804,8 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="assets/tribute/canopy.js?v=banks-1"></script>
 <script src="assets/tribute/lifeboats.js?v=2"></script>
 <script src="assets/tribute/cascade.js?v=1"></script>
-<script src="assets/tribute/orbital-strike.js?v=3"></script>
-<script src="assets/tribute/orbital-light.js?v=1"></script>
+<script src="assets/tribute/orbital-strike.js?v=4"></script>
+<script src="assets/tribute/orbital-light.js?v=2"></script>
 <script src="assets/tribute/flightdeck.js?v=banks-1"></script>
 <script src="armada-battle-ai-new.js?v=flight-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
@@ -16732,10 +16732,15 @@ function collide(now){
         if(d2>rb*rb||d2<1e-6)continue;
         const rvx=w.vx-o.vx,rvy=w.vy-o.vy,rvz=w.vz-o.vz;
         const rel=Math.hypot(rvx,rvy,rvz);
-        /* shove, don't teleport: a sliver of the overlap per pass, capped,
-           so deep penetration bleeds off over many frames invisibly */
+        // A large torn section can touch many neighbouring fragments.
+        // Share one correction allowance across all of its contacts this
+        // tick. Impulses below still transfer momentum at every contact.
+        if(w.relaxAt!==now){w.relaxAt=now;w.relaxRoom=.3;}
+        if(o.relaxAt!==now){o.relaxAt=now;o.relaxRoom=.3;}
         const d=Math.sqrt(d2),inv2=1/d;
-        const pen=Math.min((rb-d)*0.5*0.30*ramp,0.9)*inv2;
+        const correction=Math.min(Math.max(0,rb-d)*.15*ramp,w.relaxRoom,o.relaxRoom);
+        w.relaxRoom-=correction;o.relaxRoom-=correction;
+        const pen=correction*inv2;
         w.x+=dx*pen;w.y+=dy*pen;w.z+=dz*pen;
         o.x-=dx*pen;o.y-=dy*pen;o.z-=dz*pen;
         /* smooth and inelastic: the two share momentum and part gently —
@@ -19288,7 +19293,7 @@ function onWorkerMsg(e){
     }
     // Build the effect programs behind the muster screen, before the first
     // loss or volley can interrupt a tracking shot.
-    if(surfaceBattery&&window.OrbitalLight)drawSurfaceLight??=window.OrbitalLight.make(gl,compile,V);
+    if(surfaceBattery&&window.OrbitalLight)drawSurfaceLight??=window.OrbitalLight.make(gl,compile,V,mulberry32);
     window.ArmadaLifeboats?.prepare?.(gl,compile);
     warT0=battleTime+0.25;
     ionNext=[warT0+28,warT0+34];
@@ -24959,7 +24964,10 @@ const warClock=BC?BC.createClock():{rate:1,slow:1,slowing:false,paused:false,adv
 const reducedMotion=typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches;
 warClock.reduced=reducedMotion;
 const interp={ships:[],rounds:[],wrecks:[],on:false};
-function capturePrevious(){for(const s of ships){s.px=s.x;s.py=s.y;s.pz=s.z;s.pyaw=s.yaw;s.previousBodyQ=s.bodyQ;}}
+function capturePrevious(){
+  for(const s of ships){s.px=s.x;s.py=s.y;s.pz=s.z;s.pyaw=s.yaw;s.previousBodyQ=s.bodyQ;}
+  for(const w of wrecks){w.px=w.x;w.py=w.y;w.pz=w.z;}
+}
 function interpolateIn(alpha){
   if(interp.on)interpolateOut();
   // When a busy frame uses the entire step budget, render the current pose directly.
@@ -24982,7 +24990,12 @@ function interpolateIn(alpha){
   for(const w of wrecks){
     if(w.gone||w.pending||!w.vao)continue;
     w.ix=w.x;w.iy=w.y;w.iz=w.z;w.iang=w.ang;interp.wrecks.push(w);
-    w.x-=(w.vx||0)*back;w.y-=(w.vy||0)*back;w.z-=(w.vz||0)*back;if(w.ang!=null)w.ang-=(w.spin||0)*back;
+    // A collision at the end of a tick can reverse the fragment. Rewinding
+    // its outgoing velocity would put the previous frame behind the impact.
+    if(w.px!=null){
+      w.x=w.px+(w.x-w.px)*alpha;w.y=w.py+(w.y-w.py)*alpha;w.z=w.pz+(w.z-w.pz)*alpha;
+    }
+    if(w.ang!=null)w.ang-=(w.spin||0)*back;
   }
 }
 function interpolateOut(){
@@ -26987,7 +27000,7 @@ function frame(nowMs){
   drawTrails(now,FRP);
   drawHyperspace(renderNow,FRP);
   if(volley&&window.OrbitalLight){
-    drawSurfaceLight??=window.OrbitalLight.make(gl,compile,V);
+    drawSurfaceLight??=window.OrbitalLight.make(gl,compile,V,mulberry32);
     drawSurfaceLight(volley,renderNow,m,eye,camBasis(),reducedMotion);
   }
   /* beams */

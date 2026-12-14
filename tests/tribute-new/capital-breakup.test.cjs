@@ -53,3 +53,26 @@ test('simultaneous losses keep the pending blasts while recycling ordinary shard
   assert.deepEqual(Array.from(counts,r=>r[0]),[4,8,12,12]);
   assert.ok(counts.every(r=>r[1]<=64));
 });
+
+test('many old overlapping fragments share one separation budget per simulation tick',()=>{
+  const b=loadBattle();
+  const shift=b.run(`(()=>{
+    ships=[];simFrame=1;
+    wrecks=Array.from({length:8},(_,k)=>({uid:k,src:k,x:3*k,y:0,z:0,vx:0,vy:0,vz:0,
+      rad:50,extents:[30,30,20],yaw:0,ax:[0,1,0],ang:0,t0:0}));
+    collide(10);
+    return Math.max(...wrecks.map((w,k)=>Math.abs(w.x-3*k)));
+  })()`);
+  assert.ok(shift>0&&shift<=.300001);
+});
+
+test('interpolation uses the incoming wreck position even if impact reversed its velocity',()=>{
+  const b=loadBattle();
+  const r=b.run(`(()=>{
+    const w={x:3,y:5,z:8,vx:60,vy:0,vz:0,vao:{}};
+    wrecks=[w];capturePrevious();w.x=5;w.vx=-90;
+    interpolateIn(0);const start=w.x;interpolateIn(.5);const middle=w.x;
+    interpolateOut();return [start,middle,w.x,w.vx];
+  })()`);
+  assert.deepEqual([...r],[3,4,5,-90]);
+});

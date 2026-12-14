@@ -106,6 +106,10 @@ follows incoming ships and switches to the fighting as contact develops.
 **Rematch** rolls another battle between the same opponents. **Replay this start**
 and copied battle links preserve the original draw.
 
+[Watch the first volley over Yavin 4](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=77,50,5,6,-1,-1).
+At 1×, watch the surface around 11 seconds. Regions light up in sequence
+before the beams reach the fleet. More regions join in on later volleys.
+
 [Follow the Millennium Falcon into battle](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=42,24,6,5,-1,-1,6&follow=6)
 or [turn the freighter in Ship Study](https://johnbr0phy.github.io/orbital-yard/tribute-new-models.html?fleet=6).
 The blue drive follows the curve of the engine bank. Incoming fire lights a

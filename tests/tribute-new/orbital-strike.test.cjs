@@ -228,3 +228,46 @@ test('a passing escort frames the first blast, with a wide fallback on loss or r
     near.dead=false;
   }
 });
+
+test('regions wake in sequence, escalate on later volleys and replay in one bounded batch', ()=>{
+  const b=loadBattle(),a=scene(60);
+  b.run(require('node:fs').readFileSync(require.resolve('../../assets/tribute/orbital-light.js'),'utf8'));
+  const render=b.run(`(()=>{
+    const draw=OrbitalLight.make(gl,compile,V,mulberry32);
+    let data,draws;
+    gl.bufferSubData=(_,offset,src,start,count)=>{data=src.slice(start,start+count);};
+    gl.drawArrays=()=>draws++;
+    return (q,age,reduced)=>{
+      data=null;draws=0;
+      draw(q,q.start+age,frameVP,[0,30,700],camBasis(),reduced);
+      let regions=0,light=0;
+      // Each quad has six vertices. Kind 0 is a streak, 1 and 2 are glows.
+      if(data)for(let i=8;i<data.length;i+=6*9)if(data[i]>2.5){
+        regions++;light+=data[i-3]+data[i-2]+data[i-1];
+      }
+      return {data,regions,light,draws};
+    };
+  })()`);
+  const q=a.step(a.battery.next),before=structuredClone(q);
+  const early=render(q,.12),charged=render(q,1.6),reduced=render(q,1.6,true);
+  assert.equal(render(q,-.1).draws,0);
+  assert.equal(render(q,q.end-q.start).draws,0);
+  assert.ok(early.regions>0 && charged.regions>early.regions);
+  assert.ok(reduced.data.length<charged.data.length);
+  assert.deepEqual(render({...q},1.6).data,charged.data);
+  assert.deepEqual(q,before);
+  a.step(q.last);
+  const misses={...q,items:q.items.map(h=>({...h,missed:true}))};
+  assert.ok(render(q,2.4).light>render(misses,2.4).light,'only landed hits echo back to the surface');
+  assert.equal(render(q,2.4,true).light,render(misses,2.4,true).light);
+  for(let i=1;i<=3;i++){
+    const later=a.step(a.battery.next);
+    assert.equal(later.volley,i);
+    assert.ok(render(later,1.6).regions>charged.regions);
+    a.step(later.last);
+    const burst=render(later,2.24);
+    assert.equal(burst.draws,1);
+    assert.ok(burst.data.every(Number.isFinite) && burst.data.length<1250*6*9);
+  }
+  assert.deepEqual(render(structuredClone(q),1.6).data,charged.data);
+});

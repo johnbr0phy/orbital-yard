@@ -49,6 +49,8 @@ function fire(b,ships,now,flags,objectiveIds){
   const origin=add(b.body.center,mul(normal,b.body.radius*1.007));
   const items=pack.map((s,i)=>({id:s.id,pos:point(s),when:now+1.9+i*.115}));
   return {origin,normal,axis,up:b.up,items,start:now,side,world:b.body.name||'Planet',
+    // A replay keeps this world's original footprint, even after later volleys.
+    radius:b.body.radius,volley:b.volley,seed:b.seed,
     center:items[0].pos,end:now+3.72,losses:0,last:items.at(-1).when,done:false};
 }
 function step(b,time,now,ships,flags,callbacks,objectiveIds=[]){

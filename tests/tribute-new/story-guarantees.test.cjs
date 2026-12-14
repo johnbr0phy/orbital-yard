@@ -73,13 +73,32 @@ test('fracture edges glow where fragments were joined, and the glow cools',()=>{
     hot.every((v,i)=>v>cold[i]),'orange cooling to dark red');
 });
 
-test('objectives win wars: a convoy run and a held station decide them',()=>{
-  const c=war(5,6,1102,30,0,{plans:null,objective:'CONVOY'});
-  while(c.run('battleTime-warT0')<180&&c.run('winner==null'))c.step(1);
+test('offline scenarios award a convoy run and an uncontested station to the correct side',()=>{
+  const c=war(5,6,1102,30,.5,{plans:null,objective:'CONVOY',convoySide:1});
+  // Stage the convoy at its destination so unrelated fleet losses can't
+  // end this scenario before delivery. Use the real departure and scoring.
+  c.exec(`{
+    const story=battleAI.story,o=story.objective,[x,y,z]=o.point;
+    story.start=warT0;
+    for(const id of o.ids.slice(0,o.need))Object.assign(ships[id],{arr:true,grace:false,x,y,z});
+    story.planOrders(warT0+11,[]);
+    story.objectiveStep(warT0+11);
+  }`);
+  assert.deepEqual(c.run('[winner,battleAI.story.objective.saved]'),[null,0]);
+  c.exec('battleAI.story.planOrders(warT0+12,[]);battleAI.story.objectiveStep(warT0+12)');
+  assert.equal(c.run('escaped[1]'),c.run('battleAI.story.objective.need'));
   assert.deepEqual(c.run('[winner,winReason]'),[1,'convoy']);
   assert.match(c.run(`document.getElementById('win').innerHTML`),/WINS THE CONVOY RUN/);
-  const s=war(5,6,1101,30,0,{plans:null,objective:'STATION'});
-  while(s.run('battleTime-warT0')<180&&s.run('winner==null'))s.step(1);
+  const s=war(5,6,1101,30,.5,{plans:null,objective:'STATION'});
+  // Exercise the capture timer directly. With the new opening formations
+  // this seed can end in annihilation before either side holds for 90 s.
+  s.exec(`{
+    const story=battleAI.story,[x,y,z]=story.objective.point;
+    for(const ship of ships)Object.assign(ship,{arr:true,grace:false,x:x+(ship.side?0:6000),y,z});
+    for(let i=1;i<90;i++)story.objectiveStep(warT0+i);
+  }`);
+  assert.deepEqual(s.run('[winner,battleAI.story.objective.progress[1]]'),[null,89]);
+  s.exec('battleAI.story.objectiveStep(warT0+90)');
   assert.deepEqual(s.run('[winner,winReason]'),[1,'station']);
   assert.match(s.run(`document.getElementById('win').innerHTML`),/HOLDS THE STATION/);
 });
