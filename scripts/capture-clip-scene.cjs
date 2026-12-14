@@ -9,7 +9,7 @@ const ffmpeg = process.env.FFMPEG || '/opt/pw-browsers/ffmpeg-1011/ffmpeg-linux'
   if (!scene) throw new Error('no scene ' + id);
   const outFile = path.resolve(arg('out', `bench/audio/scenes/video/${String(id).padStart(2, '0')}.webm`));
   const [w, h] = arg('size', '960x540').split('x').map(Number);
-  const {browser, page, server} = await S.openPage({video: true, width: w, height: h, quality: scene.quality || 'high'});
+  const {browser, page, server} = await S.openPage({video: true, width: w, height: h, quality: scene.quality || 'high', portrait:scene.portrait});
   await S.startWar(page, scene);
   await S.installCamera(page, scene.camera);
   await page.evaluate(() => {

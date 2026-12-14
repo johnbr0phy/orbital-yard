@@ -3044,5 +3044,19 @@
   "camera": {
    "type": "broadcast"
   }
+ },
+ {
+  "id": 11,
+  "name": "Phone in portrait, fleet arrival and first engagement",
+  "matchup": [5, 6],
+  "seed": 77,
+  "size": 50,
+  "t0": 0,
+  "seconds": 42,
+  "quality": "low",
+  "portrait": true,
+  "camera": {
+   "type": "action"
+  }
  }
 ]

@@ -121,3 +121,17 @@ test('the held breakup, replay focus, and cabin each use the corresponding viewp
   assert.equal(out.cabin,650);
   assert.equal(out.pilot,650);
 });
+
+test('a fleet with no dedicated jump still sounds its entry flash exactly once',()=>{
+  const b=portrait();
+  const calls=b.run(`(()=>{
+    const events=[];bc.audio.arrival=(...a)=>events.push(a);
+    battleTime=1;
+    const ship={id:51,x:11,y:12,z:13,slen:95,race:0};
+    arrivalEffect(ship,1);arrivalEffect(ship,1);
+    arrivalEffect({...ship,id:52,slen:15,audioCame:null},1);
+    return events;
+  })()`);
+  assert.equal(calls.length,1);
+  assert.deepEqual(Array.from(calls[0]),['rocket',11,12,13,95,false]);
+});

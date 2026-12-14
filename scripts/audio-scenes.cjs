@@ -32,11 +32,12 @@ function serve(dir) {
 }
 
 // dir: the checkout to serve (a worktree of the old build for "before" captures).
-async function openPage({video = false, width = 960, height = 540, quality = 'low', dir = root} = {}) {
+async function openPage({video = false, width = 960, height = 540, quality = 'low', dir = root, portrait = false} = {}) {
   const server = await serve(dir);
   const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH || undefined,
     args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required']});
-  const page = await browser.newPage({viewport: {width, height}});
+  const page = await browser.newPage(portrait ?
+    {viewport: {width:390, height:844}, isMobile:true, hasTouch:true} : {viewport: {width, height}});
   page.__errors = []; page.on('pageerror', e => page.__errors.push(e.message));
   await page.route(/fonts\.(googleapis|gstatic)\.com|goatcounter|gc\.zgo\.at/, r => r.abort());
   await page.addInitScript(() => {
@@ -89,7 +90,7 @@ function installCamera(page, camSpec) {
   return page.evaluate(spec => {
     const look = (e, l) => { cam.ex = e[0]; cam.ey = e[1]; cam.ez = e[2]; const d = [l[0] - e[0], l[1] - e[1], l[2] - e[2]]; cam.yaw = Math.atan2(d[2], d[0]); cam.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])); };
     const lerp = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
-    if (spec.type === 'broadcast') { watchMode = 'broadcast'; directorAt = 0; actionCamera = null; if (bc.director) bc.director.reset(); updateWatchCamera(battleTime, 1, true); }
+    if (['action','broadcast'].includes(spec.type)) { watchMode = spec.type; directorAt = 0; actionCamera = null; if (bc.director) bc.director.reset(); updateWatchCamera(battleTime, 1, true); }
     if (spec.type === 'pilot') { sel = spec.ship; setWatchView('fly'); }
     let prev = null;
     window.__sceneCamera = () => {

@@ -8,7 +8,7 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
   if (!scene) throw new Error('no scene ' + id);
   const dir = path.resolve(arg('dir', S.root)), outFile = path.resolve(arg('out', `bench/audio/scenes/after/${String(id).padStart(2, '0')}.wav`));
   const rate = +arg('rate', 48000);
-  const {browser, page, server} = await S.openPage({dir, quality: scene.quality || 'high'});
+  const {browser, page, server} = await S.openPage({dir, quality: scene.quality || 'high', portrait: scene.portrait});
   await S.startWar(page, scene);
   await S.installCamera(page, scene.camera);
   const opts = JSON.parse(arg('opts', '{}'));
@@ -30,10 +30,11 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
     const q = t => Math.round(t * rate / 128) * 128 / rate;
     const tick = k => {
       window.__sceneCamera(); window.__sceneTick();
-      if (['broadcast', 'pilot'].includes(scene.camera.type)) updateWatchCamera(battleTime, 1 / 30);
+      if (['action', 'broadcast', 'pilot'].includes(scene.camera.type)) updateWatchCamera(battleTime, 1 / 30);
       const t0 = window.__realNow(); updateAudio(window.__vt / 1000, 1 / 30); const js = window.__realNow() - t0; jsMs += js;
       const st = A.stats(), row = {t: +(k / 30).toFixed(3), bt: +(battleTime - warT0).toFixed(3), cam: [cam.ex, cam.ey, cam.ez].map(v => Math.round(v)), yaw: +cam.yaw.toFixed(3), pitch: +cam.pitch.toFixed(3), js: +js.toFixed(3), voices: st.voices};
       if (A._debug && opts.meters) row.bus = A._debug.meters();
+      if (scene.camera.type==='action') { row.shot=actionCamera?.kind; row.output=A.output || (A.headphones?'headphones':'speakers'); }
       if (st.engines != null) Object.assign(row, {engines: st.engines, weapons: st.weapons, impacts: st.impacts, emitters: st.emitters, hrtf: st.hrtf, cockpit: st.cockpit, focus: st.focus, blend: +(bc.earBlend || 0).toFixed(3)});
       if (subj) {
         const d = [subj.x - cam.ex, subj.y - cam.ey, subj.z - cam.ez], r = Math.hypot(...d);

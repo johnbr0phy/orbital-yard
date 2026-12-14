@@ -401,3 +401,22 @@ test('one slow frame still voices its fresh attack but a stalled page cannot rep
  a.resetListenerMotion();a.setListener(30,0,0,0,0,-1);a.update(.05);
  assert.equal(a._debug.L.vx,0,'a camera cut cannot be heard as sudden acceleration');
 });
+
+test('pause fades the scene but keeps the confirmation available, restart releases the old fleet',()=>{
+ const {ctx,a}=setup(),graph=a._debug.graph();
+ step(ctx,a,[fighter(1,0,-45)]);
+ const motor=a._debug.EM.get('n1').voice;
+ a.shot('pulse',0,0,-25,5,18);
+ a.cockpit({fleet:5,cls:'f',throttle:1});
+ a.freeze(true);
+ const n=graph.scene.gain.events.length;
+ a.freeze(true);
+ assert.equal(graph.scene.gain.events.length,n);
+ assert.ok(graph.scene.gain.events.some(e=>e[0]==='target'&&e[1]===0));
+ assert.equal(a.ui('confirm'),true);
+ assert.ok(graph.B.ui.connections.includes(graph.pre));
+ a.beginBattle([9,13]);assert.equal(a.stats().emitters,0);
+ assert.ok(motor.dying);assert.equal(a.stats().cockpit,false);
+ assert.equal(graph.scene.gain.events.at(-1)[1],1);
+ assert.equal(a.ui('launch'),true);
+});
