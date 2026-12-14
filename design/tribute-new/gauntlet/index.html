@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tribute War • Flight review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#050c16;color:#f4f6fc;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1600px;margin:auto;padding:clamp(16px,4vw,64px)}
+header,nav,.line{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+header strong,figcaption,small{font:600 12px/1.4 monospace;text-transform:uppercase;letter-spacing:.12em}
+strong{display:flex;align-items:center;gap:12px}
+h1{font-size:clamp(28px,4vw,54px);line-height:1.1;margin:1.1em 0 .25em;letter-spacing:-.04em}
+p{color:#a9bfd2;margin:.5em 0 1.75em}
+a,button{border-radius:5px;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;padding:10px 18px;font:600 14px system-ui}
+a,button[aria-pressed=true]{background:#ffc16d;border-color:#ffc16d;color:#111923}
+button{cursor:pointer;background:#101f30;border:1px solid #34455b;color:#dae8f4}
+button:hover,a:hover{border-color:white}
+nav{gap:6px;justify-content:start}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0 18px}
+figure{margin:0;position:relative}
+figure img{width:100%;display:block;aspect-ratio:16/9;border-radius:5px}
+figcaption{position:absolute;top:10px;left:10px;background:#06111de0;padding:6px 10px;border-radius:3px}
+small{color:#a9bfd2}
+@media(max-width:780px){.shots{grid-template-columns:1fr;gap:8px}h1{margin-top:18px}p{font-size:14px;margin-bottom:14px}button{padding:8px 11px;flex:1}nav{width:100%}a{padding:8px 12px}figcaption{font-size:10px}header strong{letter-spacing:.04em;gap:6px}}
+</style>
+<main>
+<header><strong><img src="../../../assets/tribute/orbit.svg" alt="" width="37">Orbital Yard</strong><a href="../../../armada-war-tribute-new.html?battle=77,50,5,6,-1,-1,6">Play this battle</a></header>
+<h1>One battle, three builds</h1>
+<p>Seed 77 · 50 per side · Action camera · High</p>
+<div class="line">
+<nav id="times" aria-label="Battle time"></nav>
+<nav id="versions" aria-label="Build on the right"><button value="pass1">First pass</button><button value="late">Third pass</button></nav>
+</div>
+<div class="shots">
+<figure><img id="original" alt="Original gameplay"><figcaption>Original</figcaption></figure>
+<figure><img id="revised" alt="Revised gameplay"><figcaption id="version"></figcaption></figure>
+</div>
+<small id="clock"></small>
+<p>Each pair shows the same starting fleets at the same point in simulation time. The director chooses its own subject in each build. The captures skip drawing between samples, so trails and exposure can differ from live play.</p>
+</main>
+<script>
+const byId=id=>document.getElementById(id);
+let time=20,build='late';
+for(const value of [4,8,20,24,32,40]){
+ const b=document.createElement('button');b.textContent=value+'s';b.value=value;
+ b.onclick=()=>{time=value;show()};byId('times').append(b);
+}
+for(const b of byId('versions').children)b.onclick=()=>{build=b.value;show()};
+function show(){
+ const index=time/4;
+ byId('original').src='before-'+index+'.jpg';
+ byId('revised').src=build+'-'+index+'.jpg';
+ byId('clock').textContent='T + '+time+' seconds';
+ for(const b of byId('times').children)b.setAttribute('aria-pressed',+b.value===time);
+ for(const b of byId('versions').children){
+   b.setAttribute('aria-pressed',b.value===build);
+   if(b.value===build)byId('version').textContent=b.textContent;
+ }
+}
+show();
+</script>
+</html>
