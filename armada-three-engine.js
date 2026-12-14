@@ -14291,7 +14291,7 @@ let SIDE_NAME=[RACE_DEFS[0].name,RACE_DEFS[1].name];
 let BEAMCOL=[RACE_DEFS[0].beam,RACE_DEFS[1].beam];  /* everyday fire, per the draw */
 let IONCOL=[RACE_DEFS[0].ion,RACE_DEFS[1].ion];     /* the ion lance keeps the full voltage */
 /* the muster: -1 is fate. An ally of -2 is fate, -1 is nobody coming */
-let pickMain=[-1,-1],pickAlly=[-2,-2];
+let pickMain=[-1,-1],pickAlly=[-2,-2],currentDeal=null;
 /* the races actually in this sky — grows when an ally answers a call */
 let warRaces=[0,1];
 let allyCalled=[false,false],allyRace=[-1,-1],reliefBatches=[];
@@ -15819,6 +15819,7 @@ function yardTrack(path,isEvent){
 })();
 let keepTitle=false;
 function startWar(fresh){
+  currentDeal={allies:pickAlly.slice()};
   closeOptions();closeHelp();dismissWorldPanel();cancelBattleInput();
   if(!keepTitle){document.getElementById("warMenu").hidden=true;document.body.classList.remove("menu-start");}
   // A war the viewer starts opens on the battle alone: U, Esc or the corner chip bring the UI back.
@@ -18462,8 +18463,9 @@ function maybeCallAlly(now){
     if(!s.dead&&!s.reliefPending)strength[s.side]+=reliefPower(s);
   }
   for(const side of [0,1]){
-    if(allyCalled[side]||pickAlly[side]===-1||remaining[side]>initial[side]*.72||strength[side]>=strength[1-side]*.85)continue;
-    let ally=pickAlly[side];
+    const allies=currentDeal?.allies||pickAlly;
+    if(allyCalled[side]||allies[side]===-1||remaining[side]>initial[side]*.72||strength[side]>=strength[1-side]*.85)continue;
+    let ally=allies[side];
     if(ally<0){const pool=RACE_DEFS.map((_,i)=>i).filter(i=>!warRaces.includes(i));if(!pool.length)continue;ally=pool[(combatRandom()*pool.length)|0];}
     allyCalled[side]=true;allyRace[side]=ally;if(!warRaces.includes(ally))warRaces.push(ally);
     const batch={id:reliefBatches.length,side,race:ally,ids:[],phase:'forging',remaining:0,calledAt:now,callPicture:reliefPicture(side,now)};reliefBatches.push(batch);
@@ -18483,7 +18485,7 @@ function maybeCallAlly(now){
       const n=Math.max(Math.min(perFleet,rd.fleetMin||48),Math.round(perFleet*(rd.fleetK||1))),sm=Math.max(SQN,n-3),mix=rd.mix||[.72,.18,.10];
       const fighters=Math.max(SQN,Math.floor(sm*mix[0]/SQN)*SQN);let capitals=Math.max(1,Math.round(sm*mix[2])),escorts=sm-fighters-capitals;
       if(escorts<0){capitals=Math.max(1,capitals+escorts);escorts=Math.max(0,sm-fighters-capitals);}
-      add(50,null);add(10,null);add(10,null);
+      add(50,null);add(ally===13?25:10,null);add(10,null);
       for(let i=0;i<fighters;i++)add(0,0);for(let i=0;i<escorts;i++)add(0,1);for(let i=0;i<capitals;i++)add(0,2);add(0,0,true);
     }
     toast(SIDE_NAME[side]+' REQUESTS TACTICAL RELIEF · '+rd.name+' ANSWERS');bcReinforce(side,ally);

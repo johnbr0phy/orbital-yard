@@ -21858,6 +21858,72 @@ function freighterWake(out,at,t,pose,p,intensity,fade){
   }
   return at;
 }
+// The upper and lower lips of a strike sit just clear of the plates.
+// Sample surviving triangles only on activation, sharing the trail strip
+// buffer and its depth test so a foreground escort can still cross the arc.
+const fieldLips=new WeakMap();
+function fieldContour(out,at,now,planes,pixelScale){
+  if(!fieldHits.length||reducedMotion)return at;
+  let budget=modestBlasts()?1:3;
+  const p=[0,0,0];
+  for(let k=0;k<fieldHits.length&&budget;k+=2){
+    const f=fieldHits[k];if(!f)continue;
+    const s=ships[f.hull];
+    if(!s?.vao||!s.fireHull?.root||!s.arr||s.dead||s.cloaked||s.cloakAmt>.04||s.id===pilotId||s.race===12)continue;
+    const L=s.slen,d=Math.hypot(cam.ex-s.x,cam.ey-s.y,cam.ez-s.z),pixel=d*pixelScale;
+    if(L<96*pixel||d<L*.55||!sphereVis(planes,s.x,s.y,s.z,L*.75)||at+2*25*32>out.length)continue;
+    const pose=drivePose(s,now),a=pose.axes;
+    const view=V.norm([cam.ex-s.x,cam.ey-s.y,cam.ez-s.z]);
+    const up=V.dot(view,a[1]),side=V.dot(view,a[2]);
+    if(Math.abs(side)<.34)continue;
+    budget--;
+    const t=(now-f.t0)/.55,front=.014+(f.hard?.387:.30)*(1-(1-t)**1.66);
+    const col=shieldColours[s.race],lift=Math.min(2.3*pixel,L*.009);
+    let lips=fieldLips.get(f);
+    if(!lips||lips.shed!==s.shearSkin?.shed?.length){
+      lips={shed:s.shearSkin?.shed?.length,arcs:[]};
+      for(const sign of [-1,1]){
+        const arc=[];
+        for(let j=-12;j<=12;j++){
+          const q=[f.local[0]+L*j*.029,sign*s.exY*1.6,-sign*s.exZ*.58*Math.sign(up*side)];
+          const seat=scarSeat(s,q,now);
+          const r=Math.hypot((seat[0]-f.local[0])*.78,(seat[1]-f.local[1])*1.13,seat[2]-f.local[2])/L;
+          // A series of probes beyond a tapered bow can all return the
+          // same tip. Don't extend the luminous edge over empty space.
+          if(arc.length&&V.len(V.sub(seat,arc[arc.length-1].seat))<.005*L)continue;
+          arc.push({seat,r});
+        }
+        // Taper each continuous edge separately. Tiny fittings and isolated
+        // points at a hangar mouth must not leave floating dashes.
+        let begin=0;
+        for(let i=1;i<=arc.length;i++){
+          if(i<arc.length&&V.len(V.sub(arc[i].seat,arc[i-1].seat))<=L*.061)continue;
+          if(i-begin>=5)lips.arcs.push({sign,points:arc.slice(begin,i)});
+          begin=i;
+        }
+      }
+      fieldLips.set(f,lips);
+    }
+    for(const {points:arc,sign} of lips.arcs){
+      const normal=V.mul(V.norm(V.sub(V.mul(a[1],side),V.mul(a[2],up))),sign*Math.sign(side));
+      let start=at;
+      for(let i=0;i<arc.length;i++){
+        const {seat,r}=arc[i];
+        const taper=Math.min(1,i/3,(arc.length-1-i)/3);
+        const fade=Math.exp(-Math.abs(r-front)*20)*(1-t*t)*taper;
+        writeDrivePoint(p,0,pose,seat);
+        if(start===at&&at)at+=16;
+        for(const edge of [-1,1]){
+          const h=lift*taper+edge*pixel*3.3;
+          for(let c=0;c<3;c++)out[at++]=p[c]+normal[c]*h;
+          out[at++]=edge;out[at++]=col[0];out[at++]=col[1];out[at++]=col[2];out[at++]=fade;
+        }
+      }
+      if(start)stitchTrail(out,start);
+    }
+  }
+  return at;
+}
 function drawTrails(now,planes){
   let at=0;
   const out=trailVertices,p=[0,0,0],reach=4200,pixelScale=2*Math.tan(.44)/Math.max(1,rtH);
@@ -21906,6 +21972,7 @@ function drawTrails(now,planes){
     }
   }
   at=capitalJets(out,at,now,planes,pixelScale);
+  at=fieldContour(out,at,now,planes,pixelScale);
   for(const q of streaks){
     const u=(now-q.t0)/q.life;if(u<0||u>=1)continue;
     if(q.arrival){

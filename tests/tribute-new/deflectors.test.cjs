@@ -73,3 +73,22 @@ test('overlapping fields keep the last two contacts per hull through replay, rew
  })()`);
  assert.deepEqual([...r],[1.36,1.24,1.25,true,1.12,1,false,0]);
 });
+
+test('the raised edge shares the trail buffer and only samples an active capital once',()=>{
+  const b=loadBattle(),res=b.run(`(()=>{
+    warT0=0;sphereVis=()=>true;
+    cam.ex=0;cam.ey=35;cam.ez=650;
+    const s={id:0,arr:true,vao:true,race:5,slen:420,x:0,y:0,z:0,yaw:0,exY:16,exZ:82,delay:0};
+    ships=[s];const f=shieldEffect(s,[0,16,0],5,true);
+    s.fireHull={root:true};let probes=0;
+    scarSeat=(_,q)=>{probes++;return q;};
+    const out=new Float32Array(1720);
+    function draw(t){collectFields(t);return fieldContour(out,0,t,[],.002);}
+    const idle=draw(4),active=draw(5.1),first=probes;
+    draw(5.2);const repeated=probes;
+    s.dead=true;const dead=draw(5.3),gone=draw(5.6);
+    return {idle,active,first,repeated,dead,gone,finite:out.every(Number.isFinite)};
+  })()`);
+  assert.ok(res.active>0&&res.active<1720&&res.finite&&res.first>0);
+  assert.equal(res.first,res.repeated);assert.equal(res.idle+res.dead+res.gone,0);
+});
