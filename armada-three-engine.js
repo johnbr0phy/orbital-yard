@@ -19241,7 +19241,7 @@ function updateCinemaInterior(now){
 // A ship may return fire while its squad still has a different target.
 // Index the two ends of actual contacts once per cut. This also makes an
 // incoming salvo eligible when the ship under fire has no target of its own.
-function cinemaExchanges(pool,now){
+function cinemaExchanges(pool,now,pairs,rounds){
   const links=new Map();
   const available=q=>q&&q.vao&&q.arr&&!q.dead&&!q.grace&&!q.cloaked&&!q.reliefPending;
   function link(from,to,weight){
@@ -19249,10 +19249,27 @@ function cinemaExchanges(pool,now){
     if(!available(s)||!available(t)||s.side===t.side)return;
     if(weight>(links.get(from)?.weight||0))links.set(from,{other:t,weight});
     if(weight*.85>(links.get(to)?.weight||0))links.set(to,{other:s,weight:weight*.85});
+    // A single ship can be in several exchanges. Keep each pair once for
+    // the cut, but retain the strongest contact for tracking a pinned ship.
+    if(pairs){
+      const key=Math.min(from,to)*ships.length+Math.max(from,to);
+      let pair=pairs.get(key);
+      if(!pair){pair={s,t,out:0,back:0};pairs.set(key,pair);}
+      if(s===pair.s)pair.out=Math.max(pair.out,weight);
+      else pair.back=Math.max(pair.back,weight);
+    }
   }
-  for(const b of beams)if(b.coherent&&b.t0<=now&&now-b.t0<b.life)link(b.from,b.target,6);
-  for(const m of missiles)if(!m.dead&&m.t0<=now&&now-m.t0<1.5)link(m.from,m.tgt,3);
-  for(const t of pool)if(t.lastHit!=null&&now-t.hurtT<1.6)link(t.lastHit,t.id,4.8-2.5*(now-t.hurtT));
+  const shown=(p,life)=>!p.dead&&!p.pending&&!p.launch&&p.t0<=now&&now-p.t0<(p.life??life);
+  for(const b of beams)if(b.coherent&&shown(b,.5))link(b.from,b.target,6);
+  for(const m of missiles)if(shown(m,8))link(m.from,m.tgt,3);
+  for(const list of [plasmas,tracers])for(const p of list){
+    if(!shown(p,list===plasmas?6:1.4))continue;
+    const target=list===plasmas?p.seek:p.target;
+    if(target!=null)link(p.from,target,4);
+    // Untagged streaks add visual activity without inventing a target.
+    if(rounds&&Number.isFinite(p.x))rounds.push(p);
+  }
+  for(const t of pool)if(t.lastHit!=null&&t.hurtT<=now&&now-t.hurtT<1.6)link(t.lastHit,t.id,4.8-2.5*(now-t.hurtT));
   return links;
 }
 function cinemaChoose(a,live,now){
@@ -19263,15 +19280,21 @@ function cinemaChoose(a,live,now){
   const aboard=previous&&!previous.dead&&previous.arr&&!previous.grace&&!previous.cloaked&&!previous.reliefPending;
   // Establish the vessel outside first. Visit its captain, then look over the
   // helm, then return to the fighting; interiors never seize manual control.
-  if(window.ArmadaCrew?.drawInterior&&aboard){
+  // Clean footage hides the cabin canvas along with the HUD. Stay with
+  // exterior action instead of showing an empty view out of a hidden cabin.
+  if(window.ArmadaCrew?.drawInterior&&aboard&&!document.body.classList.contains('noui')){
     if(a.kind==='captain'&&!partner?.dead)return {kind:'cockpit',subject:previous.id,partner:partner&&!partner.dead?partner.id:null};
     if(['chase','duel','capital'].includes(a.kind)&&a.clock-(a.lastInterior??0)>55&&cinemaHeat(previous,now)>0){a.lastInterior=a.clock;return {kind:'captain',subject:previous.id,partner:partner&&!partner.dead?partner.id:null};}
   }
   const active=live.filter(s=>s.arr&&!s.grace&&!s.cloaked),pool=active.length?active:live;
-  const links=cinemaExchanges(pool,now);
+  const pairs=new Map(),rounds=[];
+  const links=cinemaExchanges(pool,now,pairs,rounds);
   const noise=s=>((Math.imul((s.seed??s.id)^warSeed,1664525)+Math.imul(a.index+1,1013904223))>>>0)/4294967296;
   const recent=id=>a.history.some(h=>h.id===id&&a.clock-h.at<24)?2.5:0;
-  const ranked=pool.map(s=>({s,heat:cinemaHeat(s,now),rank:cinemaHeat(s,now)+(links.get(s.id)?.weight||0)+noise(s)*2-recent(s.id)})).sort((x,y)=>y.rank-x.rank);
+  const ranked=pool.map(s=>{
+    const heat=cinemaHeat(s,now);
+    return {s,heat,rank:heat+(links.get(s.id)?.weight||0)+noise(s)*2-recent(s.id)};
+  }).sort((x,y)=>y.rank-x.rank);
   // At most 24 nearest-opponent searches, only at a cut, even in a 1,200-ship war.
   const short=ranked.slice(0,18);
   for(const r of ranked.filter(r=>r.s.slen>=180).slice(0,6))if(!short.includes(r))short.push(r);
@@ -19290,38 +19313,93 @@ function cinemaChoose(a,live,now){
     if(kind==='capital'&&s.hpMax>0&&s.hp/s.hpMax<.32&&now-s.hurtT<2)score+=5;
     candidates.push({kind,subject:s.id,partner:t?.id??null,score:score+noise(s)*1.5});
   }
+  function consider(s,t,contact){
+    const delta=[t.x-s.x,t.y-s.y,t.z-s.z],d=Math.max(1,V.len(delta));
+    // Put the smaller actor in the foreground when it would otherwise
+    // disappear beside a large hull. Favour a readable second silhouette.
+    const size=t.slen/(d+s.slen),presence=Math.min(1,size*8)-Math.max(0,1-size*30);
+    // Prefer a crossing or closing pair over two ships drifting apart.
+    // Measure the current relative motion, including slides across the bow.
+    const velocity=V.sub(trafficVelocity(s),trafficVelocity(t));
+    const closing=V.dot(velocity,delta)/d;
+    const across=Math.sqrt(Math.max(0,V.dot(velocity,velocity)-closing*closing));
+    const motion=Math.min(1,(across+Math.max(0,closing))/150)*Math.min(1,900/d);
+    const heat=cinemaHeat(s,now),otherHeat=cinemaHeat(t,now);
+    const exchange=heat+otherHeat*.65+contact+presence*4.5-Math.min(3,Math.max(0,size-.5)*5)
+      +motion*3-Math.min(3,Math.max(0,-closing)/55);
+    offer('duel',s,t,exchange+2);
+    if(s.slen<180&&(s.v||0)>20&&d<2400&&V.dot(hullAxes(s,xPose(s,now))[0],delta)>-.1*d)
+      offer('chase',s,t,exchange+4+Math.min(2,s.v/120));
+    if(s.slen>=180)offer('capital',s,t,exchange+2.5);
+  }
+  // Score both views, even if the best pilot was outside the shortlist or
+  // their opponent has another, stronger contact. Return fire breaks ties.
+  for(const {s,t,out,back} of pairs.values()){
+    const weight=Math.max(out,back)+Math.min(out,back)*.7;
+    consider(s,t,weight+(out?1:0));
+    consider(t,s,weight+(back?1:0));
+  }
   for(const {s,heat} of short){
-    const contact=links.get(s.id);
-    let t=contact?.other||ships[s.mark>=0?s.mark:s.ai?.target];
-    const valid=q=>q&&!q.dead&&q.vao&&q.arr&&!q.grace&&!q.cloaked&&q.side!==s.side;
+    if(links.has(s.id)||pairs.size&&!heat)continue;
+    let t=ships[s.mark>=0?s.mark:s.ai?.target];
+    const valid=q=>q&&!q.dead&&q.vao&&q.arr&&!q.grace&&!q.cloaked&&!q.reliefPending&&q.side!==s.side;
     if(!valid(t)){
       t=null;let best=Infinity;
       for(const q of pool)if(valid(q)){const d=(q.x-s.x)**2+(q.y-s.y)**2+(q.z-s.z)**2;if(d<best){best=d;t=q;}}
     }
     const d=t?Math.hypot(t.x-s.x,t.y-s.y,t.z-s.z):Infinity;
-    const engaged=t&&(contact||d<Math.max(1800,Math.min(7500,(s.slen+t.slen)*2.5)));
-    if(engaged){
-      // Prefer a second ship large enough to read beyond the foreground hull.
-      const size=t.slen/(d+s.slen),presence=Math.min(1,size*8);
-      // A dot beside a battleship makes a poor reverse angle. A close escort
-      // looking toward that same ship has a legible opponent in the distance.
-      const exchange=heat+cinemaHeat(t,now)*.55+(contact?.weight||0)+presence*4.5-Math.min(3,Math.max(0,size-.5)*5);
-      const alignment=V.dot(hullAxes(s,xPose(s,now))[0],[t.x-s.x,t.y-s.y,t.z-s.z])/Math.max(1,d);
-      offer('duel',s,t,exchange+2);
-      if(s.slen<180&&(s.v||0)>20&&alignment>-.1&&d<2400)offer('chase',s,t,exchange+4+Math.min(2,(s.v||0)/150));
-      if(s.slen>=180)offer('capital',s,t,exchange+2.5);
-    }else if(s.slen>=180&&heat>0)offer('capital',s,null,heat);
+    if(t&&d<Math.max(1800,Math.min(7500,(s.slen+t.slen)*2.5)))consider(s,t,pairs.size?-6:0);
+    else if(!pairs.size&&s.slen>=180&&heat>0)offer('capital',s,null,heat);
   }
   // Ride with squadrons and follow the war's stories, not only its heat.
   for(const c of storyCandidates(now)){
-    const s=ships[c.subject];if(!s)continue;
+    const s=ships[c.subject],t=ships[c.partner];
+    if(!s||s.reliefPending||t?.reliefPending||pairs.size&&(!t||t.side===s.side))continue;
     const kind=c.kind==='capital'&&s.slen<180?'chase':c.kind;
     candidates.push({kind,subject:c.subject,partner:c.partner??null,score:c.score/7+(kind===a.kind?-7:0)-recent(c.subject)+noise(s)*1.5+Math.min(5,(a.clock-(a.kindAt[kind]??-15))*.16)});
   }
-  const best=candidates.sort((x,y)=>y.score-x.score)[0];
+  // Among the finalists, favour live streaks between the two silhouettes.
+  // Bound the scan even in large fleets and cap the influence of a swarm.
+  const finalists=candidates.sort((x,y)=>y.score-x.score).slice(0,12);
+  for(const c of finalists){
+    const s=ships[c.subject],t=ships[c.partner];if(!t)continue;
+    const x=t.x-s.x,y=t.y-s.y,z=t.z-s.z,len2=x*x+y*y+z*z||1;
+    const radius=Math.min(300,Math.max(50,Math.sqrt(len2)*.14));
+    let visible=0;
+    for(const p of rounds){
+      const dx=p.x-s.x,dy=p.y-s.y,dz=p.z-s.z,u=(dx*x+dy*y+dz*z)/len2;
+      if(u<0||u>1)continue;
+      if((dx-u*x)**2+(dy-u*y)**2+(dz-u*z)**2<radius*radius&&++visible===8)break;
+    }
+    c.score+=Math.sqrt(visible)*1.5;
+  }
+  const best=finalists.sort((x,y)=>y.score-x.score)[0];
   // A short geographical reset between runs of close shots. Stragglers do not
   // pull this view away from the fighting; the manual All ships view still fits everyone.
-  if(a.clock-a.lastWide>40&&best)return {...best,kind:a.kindAt.top==null||a.kindAt.top<(a.kindAt.all??-1)?'top':'all'};
+  if(a.clock-a.lastWide>40&&best){
+    const kind=a.kindAt.top==null||a.kindAt.top<(a.kindAt.all??-1)?'top':'all';
+    // A good chase can make a poor overview. Centre the reset on a compact
+    // engagement with substantial hulls on both sides. Use the escort as
+    // the anchor so a flagship's search radius does not swallow the field.
+    let wide=best,high=-Infinity;
+    const seen=new Set();
+    for(const c of finalists){
+      let s=ships[c.subject],t=ships[c.partner];if(!t||s.side===t.side)continue;
+      if(s.slen>t.slen)[s,t]=[t,s];
+      const key=s.id*ships.length+t.id;if(seen.has(key))continue;seen.add(key);
+      const members=cinemaMembers(kind,s,t,live,now);
+      if(!members.includes(s.id)||!members.includes(t.id))continue;
+      const mid=V.mul(V.add(cinemaPosition(s,now),cinemaPosition(t,now)),.5);
+      let radius=1;
+      for(const id of members){
+        const q=ships[id];
+        radius=Math.max(radius,V.len(V.sub(cinemaPosition(q,now),mid))+q.slen*.5);
+      }
+      const score=c.score+Math.min(12,36*Math.sqrt(s.slen*t.slen)/radius);
+      if(score>high){wide={...c,subject:s.id,partner:t.id};high=score;}
+    }
+    return {...wide,kind};
+  }
   if(best)return best;
   const s=ranked.find(r=>r.s.id!==a.subject&&r.s.slen>=80&&r.s.slen<2400)?.s||ranked[0].s;
   return {kind:'formation',subject:s.id,partner:null};
