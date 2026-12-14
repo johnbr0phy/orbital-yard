@@ -291,7 +291,7 @@
     try{const s=storage();if(s)s.setItem(KEY_MIX,JSON.stringify(mixVol));}catch(e){}return true;}
    if(!(bus in vol))return false;vol[bus]=bus==='music'?0:clamp(num(v,vol[bus]),0,1);
    if(graph&&graph[bus])glide(graph[bus].gain,vol[bus],.05);
-   if(!vol[bus]&&(bus==='master'||bus==='sfx'))for(const v of voices)if(!v.killed&&v.style.startsWith('ancient-'))kill(v);
+   if(!vol[bus]&&(bus==='master'||bus==='sfx'))for(const v of voices)if(!v.killed&&(v.cue||v.style.startsWith('ancient-')))kill(v);
    if(graph&&bus==='sfx'){glide(graph.insideSfx.gain,vol.sfx,.05);glide(graph.exVol.gain,vol.sfx,.05);glide(graph.wetSfx.gain,vol.sfx,.05);}
    try{const s=storage();if(s)s.setItem(KEY,JSON.stringify(vol));}catch(e){}
    return true;
@@ -696,6 +696,7 @@
   // Stream what a war needs: its fleets' guns, beams, engines and death styles.
   function prepare(fleets){
    pendingFleets=[].concat(fleets||[]).filter(f=>f!=null&&f>=0);
+   if(pendingFleets.length)prepareCues();
    if(pendingFleets.includes(17))prepareAncients();
    if(!manifest||!manifest.groups)return Promise.resolve(0);
    const {fleet={},core=[],soon=[],later=[]}=manifest.groups,roles=new Set();
@@ -1731,6 +1732,143 @@
    return v?{delay,cutoff,gain:g,tier,distance:pos.d,far:true}:false;
   }
 
+  // Each fleet event occupies one spatial SFX voice. The moving resonances
+  // share a mono buffer so that the timing also holds on a phone speaker.
+  const CUES={
+   relief:   {len:2.45,radius:15500,level:.49,gap:9,prio:3.5},
+   sever:    {len:1.94,radius:7200, level:.62,gap:4,prio:3.4},
+   collision:{len:2.27,radius:9600, level:.75,gap:3,prio:3.8},
+   strafe:   {len:1.11,radius:3200, level:.53,gap:4,prio:2.6},
+   stand:    {len:1.61,radius:7800, level:.61,gap:6,prio:3.2}
+  };
+  const cueBuffers=new Map(),cueTimes=new Map();
+  function* renderCue(kind){
+   const sr=Math.min(16000,num(ctx.sampleRate,44100)),len=Math.ceil(sr*CUES[kind].len);
+   const b=mk('createBuffer',1,len,sr);if(!b?.getChannelData)return null;
+   const data=b.getChannelData(0),step=2*Math.PI/sr;
+   let seed=37537;
+   // Sweep a band of turbulent air through a crest and a falling wake.
+   // The optional vibrating surface excites a second, uneven partial.
+   function* renderLayer(at,rise,tail,from,crest,to,q,level,ring=0){
+    const start=Math.round(sr*at),n=Math.min(len-start,Math.round(sr*(rise+tail)));
+    const top=Math.max(from,crest,to),band=motorBand(sr,top,q);
+    let phase=0;
+    for(let i=0;i<n;i++){
+     if(i&&i%4096===0)yield;
+     seed=(1664525*seed+1013904223)>>>0;
+     const x=seed/2147483648-1,t=i/sr,up=smooth(0,rise,t),u=Math.max(0,(t-rise)/tail);
+     const fall=1-u,hz=from+(crest-from)*up+(to-crest)*smooth(0,.62,u);
+     let y=band(x,hz/top);
+     if(ring){
+      phase+=step*hz;
+      y+=ring*(Math.sin(phase)+.37*Math.sin(phase*2.014));
+     }
+     data[start+i]+=level*up*fall*fall*y;
+    }
+   }
+   const layers=[],sweep=(...layer)=>layers.push(layer);
+   // Contact snaps high, then the plate and its air column take the load.
+   function strike(at,weight,hz){
+    sweep(at,.002,.092,2380,2220,770,3,weight*1.24);
+    sweep(at+.007,.014,.48,hz*1.5,hz,hz*.81,9,weight,.067);
+   }
+   if(kind==='relief'){
+    // Low intake, then three banks of drives opening overhead. Their
+    // harmonics converge on the same shaft speed as the fleet settles.
+    sweep(0,.43,1.96,142,370,126,3,1.27);
+    for(const [at,h] of [[.02,2],[.27,3],[.56,4]]){
+     sweep(at,.33,1.55,87*h,119*h,106*h,26,.81,.092);
+     sweep(at+.08,.21,.86,740*h,468*h,190*h,6,.39);
+    }
+   }else if(kind==='sever'){
+    // The loaded joint slips twice, tears open, then vents in two
+    // whistling streams. Leave the surviving hull's engine audible.
+    sweep(0,.19,.19,362,694,288,23,.86,.08);
+    strike(0,.59,349);strike(.083,.43,478);strike(.263,1.17,239);
+    sweep(.29,.065,1.57,520,2140,590,3,.72);
+    sweep(.38,.19,1.17,1320,867,610,44,.48);
+    sweep(.86,.03,.85,730,1270,339,6,.36);
+   }else if(kind==='collision'){
+    // Impact, crumple, and a running line of smaller contacts. The
+    // 260 Hz plate travels with the deep roll through the phone filter.
+    strike(0,1.18,260);
+    sweep(.008,.06,2.19,87,89,64,4,1.68,.06);
+    sweep(.08,.21,1.51,121,304,139,5,.96);
+    for(const [at,g,hz] of [[.208,.97,325],[.359,.71,222],[.44,.48,517],[.701,.72,196],[.94,.38,379]]){
+     strike(at,g,hz);
+    }
+   }else if(kind==='strafe'){
+    // Three offset crossings. The sharp leading edge outruns the
+    // turbine whine, which drops in pitch just past the listener.
+    for(const [at,hz,g] of [[0,881,1],[.187,1060,.87],[.436,752,.96]]){
+     sweep(at,.137,.41,hz*1.09,hz,hz*.62,21,g,.049);
+     sweep(at+.01,.117,.16,2610,2070,790,5,g*.77);
+     sweep(at+.04,.12,.51,570,396,251,4,g*.86);
+    }
+   }else{
+    // A struggling starter catches on the second stroke. Cut the rising
+    // turbine dead for a short breath before the final staggered volley.
+    strike(0,.53,326);strike(.173,.7,364);
+    sweep(.18,.49,.029,295,1081,1130,25,.84,.076);
+    sweep(.22,.43,.047,674,1599,1701,6,.5);
+    strike(.764,1.1,212);strike(.856,.74,277);strike(.974,.98,241);
+    sweep(.773,.065,.76,430,782,220,5,.79);
+   }
+   for(const layer of layers){yield* renderLayer(...layer);yield;}
+   let peak=.001;
+   for(let i=0;i<len;i++)peak=Math.max(peak,Math.abs(data[i]));
+   for(let i=0;i<len;i++){
+    const x=data[i]/peak;
+    data[i]=.8*x*(1.41-.41*x*x);
+   }
+   return rememberBuffer(cueBuffers,kind,b);
+  }
+  // Prepare at most 4096 samples per idle callback. WebKit can spread the same work
+  // across the fleet approach with timers. An early event finishes its job.
+  let pendingCue=null;
+  function prepareCues(){
+   if(pendingCue||!root?.document||!running()||!vol.master||!vol.sfx)return;
+   const todo=Object.keys(CUES).filter(k=>!cueBuffers.has(k));
+   const defer=fn=>root.requestIdleCallback?root.requestIdleCallback(fn):root.setTimeout(fn,18);
+   const next=()=>{
+    if(!running()||!vol.master||!vol.sfx){pendingCue=null;return;}
+    if(pendingCue&&!pendingCue.job.next().done){defer(next);return;}
+    while(todo.length&&cueBuffers.has(todo[0]))todo.shift();
+    const kind=todo.shift();
+    pendingCue=kind?{kind,job:renderCue(kind)}:null;
+    if(kind)defer(next);
+   };
+   next();
+  }
+  function cueBuffer(kind){
+   if(cueBuffers.has(kind))return cueBuffers.get(kind);
+   const job=pendingCue?.kind===kind?pendingCue.job:renderCue(kind);
+   let result;
+   do{result=job.next();}while(!result.done);
+   return result.value;
+  }
+  function cue(kind,x,y,z,size=200){
+   if(!running()||frozen||!vol.master||!vol.sfx||!ctx.createBufferSource||!Object.prototype.hasOwnProperty.call(CUES,kind))return false;
+   const spec=CUES[kind],mass=clamp(num(size,200),1,1600),pos=place(x,y,z,spec.radius+mass*2);
+   if(!pos.heard||pos.gain<.012){stats.culled++;return false;}
+   const t=now();
+   prune(t);
+   // A squadron can report the same event for each member. Use audio
+   // time, independent of simulation speed, and allow only one older tail.
+   if(t-(cueTimes.get(kind)??-Infinity)<spec.gap||t-(cueTimes.get('last')??-Infinity)<.36||
+      voices.filter(v=>!v.killed&&v.cue).length>=2){stats.directed++;stats.dropped++;return false;}
+   const strength=spec.level*pos.gain,rate=1.04-.12*smooth(12,950,mass);
+   const v=voice('cue-'+kind,spec.prio+pos.gain,pos,strength*massGain(t),pos.cutoff,(at,out)=>{
+    const b=cueBuffer(kind),r=b&&sample(null,at,out,rate,1,false,b,0,true);
+    return r?{src:[r.src],dur:r.dur}:null;
+   },false,'explosions');
+   if(!v)return false;
+   if(!v.src.length){kill(v);return false;}
+   v.cue=true;v.front=t;v.strength=strength;
+   cueTimes.set(kind,t);cueTimes.set('last',t);
+   return true;
+  }
+
   // Each drive has its own motion through the flash. Pitch in Hz at the
   // start, flash, early wake and end. Wake points are [fraction, amplitude].
   // A hyperspace stop snaps back twice, warp stretches into one smooth fall.
@@ -2002,7 +2140,7 @@
    if(!graph)return;
    freeze(false);cockpit(null);setDistant(0);setSlowMo(false);
    for(const e of EM.values())if(e.voice)releaseVoice(e.voice,.16);
-   EM.clear();DRIVES.clear();BURST.clear();
+   EM.clear();DRIVES.clear();BURST.clear();cueTimes.clear();
    for(const list of Object.values(DIRECT))list.length=0;
    for(const id of Object.keys(recent))delete recent[id];
    for(const v of voices)if(!v.killed)kill(v);
@@ -2073,7 +2211,7 @@
 
   const api={
    unlock,beginBattle,freeze,setVolume,setListener,weapon,ancient,precharge,ordnance,explosion,flyby,range,setDistant,loadSamples,useSamples,prepare,engine:engineDrone,ui,setIntensity,setSlowMo,stinger,update,
-   ships,beams,shot,impact,whizz,damage,arrival,cockpit,coda,
+   ships,beams,shot,impact,whizz,damage,arrival,cue,cockpit,coda,
    get unlocked(){return unlocked;},
    get running(){return running();},
    get state(){return audioState();},

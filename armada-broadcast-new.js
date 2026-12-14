@@ -13,7 +13,7 @@
   const WEIGHTS = {
     firstOneKill: 130, capitalKill: 100, heroKill: 92, capitalBreakup: 96,
     heroDuel: 70, ancientStrike: 96, ionStrike: 62, ionCharge: 56, capitalDanger: 58,
-    squadronWipe: 42, reinforcements: 36, cloakReveal: 26, arrival: 22,
+    squadronWipe: 42, reinforcements: 36, reliefArrival: 54, cloakReveal: 26, arrival: 22,
     dogfight: 12, kill: 7, victory: 150,
     // The war's story: decisions that became events.
     flagshipDown: 125, ram: 110, lastStand: 88, rout: 64, vendettaSettled: 66, aceDuel: 60, vendetta: 58,

@@ -281,6 +281,10 @@
             c.ax=(c.vx-last.vx)/dt;c.ay=(c.vy-last.vy)/dt;c.az=(c.vz-last.vz)/dt;
           }
         }
+        // A fresh jump is a threat only to pilots who can actually see it.
+        if(t.reliefArrivedAt!=null&&now-t.reliefArrivedAt<5&&!t.cloaked){
+          c.arrival=t.reliefArrivedAt;c.wave=t.reliefBatch;
+        }
         a.contacts.set(t.id,c);
       }
       // One-hop reports retain the original observation time. Reports cannot
@@ -348,6 +352,28 @@
       a.confidence+=(confidenceTarget-a.confidence)*Math.min(1,dt*.75);
       a.lastHp=s.hp;a.pressure=pressure;
       const known=contacts.filter(c=>c.confidence>.12);
+      // Split the local screen when a second fleet breaks into view. Some
+      // pilots keep pressing the old target. No global notification or lock.
+      if(!warning&&!s.routing&&!s.vendetta&&!s.reliefGoal&&!s.deckRun&&!s.strafe&&!s.convoy&&!s.abandoned&&
+          !a.response&&s.race!==17&&hp>.26&&!(a.breakUntil>now)&&
+          (!a.order||a.order.until<=now||SOFT_ORDERS.has(a.order.kind))&&!st?.host?.atHelm?.(s)){
+        let entrant=null,cost=Infinity;
+        for(const c of fresh){
+          if(c.wave==null||!c.direct||c.wave===a.answeredWave||now-c.seen>1||now-c.arrival>=5)continue;
+          const gap=surface(s,c);
+          if(gap>1500||gap>420&&((s.id+c.wave)%3===0||a.fear>.66))continue;
+          const rank=gap-(c.hulls?230:0);
+          if(rank<cost){entrant=c;cost=rank;}
+        }
+        if(entrant){
+          a.answeredWave=entrant.wave;
+          a.turnOnArrival={id:entrant.id,until:now+2.8+1.4*a.traits.aggression};
+          a.order=null;a.until=0;a.breakUntil=a.turnOnArrival.until;s.lurk=false;
+        }
+      }
+      const redirect=a.turnOnArrival;
+      const counter=redirect&&now<redirect.until&&!warning&&!s.routing&&!a.response&&!s.vendetta&&
+        !s.strafe&&!(a.order?.until>now)&&fresh.find(c=>c.id===redirect.id&&c.direct&&now-c.seen<1.15);
       let target=null,best=-Infinity;
       // Votes are local. The pilot still has to know the target independently.
       // Orders, lone emergencies and vendettas keep their own priorities.
@@ -372,6 +398,7 @@
         }
         score+=((Math.imul(s.seed^c.id,2654435761)>>>0)%100)/500;
         if(c.id===a.target)score+=.18;
+        if(c===counter)score+=2.65;
         if(tactic&&c.direct&&now-c.seen<1.3){
           if(pack)score+=Math.min(.95,(votes.get(c.id)||0)*.32)+(tactic==='envelop'&&c.hulls?.65:0);
           else if(tactic==='shield')score+=votes.get(c.id)||0;
@@ -422,6 +449,12 @@
         if(a.action!==action){this.logGoal(s,a,a.action,action,'fight or flight: '+a.response,now);a.since=now;this.stats.decisions++;this.stats.actions[action]=(this.stats.actions[action]||0)+1;}
         a.action=action;a.weak=weak;a.until=a.responseUntil;
         a.reason=a.response==='CHARGE'?'Massacre. Throwing everything at the killer':'Massacre. Breaking formation and running';
+        return a;
+      }
+      if(counter&&target===counter&&damaged<.12&&a.fear<.78){
+        const next=capital(s)||a.lane<0?'ATTACK':'FLANK';
+        if(a.action!==next){this.logGoal(s,a,a.action,next,'New fleet entering the fight',now);a.since=now;this.stats.decisions++;}
+        a.action=next;a.reason='Turning to intercept the reinforcements';a.weak=weak;a.until=0;
         return a;
       }
       if(now<a.until&&!warning&&damaged<.12&&!(a.fear>.78&&a.action!=='RETREAT')&&target){a.weak=weak;return a;}
@@ -953,6 +986,7 @@
     intentReason(s,now=this.now){
       const a=s.ai;
       if(s.wreckRun||s.breakaway||now<s.debrisUntil||now<s.trafficUntil)return a.reason;
+      if(s.strafe?.reason)return s.strafe.reason;
       if(a.plan?.manoeuvre)return a.plan.reason;
       if(a.salvo?.release>now&&!a.response&&!s.routing&&!(a.order?.until>now)&&['ATTACK','FLANK'].includes(a.action))return 'Holding for a coordinated '+a.salvo.role+' salvo';
       return a.plan?.tactic?a.plan.reason:a.reason;
@@ -1191,6 +1225,8 @@
     }
     targetBonus(s,a,c){
       let v=0;const t=this.ship(c.id);if(!t)return 0;
+      if(a.order?.lastStand&&a.order.until>this.now&&a.order.target===c.id&&
+        c.direct&&this.minds.fireable(s,t,this.now,c))v+=4;
       if(s.vendetta&&s.vendetta.target===c.id)v+=2.4;
       if((s.ace||s.hero)&&(t.ace||t.hero))v+=.45;
       if(a.order?.kind==='COVER'){
@@ -1224,7 +1260,20 @@
       if(this.start==null&&ships.some(s=>s.arr))this.start=now;
       const frame=Math.round(now*30);
       // Side centres every half second: cheap and good enough for "away from them".
-      if(frame%15===0)for(const side of [0,1]){let x=0,y=0,z=0,n=0;for(const s of ships)if(s.side===side&&this.live(s)){x+=s.x;y+=s.y;z+=s.z;n++;}this.sides[side].center=n?{x:x/n,y:y/n,z:z/n,n}:null;}
+      if(frame%15===0){
+        for(const st of this.sides){
+          let x=0,y=0,z=0,n=0,reserves=0,lost=0;
+          for(const s of ships)if(s.side===st.side){
+            if(s.jumped)continue;
+            if(s.dead){lost++;continue;}
+            if(!this.live(s)){reserves++;continue;}
+            x+=s.x;y+=s.y;z+=s.z;n++;
+          }
+          st.center=n?{x:x/n,y:y/n,z:z/n,n}:null;
+          st.remaining=n+reserves;st.destroyed=lost;
+        }
+        for(const st of this.sides)this.remnantStep(st,now);
+      }
       // Wait until the whole salvo has resolved before assigning survivors.
       if(frame%6===0)for(const st of this.sides)this.distressStep(st,now);
       // Squadron morale, bucketed by squadron id: each one thinks twice a second.
@@ -1320,8 +1369,101 @@
       sq.recovery={x:center.x+dx*step,y:center.y+dy*step,z:center.z+dz*step,
         dx:dx/horizontal,dz:dz/horizontal};
     }
+    // Once, when most of a side has actually been destroyed. Delayed
+    // arrivals, embarked wings and relief still count towards the muster.
+    remnantStep(st,now){
+      const {side,remaining}=st,enemy=this.sides[1-side].center;
+      if(st.remnant||!st.center||!enemy||!this.objective||this.objective.done||this.host?.finished?.()||
+        remaining>Math.min(8,Math.max(2,st.alive0*.2))||st.destroyed<Math.max(3,st.alive0*.6)||
+        enemy.n<remaining*1.5)return;
+      const line=[],votes=new Map();
+      for(const s of this.ships()){
+        if(s.side!==side||!this.live(s)||!s.ai||s.convoy||s.race===17||s.deckRun||s.embarked!=null||
+          s.reliefGoal||s.reliefPending||s.abandoned||s.ramming!=null||s.cloaked||s.stunT>now||
+          s.breakaway?.until>now||this.host?.atHelm?.(s)||(s.stand&&s.stand!=='considered'))continue;
+        const a=s.ai,o=a.order;
+        // A shaken pilot can turn back. Never interrupt a jump, tow or rescue.
+        if(o?.until>now&&(o.jump||!['GUARD','HOLD','HIDE','MANEUVER','STRIKE','ROUT','PANIC','BERSERK'].includes(o.kind)))continue;
+        const marks=[];
+        for(const c of a.contacts.values()){
+          const t=this.ship(c.id);
+          if(!c.direct||!this.minds.fireable(s,t,now,c)||t.cloaked||surface(s,t)>Math.max(850,radius(s)+600,s.artilleryRange||0))continue;
+          marks.push(t);votes.set(t.id,(votes.get(t.id)||0)+1);
+        }
+        if(marks.length)line.push({s,a,d:this.doctrine(s),hp:s.hp/Math.max(1,s.hpMax),marks});
+      }
+      if(!line.length)return;
+      // One wounded ship may run. An escort needs a real sighting of
+      // the pursuit and enough nerve to fly back between the two ships.
+      let runner,guard,best=-Infinity;
+      if(remaining>1&&!st.jumps?.length&&this.objective.kind==='ANNIHILATE'&&this.host?.leave){
+        for(const r of line){
+          const s=r.s;
+          if(!r.d.retreat||r.d.rout==null||r.d.escape!=='jump'||s.id===st.flag||s.hero||s.ace||
+            (r.hp>.62&&r.a.fear<.72)||!this.host.canJump?.(s))continue;
+          for(const g of line){
+            const gap=distance(s,g.s);
+            if(g===r||g.d.rescue<=0||g.a.traits.courage<.52||gap>1800||!g.marks.some(t=>r.marks.includes(t)))continue;
+            const score=g.d.rescue+g.a.traits.courage+(g.s.hero||g.s.ace ? .45 : 0)-r.hp-gap/2000;
+            if(score>best){runner=r;guard=g;best=score;}
+          }
+        }
+      }
+      // Prefer a common mark, especially the ship bearing down on the runner.
+      // No pilot gains a firing solution from another pilot's vote.
+      const anchor=runner?.s||line[0].s;
+      const priority=t=>votes.get(t.id)+(t.mark===anchor.id||t.ai?.target===anchor.id?2:0)-surface(anchor,t)/950;
+      for(const m of line){
+        m.marks.sort((a,b)=>priority(b)-priority(a)||a.id-b.id);
+        m.target=m===guard?m.marks.find(t=>runner.marks.includes(t)):m.marks[0];
+      }
+      // One volunteer, facing a substantial hull it can plausibly reach.
+      // A slow ship cannot chase a faster target already opening the gap.
+      let ram;best=-Infinity;
+      for(const m of line){
+        const {s,a,d,hp}=m;
+        if(m===runner||m===guard||s.hero||s.ace||s.hangar||s.titan||s.hulls>=50||!d.stand[0]||
+          hp>.34+.36*d.stand[0]||a.traits.courage+d.stand[0]<1||!(s.spdMax>0))continue;
+        for(const t of m.marks){
+          const gap=Math.max(0,surface(s,t)-radius(s)),dist=distance(s,t)||1,dx=t.x-s.x,dz=t.z-s.z;
+          const closing=s.spdMax-(dx*(t.vx??Math.cos(t.yaw)*t.v)+dz*(t.vz??Math.sin(t.yaw)*t.v))/dist;
+          const turn=Math.abs(angle(Math.atan2(dz,dx)-s.yaw))/Math.max(.01,s.turn||0);
+          if(t.slen<Math.max(45,s.slen*.55)||closing<12||turn+gap/closing>9||Math.abs(s.y-t.y)>radius(t)+s.spdMax*1.5)continue;
+          const score=d.stand[0]+a.traits.aggression-hp-turn*.1-gap/closing*.06;
+          if(score>best){ram=m;ram.target=t;best=score;}
+        }
+      }
+      st.remnant=true;this.stands++;
+      const until=now+8;
+      for(const m of line){
+        const {s,a,target}=m,sq=this.minds.squads[s.squad];
+        s.routing=false;s.lurk=false;a.response=null;a.breakUntil=m===ram?now+12:until;
+        if(sq)sq.breakUntil=Math.max(sq.breakUntil||0,a.breakUntil);
+        const order={lastStand:true,target:target.id,until:a.breakUntil};
+        if(m===runner){
+          const foe=guard.target;
+          const dir=Math.atan2(s.z-foe.z,s.x-foe.x);
+          const o=this.setOrder(s,'PANIC',{...order,dir,lift:a.vertical*240,reason:'Making a last jump under covering fire'});
+          this.chargeJump(st,s,o,guard.s.id,now);
+        }else if(m===ram){
+          s.stand='RAM';s.ramming=target.id;
+          this.setOrder(s,'RAM',{...order,reason:'Last stand. Committing to the ram'});
+        }else{
+          s.stand=m===guard?'COVER':'VOLLEY';
+          if(m===guard){
+            this.setOrder(s,'COVER',{...order,anchor:runner.s.id,threat:this.minds.snapshot(target,now),reason:'Holding off pursuit until the jump'});
+            this.emit({type:'breakCover',side,ship:s.id,partner:runner.s.id,by:target.id,x:s.x,y:s.y,z:s.z,size:s.slen});
+          }else this.setOrder(s,'BERSERK',{...order,reason:'Last stand. Concentrating fire'});
+          this.host?.volley?.(s,now,target,true);
+        }
+      }
+      const {s,target}=guard||ram||line[0];
+      this.emit({type:'lastStand',remnant:true,side,ship:s.id,kind:s.stand,partner:target.id,
+        runner:runner?.s.id,rammer:ram?.s.id,n:line.length-(runner?1:0)-(ram?1:0),left:remaining,x:s.x,y:s.y,z:s.z,size:s.slen});
+    }
     capitalCrisis(s,now){
-      const frac=s.hp/Math.max(1,s.hpMax),a=s.ai;if(!a)return;
+      const frac=s.hp/Math.max(1,s.hpMax),a=s.ai;
+      if(!a||this.host?.atHelm?.(s)||s.convoy||a.order?.jump||a.order?.lastStand||this.host?.finished?.())return;
       // Last stand: a doomed capital chooses how to go.
       // Doomed: nearly gone, or badly hurt and outgunned where it stands.
       const doomed=frac<.30||(frac<.45&&(a.pressure||0)>1.6);
@@ -1330,6 +1472,7 @@
         const foes=this.ships().filter(t=>t.side!==s.side&&this.live(t)&&(t.hulls||t.slen>=180)&&surface(s,t)<1400+s.slen*.8);
         foes.sort((l,r)=>distance(s,l)-distance(s,r));
         if(!foes.length||s.v===0&&s.hulls>=50)w[0]=0;
+        if(s.hero||s.ace)w[0]=w[2]=0;
         const total=w.reduce((x,y)=>x+y,0);
         // Most doomed ships simply die: a stand needs the nerve and a reason.
         if(total<=0||a.rng()>Math.min(.85,total)*(.45+a.traits.courage*.5))return;
@@ -1372,7 +1515,7 @@
       pool.sort((a,b)=>((b.hulls||0)*1e6+(b.hpMax||0)*(b.hp/Math.max(1,b.hpMax)))-((a.hulls||0)*1e6+(a.hpMax||0)*(a.hp/Math.max(1,a.hpMax)))||a.id-b.id);
       const next=pool.find(s=>!s.ai?.order?.jump)||pool[0];if(!next){st.flag=-1;return;}
       st.flag=next.id;st.flagHistory.push(next.id);
-      for(const s of pool)if(s.ai){s.ai.fear*=.75;if(s.ai.order&&(s.ai.order.distress==null||s===next)&&['PANIC','BERSERK'].includes(s.ai.order.kind)){
+      for(const s of pool)if(s.ai){s.ai.fear*=.75;if(s.ai.order&&!s.ai.order.lastStand&&(s.ai.order.distress==null||s===next)&&['PANIC','BERSERK'].includes(s.ai.order.kind)){
         s.ai.order=null;s.ai.response=null;s.ai.nextThink=0;
       }}
       this.emit({type:'successor',side,ship:next.id,x:next.x,y:next.y,z:next.z,size:next.slen});
@@ -1393,6 +1536,11 @@
       const o=s.ai.order;
       return !o||now>=o.until||(!o.distress&&['GUARD','HOLD','HIDE','MANEUVER','STRIKE'].includes(o.kind));
     }
+    chargeJump(st,s,order,escort,now){
+      order.jump={ready:now+2.6+Math.min(2,s.slen/200)+Math.abs(s.ai.depth),deadline:order.until-.25,escort};
+      (st.jumps??=[]).push({s,order});
+      this.emit({type:'panicJump',outcome:'charging',side:s.side,ship:s.id,partner:escort,x:s.x,y:s.y,z:s.z,size:s.slen});
+    }
     distressStep(st,now){
       // Charging takes place in the fight. A hull may die, be recalled,
       // lose its drive to a stun, or fail to turn into the escape lane.
@@ -1404,7 +1552,9 @@
           !this.host?.finished?.()&&!this.host?.atHelm?.(s)&&now<jump.deadline){
           const aligned=Math.cos(s.yaw-order.dir)>.42;
           if(now<jump.ready||s.stunT>now||now-s.hurtT<1||!aligned||s.breakaway?.until>now)return true;
-          if(this.host.leave(s,now,'jump'))outcome='escaped';
+          // A rear guard can fall during the charge. The departing
+          // ship must still be allowed to leave when the drive comes up.
+          if((!order.lastStand||this.host.canJump?.(s))&&this.host.leave(s,now,'jump'))outcome='escaped';
         }
         order.jump=null;order.reason='Jump interrupted. Breaking away';
         this.emit({type:'panicJump',outcome,ship:s.id,side:s.side,partner:jump.escort,x:s.x,y:s.y,z:s.z,size:s.slen});
@@ -1438,10 +1588,8 @@
           a.response='FLEE';a.fear=Math.max(a.fear,.68);
           const order=this.setOrder(s,'PANIC',{dir,lift:(a.vertical<0?-1:1)*(200+Math.abs(a.vertical)*510),until,distress:call.at,relayAt:now+.18});
           if(m.jump){
-            order.jump={ready:now+2.6+Math.min(2,s.slen/200)+Math.abs(a.depth),deadline:until-.25,escort:m.escort};
             order.reason='Charging the drive for an emergency jump';
-            (st.jumps??=[]).push({s,order});
-            this.emit({type:'panicJump',outcome:'charging',side:s.side,ship:s.id,partner:m.escort,x:s.x,y:s.y,z:s.z,size:s.slen});
+            this.chargeJump(st,s,order,m.escort,now);
           }
         }else if(m.runner&&this.live(m.runner)&&m.runner.ai.order?.kind==='PANIC'){
           a.response=null;
@@ -1947,7 +2095,7 @@
       // A hull may point its guns at a contact while its engines carry it past.
       // Only a fresh sensor observation can steer the body toward an opponent.
       if(combat&&contact&&now-contact.seen<1.6){
-        const dx=contact.x-s.x,dy=contact.y-s.y,dz=contact.z-s.z;
+        const dx=(o.aim?.[0]??contact.x)-s.x,dy=(o.aim?.[1]??contact.y)-s.y,dz=(o.aim?.[2]??contact.z)-s.z;
         yaw=Math.atan2(dz,dx);pitch=Math.atan2(dy,Math.hypot(dx,dz));
       }
       // A roll must answer a threat. Ordinary attack passes and formation
@@ -2134,7 +2282,7 @@
         const members=[];for(const id of sq.mem){const m=this.byId.get(id);if(m&&alive(m)&&m.arr)members.push(m);}
         const fm=sq.fm||(sq.fm={phase:'FORM',since:now,calm:now,lead:-1,hdg:null});
         if(!members.length){fm.lead=-1;fm.call=null;continue;}
-        const busy=m=>m.reliefGoal||m.ai?.order&&now<m.ai.order.until&&SOLO_ORDERS.has(m.ai.order.kind);
+        const busy=m=>m.reliefGoal||m.ai?.turnOnArrival?.until>now||m.ai?.order&&now<m.ai.order.until&&SOLO_ORDERS.has(m.ai.order.kind);
         const available=members.filter(m=>!busy(m));
         if(!available.length){
           const phase=sq.state==='routing'?'BREAK':'REFORM';

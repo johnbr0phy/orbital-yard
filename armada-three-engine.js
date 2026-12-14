@@ -16652,6 +16652,7 @@ function beamWid(s,heavy){
 let streaks=[];
 const ARRIVAL_STYLE={5:"hyper",6:"hyper",7:"jump",8:"rift",9:"jump",10:"warp",11:"warp",12:"conduit",18:"warp",19:"warp",21:"rift",22:"rocket"};
 function arrivalEffect(s,now){
+  if(s.reliefBatch!=null)s.reliefArrivedAt=now;
   const style=ARRIVAL_STYLE[s.race];if(!style)return;
   if(s.slen<40&&!s.hero&&Math.random()>.3)return; // fighters arrive in swarms: sample them
   audioArrival(s,style,false);

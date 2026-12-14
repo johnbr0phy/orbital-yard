@@ -28,6 +28,16 @@ doctrine weight the choice; fleets that never retreat always charge. Any loss
 to enemy fire also releases the side's plan posture, so a fleet never holds a
 parade line while something out of range picks it apart.
 
+A badly outnumbered fleet can make one coordinated last stand when it has
+lost most of its muster and only a handful of ships remain. Ships still
+arriving, aboard a carrier or waiting in relief count as survivors. Each
+pilot needs a fresh sighting before joining. Crews concentrate their reserve
+rounds on a common target where possible. A wounded volunteer may try to ram
+a hull it can catch. A nearby escort can instead turn back to cover a jump
+when both ships see the pursuer. Heroes and aces can fly that rear guard.
+Damage, a stun or the loss of the last escort can still spoil the jump.
+The player's ship keeps the helm throughout.
+
 Sensors have a range, view angle, scan interval and contact limit. Pilots retain
 last observed positions, predict briefly, and eventually forget. Nearby allies
 can share observations, preserving the original observation timestamp. A cloak
