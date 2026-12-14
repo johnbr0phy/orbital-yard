@@ -14,11 +14,12 @@ test('guard arks and hive carriers have separate jump lanes and independent comm
       }
       const heroes=ships.filter(s=>s.hero);
       const bronze=ships.filter(s=>s.race===13&&s.hulls);
-      return {conflicts,command:heroes.every(s=>squads[s.squad].mem.length===1&&(s.slen<300||s.steadyCapital)),
+      return {conflicts,arks:new Set(bronze.map(s=>s.meta.klass)).size,command:heroes.every(s=>squads[s.squad].mem.length===1&&(s.slen<300||s.steadyCapital)),
         ranks:bronze.every(s=>s.y===bronze[0].y&&s.yaw===bronze[0].yaw),
         stations:ships.every(s=>!s.stn||s.stn.every((v,i)=>v===[s.x,s.y,s.z][i]))};
     })()`);
     assert.equal(result.conflicts,0);
+    assert.equal(result.arks,3);
     assert.ok(result.command&&result.ranks&&result.stations,JSON.stringify(result));
   }
 });

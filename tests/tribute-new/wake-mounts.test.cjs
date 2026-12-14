@@ -23,7 +23,7 @@ function distanceToSkin(mesh, point) {
 test('off-axis pods, recessed throats and refitted banks retain their outlets at both detail levels', () => {
   for (const [f,seed,count,band] of [
     [5,2654435803,2], [5,2027808494,4], [5,1401181185,2], [5,3668340029,2],
-    [6,3428989637,4], [9,3668340029,4], [9,42,4], [10,2027808494,2], [22,2563011936,12,2]
+    [6,3428989637,4], [9,3668340029,4], [9,42,4], [10,2027808494,2], [13,1161830793,3], [22,2563011936,12,2]
   ]) {
     const rec = forge(f,seed,band), name = rec.meta.klass;
     assert.equal(rec.exhaust.length,count,name);

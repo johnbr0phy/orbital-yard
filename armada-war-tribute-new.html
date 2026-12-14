@@ -18684,7 +18684,8 @@ function startWar(fresh,seat=-1,rematch=null,orders=storyForce){
     let nEsc=sm-nFtr-nCap;
     if(nEsc<0){nCap=Math.max(1,nCap+nEsc);nEsc=Math.max(0,sm-nFtr-nCap);}
     const M=musterFleet(rd,side,R,nCap,nEsc,nFtr);
-    mk(side,50,M.crown[0]);mk(side,10,M.crown[1]);mk(side,10,M.crown[2]);
+    // The Bronze Guard fields a Throne, a Citadel and a Temple, one per berth.
+    mk(side,50,M.crown[0]);mk(side,sideRace[side]===13?25:10,M.crown[1]);mk(side,10,M.crown[2]);
     for(const p of M.cap)mk(side,0,p,2);
     const escIds=[];
     for(const p of M.esc)escIds.push(mk(side,0,p,1));
@@ -21769,7 +21770,7 @@ function maybeCallAlly(now){
       const n=Math.max(Math.min(perFleet,rd.fleetMin||48),Math.round(perFleet*(rd.fleetK||1))),sm=Math.max(SQN,n-3),mix=rd.mix||[.72,.18,.10];
       const fighters=Math.max(SQN,Math.floor(sm*mix[0]/SQN)*SQN);let capitals=Math.max(1,Math.round(sm*mix[2])),escorts=sm-fighters-capitals;
       if(escorts<0){capitals=Math.max(1,capitals+escorts);escorts=Math.max(0,sm-fighters-capitals);}
-      add(50,null);add(10,null);add(10,null);
+      add(50,null);add(ally===13?25:10,null);add(10,null);
       for(let i=0;i<fighters;i++)add(0,0);for(let i=0;i<escorts;i++)add(0,1);for(let i=0;i<capitals;i++)add(0,2);add(0,0,true);
     }
     toast(SIDE_NAME[side]+' REQUESTS TACTICAL RELIEF · '+rd.name+' ANSWERS');bcReinforce(side,ally);
