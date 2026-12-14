@@ -47,3 +47,53 @@
   #warMenu .warMenuChoices{margin-top:18px;gap:6px}
   #warMenu .warMenuChoices button,#warMenu .total-war-link{min-height:42px;padding:0 14px}
 }
+
+/* Fleet setup and launch */
+body.menu-start #pick,#muster{background:linear-gradient(110deg,#020913eb,#071422a6),#020813 url(horizon.webp) center/cover}
+#pick .panel,#pick .dialogHeader,#pick .go,.bcEndPanel,.bcEndPanel .dialogHeader{background:#091421f5;border-color:#94afc13d}
+#pick .panel{width:min(700px,100%);max-width:700px;border-radius:10px;box-shadow:0 16px 90px #0009}
+#pick .dialogHeader{padding:14px 24px}
+#pick .dialogHeader h1{font-size:24px;letter-spacing:.02em}
+#pick .matchTools{display:flex;align-items:center;gap:10px;margin-bottom:20px}
+#pick .matchTools button,#pick #pickBack{background:transparent;border:1px solid #425468;color:#d9e8fa;font:500 14px system-ui;border-radius:5px;min-height:42px;padding:0 16px;cursor:pointer}
+#pick .col label{display:flex;align-items:center;gap:10px;letter-spacing:.15em;text-transform:uppercase;font:600 11px system-ui;color:#a5d6ff}
+#pick .col+.col label{color:#ffc16d}
+#pick .col label::before{display:none}
+#pick .col label span{width:30px;height:30px;display:grid;place-items:center;font-size:20px}
+#pick .fleetInfo{color:#a5b7ca;font-size:13px}
+#pick .sizes{margin-top:16px}
+#pick select,#pick .sizes button,#pick .call button,#pickFate{background:#142438;border-radius:4px;border:1px solid #96b4cf40;color:#eef6ff}
+#pick .sizes button.on,#pick .call button.on{border-color:#ffc16d;background:#ffc16d1f;color:#ffce8c}
+#pick .go #pickGo,#quickBar>#bCurate,.bcEndButtons button.primary{background:#ffc16d;color:#121921;border-radius:4px}
+#pick .go #pickGo::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+#pick .go #pickGo:hover,#quickBar>#bCurate:hover{background:#ffda98}
+#pick .matchTools button:hover,#pick #pickBack:hover,#pick select:hover,#pick .sizes button:hover{border-color:#ffc16d}
+#pickMore{margin-top:12px}
+#muster{position:fixed;inset:0;z-index:18;display:grid;place-items:center;background-color:#020813;text-align:center;pointer-events:auto}
+#muster[hidden]{display:none}
+.musterBrief{width:min(88%,620px);font:14px system-ui;color:#b6cadc}
+.musterPair{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1em;margin:0 0 6vh}
+.musterPair b{display:block;font-size:clamp(17px,2.2vw,30px);font-weight:600;color:#fff;margin-top:12px}
+.musterBrief label,.musterPair span{font:500 12px "IBM Plex Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:#ffc16d}
+.musterBrief label{display:flex;justify-content:space-between}
+#musterProgress{display:block;accent-color:#ffc16d;width:100%;height:7px;margin:12px 0 22px}
+@media(max-width:560px){
+  #pick .dialogHeader{padding:10px 16px}
+  #pick .matchTools{margin-bottom:14px}
+  #pick .matchTools button{flex:1;padding:0 6px;font-size:13px}
+  #pick .col label{margin-bottom:5px}
+  #pick .col label span,#pick .col label svg{width:24px;height:24px}
+  #pick .fleetInfo{font-size:12px}
+  #pick .sizes{margin-top:12px}
+  #pickMore{margin-top:6px}
+}
+#pick .launchSeat{display:flex;align-items:stretch;gap:6px;min-width:0;margin:16px 0 0;padding:0;border:0}
+#pick .launchSeat label{min-width:0;margin:0;flex:1;display:flex;justify-content:center;align-items:center;gap:6px;padding:0 6px;text-align:center;min-height:42px;cursor:pointer;border:1px solid #96b4cf40;border-radius:4px;font:500 13px system-ui;background:#142438;color:#eef6ff}
+#pick .launchSeat input{margin:0;accent-color:#ffc16d}
+#pick .launchSeat label:has(:checked){border-color:#ffc16d;background:#ffc16d1f;color:#ffce8c}
+@media(max-width:470px){#pick .launchSeat label{padding:4px;line-height:1.1;font-size:12px}}
+/* Transient feedback stays out of the line of sight. */
+body:not(.battle-details) #toast{top:calc(85px + env(safe-area-inset-top));max-width:85vw;transform:translateX(-50%);white-space:normal;text-align:center}
+@media(max-height:500px){body:not(.battle-details) #toast{top:64px}}
+.soundCheck{display:flex;align-items:center;gap:12px;color:#bfd4e4;font:13px/1.4 system-ui}
+#bar #soundTest{flex:none;min-height:44px;font:600 14px system-ui;letter-spacing:0;background:#ffc16d;color:#08131e;border:0;border-radius:5px;opacity:1}

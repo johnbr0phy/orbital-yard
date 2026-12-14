@@ -207,11 +207,56 @@
    return limiterP;
   }
 
+  // A WebView can build the graph yet leave resume() rejected or pending until
+  // a later touch. Keep graph ownership separate from the device's playback state.
+  const stateListeners=new Set();
+  let lastState='locked',primer=null;
+  function audioState(){
+   if(ctx?.state==='closed')return 'closed';
+   if(!unlocked)return 'locked';
+   if(paused)return 'paused';
+   // Offline renders deliberately suspend their clock to schedule each frame.
+   return typeof ctx.startRendering==='function'?'running':ctx.state||'running';
+  }
+  const running=()=>audioState()==='running';
+  function publishState(){
+   const state=audioState();if(state===lastState)return;
+   lastState=state;
+   if(state==='running')startBeds();
+   for(const listener of stateListeners)listener(state);
+  }
+  function contextChanged(){
+   const wasRunning=lastState==='running';
+   publishState();
+   // Try once after an unexpected interruption. Never spin on a blocked device.
+   if(wasRunning&&(lastState==='interrupted'||lastState==='suspended'))resumeContext();
+  }
+  function resumeContext(){
+   if(!ctx||paused||ctx.state==='closed'||typeof ctx.startRendering==='function')return;
+   try{ctx.resume?.()?.then(publishState,publishState);}catch(e){publishState();}
+  }
+  function primeOutput(){
+   // WebKit can require a source start in the same gesture as resume(). Keep
+   // only the latest silent frame if the host continues to withhold playback.
+   if(!ctx.state||typeof ctx.startRendering==='function')return;
+   if(primer){stop(primer,0);primer.disconnect();}
+   const s=mk('createBufferSource');if(!s)return;
+   try{
+    s.buffer=ctx.createBuffer(1,1,ctx.sampleRate);
+    s.connect(ctx.destination);
+    s.onended=()=>{s.disconnect();if(primer===s)primer=null;};
+    primer=s;s.start(0);
+   }catch(e){primer=null;}
+  }
   function unlock(){
-   if(unlocked&&paused)return true;// an unrelated gesture cannot undo an explicit pause
+   if(paused)return unlocked;
    if(!ctx){const C=root&&(root.AudioContext||root.webkitAudioContext);if(!C)return false;try{ctx=new C();}catch(e){return false;}}
-   try{const r=ctx.resume&&ctx.resume();if(r&&r.catch)r.catch(()=>{});}catch(e){}
-   if(!unlocked){buildGraph();unlocked=true;startBeds();}
+   if(ctx.state==='closed'){publishState();return false;}
+   if(running())return true;
+   if(!unlocked)ctx.addEventListener?.('statechange',contextChanged);
+   resumeContext();primeOutput();
+   if(!unlocked){buildGraph();unlocked=true;}
+   publishState();
    return true;
   }
 
@@ -308,7 +353,7 @@
   }
   // out gain -> distance lowpass -> panner -> bus (+ a far-hall send growing with distance)
   function voice(style,prio,pos,g,cutoff,build,limit=true,bus='weapons'){
-   if(!unlocked||!graph||paused||opt.solo!=null)return false;// solo (measurement): no one-shots
+   if(!running()||opt.solo!=null)return false;// solo (measurement): no one-shots
    if(!admit(style,prio,limit))return false;
    const t=now(),out=gain(0);if(!out){stats.dropped++;return false;}
    const model=perf.hrtf&&pos.d<600&&pos.u<.35?'HRTF':'equalpower';set(out.gain,g*trimOf(model),t);
@@ -479,7 +524,7 @@
 
   // Only environmental sound loops. Music, score stems and stingers never load or start.
   function startBeds(){
-   if(!graph)return;const t=now();
+   if(!graph||!running())return;const t=now();
    if(SMP.ambience&&!B.amb){const r=sample('ambience',t+.05,graph.B.ambience,1,0,true);if(r){B.amb=r.src;B.ambG=r.g;B.ambTarget=.1*Math.pow(distant,1.7);aim(P(r.g,'gain'),B.ambTarget,t,.6);}}
   }
   function coda(){return false;}
@@ -689,7 +734,7 @@
   }
   const DRIVES=new Map();
   function ships(list){
-   if(!unlocked||!graph||paused)return 0;let n=0;const t=now();
+   if(!running())return 0;let n=0;const t=now();
    for(const s of list||[]){
     const cls=s.cls||'f',role=engineRole(s.fleet,cls)||fallbackDrive(s.fleet,cls);if(!role)continue;
     const len=Math.max(1,num(s.len,20)),R=range('drive',len),f=[num(s.fx,1),num(s.fy,0),num(s.fz,0)];
@@ -718,7 +763,7 @@
   // plays the crisp recording; further out, the thumpier far one. Takes are picked at random with
   // a little pitch and gain variation, so no two shots are identical.
   function shot(style,x,y,z,fleet,size,g=1,o={}){
-   if(!unlocked||!graph||paused)return false;
+   if(!running())return false;
    style=({bio:'organic',shell:'kinetic',flak:'kinetic',ion:'arc'})[o.category]||SHOT_SHAPES[o.category]&&o.category||style;
    if(style==='ion-charge')return weapon(style,x,y,z,g,fleet,size);
    style=SHOT_SHAPES[style]?style:'laser';
@@ -743,7 +788,7 @@
   // recording, its body the sustained loop, and when it leaves the list the loop releases over 0.35 s.
   // list: [{key,ax,ay,az,bx,by,bz,fleet,len}] (the emitter sits at the point of the beam nearest the ear)
   function beams(list){
-   if(!unlocked||!graph||paused)return 0;let n=0;
+   if(!running())return 0;let n=0;
    for(const b of list||[]){
     const id='b'+b.key,loop=has('beamloop-'+b.fleet)?'beamloop-'+b.fleet:fallbackDrive(b.fleet,'b');if(!loop)continue;
     const ex=b.bx-b.ax,ey=b.by-b.ay,ez=b.bz-b.az,l2=ex*ex+ey*ey+ez*ez||1,k=clamp(((L.x-b.ax)*ex+(L.y-b.ay)*ey+(L.z-b.az)*ez)/l2,0,1);
@@ -762,7 +807,7 @@
   // (a machine barrier crackles), 'sparks', 'debris', 'groan'. Heard only near the ear.
   const IMPACT_ROLE={hull:'hit-light',heavy:'hit-heavy','shield-ring':'shield-ring','shield-hum':'shield-hum','shield-crackle':'shield-crackle',sparks:'sparks',debris:'debris',groan:'groan'};
   function impact(kind,x,y,z,size=20,g=1){
-   if(!unlocked||!graph||paused)return false;
+   if(!running())return false;
    const role=IMPACT_ROLE[kind];if(!role)return false;const recorded=has(role);
    const R=kind==='groan'?range('drive',size)*.7:kind==='debris'?range('debris',size):range('hit',size)*(kind==='heavy'?1.6:1),d=Math.hypot(x-L.x,y-L.y,z-L.z);
    if(d>=R){stats.culled++;return false;}
@@ -786,7 +831,7 @@
   }
   const WH=new Map();
   function whizz(x,y,z,vx,vy,vz,tca,kinetic){
-   if(!unlocked||!graph||paused)return false;const role=kinetic&&has('whizz-k')?'whizz-k':has('whizz-e')?'whizz-e':null;if(!role)return false;
+   if(!running())return false;const role=kinetic&&has('whizz-k')?'whizz-k':has('whizz-e')?'whizz-e':null;if(!role)return false;
    const at=clamp(num(tca,0),0,1),R=range('whizz'),d=Math.hypot(x+vx*at-L.x,y+vy*at-L.y,z+vz*at-L.z);
    if(d>=R||!direct('details',{d,R},null))return false;
    const buf=pick(SMP[role]),pk=peakAt(buf),t=now(),lead=Math.max(0,num(tca,0)-pk);
@@ -795,7 +840,7 @@
   }
   // Damaged ships near the ear hiss and spark. list: [{id,x,y,z,len,hull(0..1)}]
   function damage(list){
-   if(!unlocked||!graph||paused)return 0;let n=0;const c=clock();
+   if(!running())return 0;let n=0;const c=clock();
    for(const s of list||[]){
     const hurt=1-clamp(num(s.hull,1),0,1);if(hurt<.35)continue;
     if(has('vent')){emitter('v'+s.id,{list:true,bus:'impacts',role:'vent',loop:true,x:s.x,y:s.y,z:s.z,vx:0,vy:0,vz:0,R:range('hit',s.len),ref:Math.max(15,s.len*.5),level:.3+hurt*.25,gain:.035+.09*hurt,phase:(s.id*.73)%3});n++;}
@@ -809,7 +854,7 @@
 
   // ---- legacy one-shot weapon (the synth path, and shared hardware without a per-shot emitter) ----
   function weapon(style,x,y,z,g=1,fleet,size){
-   if(!unlocked||paused)return false;
+   if(!running())return false;
    style=R[style]?style:'laser';
    const kind=style==='beam'||style==='phaser'?'beam':/^(arc|rail|ion-)/.test(style)?null:'shot';
    const own=fleet!=null&&kind?kind+'-'+fleet:null,role=own&&SMP[own]?own:SMP[style]?style:null;
@@ -828,7 +873,7 @@
   // A rising intake leaves a small gap before the .75 s release.
   // Use the details budget so a crowd of charging ships cannot bury the shot.
   function precharge(id,x,y,z,size){
-   if(!unlocked||!graph||paused)return false;
+   if(!running())return false;
    const pos=place(x,y,z,Math.min(950,range('gun',size)));
    if(!pos.heard||!direct('details',pos,'charge:'+id))return false;
    return !!voice('intake',.8,pos,.26*pos.gain,pos.cutoff,(t,o)=>{
@@ -842,7 +887,7 @@
   // Secondary hardware has a distinct transient and body, so a torpedo tube cannot sound
   // like the same fleet's point-defence laser. Uses the existing bounded one-shot pool.
   function ordnance(category,x,y,z,fleet,size,artillery=false,own=false,signature=null){
-   if(!unlocked||!graph||paused)return false;
+   if(!running())return false;
    const R0=range(artillery?'artillery':'gun',size),pos=place(x,y,z,R0);
    if(!own&&!pos.heard){stats.culled++;return false;}
    const kind=category||'shell',heavy=artillery||kind==='torpedo',g=(heavy?.92:.62)*(own?.72:pos.gain);
@@ -892,7 +937,7 @@
   // A bright near attack is never replaced by a giant bass wash. Distant blasts lose
   // detail, and each failure has a different sequence rather than replaying one stack.
   function explosion(tier,x,y,z,boom,profile){
-   if(!unlocked||paused)return false;
+   if(!running())return false;
    tier=clamp(Math.round(num(tier,0)),0,3);
    const pos=place(x,y,z,range('explosion',tier)),d=pos.d,delay=Math.min(1.6,d/12000);
    if(!pos.heard)return farThunder(tier,pos,delay);
@@ -963,7 +1008,7 @@
   const ARRIVAL_SWEEP={hyper:[3500,190,.36],jump:[1450,180,.6],warp:[4400,350,.3],
    conduit:[2600,240,.54],rift:[970,230,.49],rocket:[1800,400,.46]};
   function arrival(style,x,y,z,size,exit){
-   if(!unlocked||!graph||paused)return false;
+   if(!running())return false;
    const pos=place(x,y,z,range('gun',size)*1.6);if(!pos.heard){stats.culled++;return false;}
    const role=(exit?'exit-':'arrive-')+style,ready=has(role),sweep=ARRIVAL_SWEEP[style];
    if(!ready&&(!noise||!Array.isArray(sweep)))return false;
@@ -986,7 +1031,7 @@
   // page's predicted pass adds only the whoosh (opts.layer). Called without it, as before, it
   // plays the fleet engine with a Doppler drop too (no per-ship emitters: file://, tests).
   function flyby(x,y,z,vx,vy,vz,fleet,size,tca,opts){
-   if(!unlocked||!graph||paused)return false;
+   if(!running())return false;
    const layer=!!(opts&&opts.layer);
    // As a layer (the ship's own engine is already an emitter), the whoosh is a moving emitter on the
    // ship's path: panned in 3D and Doppler-shifted like everything else, its loudest moment on the
@@ -1053,7 +1098,7 @@
    glide(d.out.gain,d.base*d.aud,.3);
   }
   function engineDrone(key,style,speed01,fleet,x,y,z,size){
-   if(!unlocked||!graph||paused)return false;
+   if(!running())return false;
    const aud=x==null?1:place(x,y,z,range('engine',size)).gain;
    const own=fleet!=null?'engine-'+fleet:null;if(own&&!SMP[own])want(own);
    const kind=own&&SMP[own]?own:style;
@@ -1069,7 +1114,7 @@
   // pilot's own guns dry and centred, and the outside world muffled. Leaving crossfades back.
   const CK={on:false,key:null,eng:null,bed:null,rcs:null,engLP:null,burn:0,t:0};
   function cockpit(state){
-   if(!unlocked||!graph||paused)return false;const t=now();
+   if(!running())return false;const t=now();
    const on=!!state,role=on?engineRole(state.fleet,state.cls||'f'):null,combined=on?driveBuffer(role,state.cls||'f'):null,key=on?`${state.fleet}:${state.cls}:${role}:${takeKey(combined)}`:null;
    if(on!==CK.on){CK.on=on;glide(graph.outsideLP.frequency,on?1100:20000,.25);glide(graph.outsideG.gain,on?.55:1,.25);glide(graph.inside.gain,on?1:0,.25);}
    if(key!==CK.key){
@@ -1097,7 +1142,7 @@
 
   // ---- UI blips (not spatial, not capped) ----
   function ui(kind){
-   if(!unlocked||!graph||paused)return false;
+   if(!running())return false;
    const t=now(),g=gain(.8),o=[];link(g,graph.B.ui);
    const tone=(type,f,f2,at,dur,peak)=>{const s=osc(type,f,t+at,t+at+dur+.02),e=env(gain(),t+at,.004,peak,dur);if(f2)expo(P(s,'frequency'),f2,t+at+dur);link(s,e,g);o.push(s);};
    if(kind==='open')tone('triangle',480,900,0,.12,.25);
@@ -1116,7 +1161,7 @@
   function setSlowMo(on){on=!!on;if(on===slow)return;slow=on;if(!graph)return;glide(P(graph.sfxLP,'frequency'),slow?900:20000,.2);}
 
   function update(dt){
-   if(!unlocked||paused)return;const t=now();prune(t);
+   if(!running())return;const t=now();prune(t);
    listenerVelocity(num(dt,0));moveEmitters();allocate();frame++;
    // Stream cockpit beds as the battle heats up. Musical roles are rejected by want().
    if(!laterAsked&&manifest&&manifest.groups&&loadedAt!=null&&(t-loadedAt>20||M.target>.3)){laterAsked=true;for(const r of manifest.groups.later||[])want(r);}
@@ -1130,6 +1175,9 @@
    unlock,setVolume,setListener,weapon,precharge,ordnance,explosion,flyby,range,setDistant,loadSamples,useSamples,prepare,engine:engineDrone,ui,setIntensity,setSlowMo,stinger,update,
    ships,beams,shot,impact,whizz,damage,arrival,cockpit,coda,
    get unlocked(){return unlocked;},
+   get running(){return running();},
+   get state(){return audioState();},
+   onStateChange(listener){stateListeners.add(listener);return ()=>stateListeners.delete(listener);},
    get hasSamples(){return Object.keys(SMP).length>0;},
    set quality(q){budget=BUDGETS[q]||BUDGETS.High;},
    get headphones(){return perf.hrtf;},
@@ -1138,8 +1186,8 @@
    volumes:all=>all?{...vol,...mixVol}:{...vol},
    stats(){prune();const g=groupStats();return{voices:voices.filter(v=>!v.killed).length,maxVoices,dropped:stats.dropped,culled:stats.culled,played:stats.played,peak:stats.peak,
     engines:g.engines,weapons:g.weapons,impacts:g.impacts,hrtf:g.hrtf,fading:g.fading,emitters:EM.size,handoffs:stats.handoffs,modelSwaps:stats.modelSwaps,bytes:bytes.loaded,decodedBytes:bytes.decoded,sampleBudget,preparedBytes,limiter:!!(graph&&graph.limiter),whizz:stats.whizz,hits:stats.hits,shields:stats.shields,arrivals:stats.arrivals,beams:stats.beams,dips:stats.dips,directed:stats.directed,transients:stats.transients,cockpit:CK.on,focus:+(focus.v||1).toFixed(2)};},
-   suspend(){paused=true;try{const r=ctx&&ctx.suspend&&ctx.suspend();if(r&&r.catch)r.catch(()=>{});}catch(e){}},
-   resume(){paused=false;try{const r=ctx&&unlocked&&ctx.resume&&ctx.resume();if(r&&r.catch)r.catch(()=>{});}catch(e){}},
+   suspend(){paused=true;publishState();try{ctx?.suspend?.()?.catch(()=>{});}catch(e){}},
+   resume(){paused=false;if(unlocked)resumeContext();publishState();},
    styles:WEAPONS.slice(),
    _debug:{EM,L,graph:()=>graph,meters(){const o={},buf=new Float32Array(2048);if(!graph)return o;const e={};for(const k in graph.meters){graph.meters[k].getFloatTimeDomainData(buf);let s2=0;for(let i=0;i<buf.length;i++)s2+=buf[i]*buf[i];e[k]=s2/buf.length;}
     for(const k in e)if(k.endsWith('L')){const b=k.slice(0,-1),l=e[k],r=e[b+'R'];o[b]=+(10*Math.log10((l+r)/2+1e-12)).toFixed(1);o[b+'Pan']=l+r>1e-12?+((r-l)/(r+l)).toFixed(2):0;}return o;}}

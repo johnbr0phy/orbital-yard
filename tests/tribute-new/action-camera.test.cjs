@@ -58,3 +58,85 @@ test('a paused director holds its composition and never resumes over free flight
     return before===JSON.stringify(cam);
   })()`));
 });
+
+test('staggered arrivals keep the visible vanguard large despite distant late flagships',()=>{
+  for(const [w,h] of [[1440,900],[390,844]]){
+    const b=scene();
+    const shots=b.run(`(()=>{
+      cvs.width=${w};cvs.height=${h};
+      for(const s of ships){s.delay=s.id%4===0?12:.45;s.arr=s.delay<1;if(!s.arr)s.z+=40000;}
+      return [1,4,7].map(now=>{
+        battleTime=now;updateActionCamera(now,1/60);
+        const s=ships[actionCamera.subject],[f,r,u]=camBasis();
+        const xy=cinemaCorners(s,now).map(p=>{
+          const d=V.sub(p,[cam.ex,cam.ey,cam.ez]),z=V.dot(d,f)*Math.tan(.44);
+          return [V.dot(d,r)*cvs.height/(z*cvs.width),V.dot(d,u)/z];
+        });
+        const span=i=>Math.max(...xy.map(q=>q[i]))-Math.min(...xy.map(q=>q[i]));
+        return {size:Math.max(span(0),span(1))*.5,visible:s.arr&&(${visible})(s)};
+      });
+    })()`);
+    for(const shot of shots)assert.ok(shot.visible&&shot.size>.18,JSON.stringify({w,h,shot}));
+  }
+});
+test('active contact takes precedence over an unrelated squad target and expires',()=>{
+  const b=scene();
+  const result=b.run(`(()=>{
+    warT0=-100;battleTime=20;
+    for(const s of ships){s.lastFire=-100;s.hurtT=-100;}
+    ships[2].lastFire=20;ships[2].mark=4;
+    beams.push({from:2,target:7,t0:19.9,life:.6,coherent:true});
+    updateActionCamera(20,1/60);
+    const pair=[actionCamera.subject,actionCamera.partner].sort();
+    const expired=cinemaExchanges(ships,21).size;
+    ships[2].lastHit=5;ships[2].hurtT=21;
+    const attacker=cinemaExchanges(ships,21).get(2).other.id;
+    ships[5].cloaked=true;
+    return {pair,expired,attacker,hidden:cinemaExchanges(ships,21).size,mark:ships[2].mark};
+  })()`);
+  assert.deepEqual(Array.from(result.pair),[2,7]);
+  assert.equal(result.expired,0);assert.equal(result.attacker,5);
+  assert.equal(result.hidden,0);assert.equal(result.mark,4);
+});
+test('long climbing exchanges keep the near hull legible and the distant ship in view',()=>{
+  const b=scene();
+  for(const kind of ['duel','chase'])for(const [w,h] of [[1280,720],[390,844]]){
+    const result=b.run(`(()=>{
+      warT0=-100;battleTime=20;cvs.width=${w};cvs.height=${h};updateActionCamera(20,0);
+      const s=ships[2],t=ships[6];s.slen=60;Object.assign(t,{slen:120,x:1300,y:860,z:500});
+      cinemaStart(actionCamera,{kind:'${kind}',subject:2,partner:6},ships,20);
+      updateActionCamera(20,0);
+      const [f,r,u]=camBasis(),eye=[cam.ex,cam.ey,cam.ez];
+      const x=p=>{const d=V.sub(p,eye);return V.dot(d,r)*cvs.height/(V.dot(d,f)*Math.tan(.44)*cvs.width);};
+      const near=cinemaCorners(s,20).map(x);
+      return {visible:[s,t].every(${visible}),width:(Math.max(...near)-Math.min(...near))*.5,
+        separation:Math.abs(x(cinemaPosition(t,20))-x(cinemaPosition(s,20)))};
+    })()`);
+    assert.ok(result.visible&&result.width>.18&&result.separation>.32,JSON.stringify({kind,w,h,result}));
+  }
+});
+test('a fast crossing retains the pursued ship without whipping around on mobile or desktop',()=>{
+  for(const hz of [30,60])for(const [w,h] of [[1280,720],[390,844]]){
+    const b=scene();
+    const result=b.run(`(()=>{
+      warT0=-100;battleTime=20;cvs.width=${w};cvs.height=${h};
+      const s=ships[2],t=ships[6],dt=1/${hz};
+      Object.assign(s,{x:-600,y:-130,z:0,slen:46});
+      Object.assign(t,{x:600,y:170,z:250,slen:120});
+      updateActionCamera(20,0);
+      cinemaStart(actionCamera,{kind:'chase',subject:s.id,partner:t.id},ships,20);
+      let lost=0,turn=0,previous;
+      for(let i=0;i<${hz}*14/3;i++){
+        battleTime+=dt;s.x+=228*dt;t.x-=216*dt;s.lastFire=t.lastFire=battleTime;
+        updateActionCamera(battleTime,dt);
+        const [f,r,u]=camBasis(),d=V.sub(cinemaPosition(t,battleTime),[cam.ex,cam.ey,cam.ez]);
+        const view=V.dot(f,d)*Math.tan(.44);
+        if(!(${visible})(s)||Math.abs(V.dot(u,d))>view||Math.abs(V.dot(r,d))>view*cvs.width/cvs.height)lost++;
+        if(previous)turn=Math.max(turn,V.len(V.sub(f,previous))/dt);
+        previous=f;
+      }
+      return {lost,turn,kind:actionCamera.kind};
+    })()`);
+    assert.ok(result.lost===0&&result.turn<1.5&&result.kind==='chase',JSON.stringify({hz,w,h,result}));
+  }
+});

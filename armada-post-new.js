@@ -3,7 +3,7 @@
    Scene → RGBA16F target (MSAA renderbuffer when the tier allows, resolved
    by blit) → dual-filter bloom fed only by energy above display white →
    slow auto-exposure that only ever darkens (a capital's death flash blooms
-   and settles; empty space is never pumped up) → ACES filmic curve → per
+   and settles; empty space is never pumped up) → highlight rolloff → per
    star-system grade, vignette and grain → FXAA to the canvas.
 
    The battle's shaders were authored for display values. They still are:
@@ -93,9 +93,12 @@ void main(){
     // First level: decode to linear, keep average luminance in alpha for
     // exposure, pass on only the energy above white (soft knee) for bloom.
     vec3 s=(lin(a.rgb)*4.0+lin(b.rgb)+lin(c.rgb)+lin(d.rgb)+lin(e.rgb))/8.0;
-    float th=1.5,l=luma(s),knee=.5,x=clamp(l-th+knee,0.0,2.0*knee);float soft=x*x/(4.0*knee+1e-4);
-    float w=max(soft,l-th)/max(l,1e-4);
-    o=vec4(min(s*w,vec3(64.0)),log2(l+1e-3));return;
+    // Retain coloured pin lights whose green-weighted luminance alone
+    // would lose them. Limit the halo of coincident bright particles.
+    float l=luma(s),b=mix(l,max(s.r,max(s.g,s.b)),.28);
+    float th=1.12,knee=.48,x=clamp(b-th+knee,0.0,2.0*knee);
+    float w=max(x*x/(4.0*knee),b-th)/max(b,1e-4);
+    o=vec4(s*(w/(1.+.055*b)),log2(l+1e-3));return;
   }
   o=(a*4.0+b+c+d+e)/8.0;
 }`;
@@ -113,11 +116,10 @@ void main(){ivec2 sz=textureSize(uSmall,0);float s=0.0;for(int y=0;y<4;y++)for(i
 precision highp float;in vec2 vUv;uniform sampler2D uScene,uBloom,uLum;
 uniform float uExposure,uBloomK,uVignette,uGrain,uTime,uSat,uCon,uKey,uToScreen,uCurve;uniform vec3 uLift,uGain;uniform vec2 uRes;out vec4 o;
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.0,1.0);}
-// Shoulder of Khronos PBR Neutral without its toe: identity below 0.8 so
-// the authored hulls, rings and dust keep their values; energy above white
-// rolls off smoothly and desaturates toward white like film.
+// A broad neutral shoulder preserves plate contrast on brightly lit decks.
+// Coloured light rolls off more slowly than luminance at the top end.
 vec3 neutral(vec3 c){float peak=max(c.r,max(c.g,c.b));
-  if(peak<.8)return c;float d=.2,np=1.0-d*d/(peak+d-.8);c*=np/peak;float g=1.0-1.0/(.15*(peak-np)+1.0);return mix(c,vec3(np),g);}
+  if(peak<.58)return c;float d=.42,np=1.0-d*d/(peak+d-.58);c*=np/peak;float g=1.0-1.0/(.075*(peak-np)+1.0);return mix(c,vec3(np),g);}
 void main(){
   vec3 c=pow(max(texture(uScene,vUv).rgb,0.0),vec3(2.2));
   c+=texture(uBloom,vUv).rgb*uBloomK;
@@ -139,19 +141,24 @@ void main(){
 }`;
   // FXAA (after Lottes' console variant), luma in alpha from the composite.
   const FXAA = `#version 300 es
-precision highp float;in vec2 vUv;uniform sampler2D uSrc;uniform vec2 uTexel;out vec4 o;
+precision highp float;in vec2 vUv;uniform sampler2D uSrc;uniform vec2 uTexel;uniform float uSharp;out vec4 o;
 void main(){
   vec4 m=texture(uSrc,vUv);float lm=m.a;
   float nw=texture(uSrc,vUv+vec2(-1,-1)*uTexel).a,ne=texture(uSrc,vUv+vec2(1,-1)*uTexel).a,sw=texture(uSrc,vUv+vec2(-1,1)*uTexel).a,se=texture(uSrc,vUv+vec2(1,1)*uTexel).a;
   float lo=min(lm,min(min(nw,ne),min(sw,se))),hi=max(lm,max(max(nw,ne),max(sw,se)));
-  if(hi-lo<max(.0312,hi*.125)){o=vec4(m.rgb,1.0);return;}
+  // Reuse the diagonal neighbourhood to restore some of the contrast
+  // lost to bilinear upscaling. Avoid ringing along hard silhouettes.
+  float detail=clamp(lm-.25*(nw+ne+sw+se),-.055,.055);
+  float crisp=uSharp*smoothstep(.018,.10,hi-lo)*(1.-smoothstep(.18,.50,hi-lo));
+  float gain=1.+detail*crisp/max(.14,lm);
+  if(hi-lo<max(.042,hi*.14)){o=vec4(m.rgb*gain,1.0);return;}
   vec2 dir=vec2(-((nw+ne)-(sw+se)),((nw+sw)-(ne+se)));
   float red=max((nw+ne+sw+se)*.03125,1.0/128.0),inv=1.0/(min(abs(dir.x),abs(dir.y))+red);
   dir=clamp(dir*inv,vec2(-8.0),vec2(8.0))*uTexel;
   vec3 a=.5*(texture(uSrc,vUv+dir*(1.0/3.0-.5)).rgb+texture(uSrc,vUv+dir*(2.0/3.0-.5)).rgb);
   vec3 b=a*.5+.25*(texture(uSrc,vUv-dir*.5).rgb+texture(uSrc,vUv+dir*.5).rgb);
   float lb=dot(b,vec3(.299,.587,.114));
-  o=vec4((lb<lo||lb>hi)?a:b,1.0);
+  o=vec4(mix((lb<lo||lb>hi)?a:b,m.rgb,.14)*gain,1.0);
 }`;
   // Procedural nebula and galactic band behind everything, per system.
   const SKY = `#version 300 es
@@ -210,7 +217,7 @@ void main(){
     };
     const api = {
       floatOk, maxSamples, width: 0, height: 0, scale: 1, error: null,
-      settings: {tier: 'high', exposure: 1.08, bloom: .32, grain: .018, vignette: .28, key: .16, curve: 'neutral'},
+      settings: {tier: 'high', exposure: 1.08, bloom: .31, grain: .012, vignette: .25, key: .16, curve: 'neutral'},
       grade: GRADES[1], sky: {a: [0, 0, 0], b: [0, 0, 0], k: 0, sun: [0, 1, 0], sunCol: [1, 1, 1], seed: 0},
       // Allocate targets at scale × canvas size.
       resize(scale, tier, multisample = true) {
@@ -309,7 +316,9 @@ void main(){
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.bloom[0].t); gl.uniform1i(c.u.uBloom, 1);
         gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, lum[lumI]); gl.uniform1i(c.u.uLum, 2);
         gl.uniform1f(c.u.uExposure, api.settings.curve === 'aces' ? api.settings.exposure * .8 : api.settings.exposure); gl.uniform1f(c.u.uCurve, api.settings.curve === 'aces' ? 1 : 0); gl.uniform1f(c.u.uBloomK, api.settings.bloom);
-        gl.uniform1f(c.u.uKey, api.settings.key);
+        // RGBA8 cannot carry negative log luminance, so retain fixed
+        // exposure on hardware without floating-point colour attachments.
+        gl.uniform1f(c.u.uKey, floatOk ? api.settings.key : 1);
         gl.uniform1f(c.u.uVignette, T.vignette && !extra.reduced ? api.settings.vignette : 0);
         gl.uniform1f(c.u.uGrain, T.grain && !extra.reduced ? api.settings.grain : 0);
         gl.uniform1f(c.u.uTime, time); gl.uniform1f(c.u.uSat, G.sat); gl.uniform1f(c.u.uCon, G.con);
@@ -319,6 +328,7 @@ void main(){
           gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(P.fxaa.p);
           gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.ldr); gl.uniform1i(P.fxaa.u.uSrc, 0);
           gl.uniform2f(P.fxaa.u.uTexel, 1 / S.w, 1 / S.h);
+          gl.uniform1f(P.fxaa.u.uSharp, .20 + (1 - api.scale) * .62);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         }
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null);

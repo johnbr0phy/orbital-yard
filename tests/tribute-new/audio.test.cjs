@@ -28,6 +28,50 @@ test('module loads and every play call is a silent no-op before unlock',()=>{
  assert.equal(ctx.created.comp,1,'graph built once');assert.equal(a.weapon('laser',0,0,-100),true);
 });
 
+test('a blocked mobile context retries within each gesture without recreating the mixer',async()=>{
+ const {ctx,a}=setup(),events=[];
+ ctx.state='suspended';
+ const stop=a.onStateChange(state=>events.push(state));
+ const sources=[],make=ctx.createBufferSource;
+ ctx.createBufferSource=()=>{const s=make();s.start=()=>sources.push(s);return s;};
+ ctx.resume=()=>{
+  ctx.resumed++;
+  if(ctx.resumed===1)return Promise.reject(Error('NotAllowedError'));
+  if(ctx.resumed===2)return new Promise(()=>{}); // Some hosts never settle the first request.
+  return Promise.resolve().then(()=>{ctx.state='running';});
+ };
+ assert.equal(a.state,'locked');assert.equal(a.running,false);
+ a.unlock();assert.equal(sources.length,1,'the gesture primes Web Audio synchronously');
+ assert.equal(sources[0].buffer.length,1);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(a.unlocked,true);assert.equal(a.state,'suspended');assert.equal(a.running,false);
+ assert.equal(a.ui('click'),false);assert.equal(a.shot('pulse',0,0,-10,5,20),false);
+ assert.equal(a.stats().played,0,'blocked playback never queues stale attacks');
+ a.unlock();a.unlock();assert.equal(ctx.resumed,3);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(a.state,'running');assert.equal(a.running,true);
+ assert.equal(a.ui('click'),true);
+ a.unlock();assert.equal(ctx.resumed,3,'ordinary taps leave a running context alone');
+ assert.equal(ctx.created.comp,1);assert.deepEqual(events,['suspended','running']);
+ stop();a.suspend();assert.deepEqual(events,['suspended','running']);
+});
+
+test('mobile interruptions, explicit pause and closed contexts stay distinct',async()=>{
+ const {ctx,a}=setup(),events=[];let changed;
+ ctx.addEventListener=(name,fn)=>{if(name==='statechange')changed=fn;};
+ ctx.state='running';a.onStateChange(state=>events.push(state));a.unlock();
+ ctx.state='interrupted';changed();
+ assert.equal(a.state,'interrupted');assert.equal(a.running,false);
+ assert.equal(a.arrival('warp',0,0,-30,80),false);
+ ctx.state='running';changed();changed();assert.equal(a.running,true);
+ a.setVolume('master',0);a.suspend();ctx.state='suspended';changed();
+ const count=ctx.resumed;a.unlock();assert.equal(ctx.resumed,count);assert.equal(a.state,'paused');
+ a.resume();ctx.state='running';changed();
+ assert.equal(ctx.resumed,count+1);assert.equal(a.volumes().master,0);
+ ctx.state='closed';changed();assert.equal(a.unlock(),false);assert.equal(a.running,false);
+ assert.deepEqual(events,['running','interrupted','running','paused','suspended','running','closed']);
+});
+
 test('voice cap is never exceeded under 500 rapid weapon calls',()=>{
  const {ctx,a}=setup({maxVoices:24});a.unlock();const styles=['laser','phaser','pulse','kinetic','plasma','organic','ion-fire','arc','rail','beam','bogus'];
  for(let i=0;i<500;i++){ctx.currentTime+=.003+(i%7)*.002;a.weapon(styles[i%styles.length],Math.sin(i)*800,Math.cos(i*3)*200,-Math.abs(Math.cos(i))*900);if(i%10===0)a.update(.016);

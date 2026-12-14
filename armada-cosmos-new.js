@@ -73,8 +73,8 @@ vec3 scatter(vec3 ro,vec3 rd,float tmax,out vec3 T,int ns){
   if(uAtmoH<=0.)return vec3(0.);
   float ra=1.+uAtmoH,b=dot(ro,rd),c=dot(ro,ro)-ra*ra,hh=b*b-c;if(hh<0.)return vec3(0.);hh=sqrt(hh);
   float t0=max(-b-hh,0.),t1=min(-b+hh,tmax);if(t1<=t0)return vec3(0.);
-  float hs=uAtmoH*.22,dt=(t1-t0)/float(ns),tau=0.;vec3 sum=vec3(0.);
-  float mu=dot(rd,uSunDir),phase=.55*(1.+mu*mu)+.8*pow(max(mu,0.),22.);
+  float hs=uAtmoH*.175,dt=(t1-t0)/float(ns),tau=0.;vec3 sum=vec3(0.);
+  float mu=dot(rd,uSunDir),phase=.54*(1.+mu*mu)+.62*pow(max(mu,0.),22.);
   for(int i=0;i<12;i++){if(i>=ns)break;
     vec3 p=ro+rd*(t0+(float(i)+.5)*dt);float r=length(p),rho=exp(-max(r-1.,0.)/hs);
     tau+=rho*dt;
@@ -84,7 +84,12 @@ vec3 scatter(vec3 ro,vec3 rd,float tmax,out vec3 T,int ns){
     sum+=exp(-uBeta*(tau+tauS))*rho*dt*sh;
   }
   T=exp(-uBeta*tau);
-  return sum*uBeta*phase*uSunI;
+  // Blend a little secondary scattering into long paths and leave a thin
+  // layer of night air visible where the planet eclipses the star.
+  vec3 light=sum*uBeta;
+  float haze=1.-dot(T,vec3(.333333));
+  vec3 sky=uBeta/max(dot(uBeta,vec3(.333333)),.001);
+  return (mix(light,dot(light,vec3(.333333))*sky,.23*haze)*phase*uSunI)+sky*haze*.019;
 }`;
 /* A sphere drawn as a cap of rings centred under the camera: fine where you
    are, coarse at the horizon, and exactly on the sphere everywhere. */
@@ -103,14 +108,69 @@ void main(){
   // millions of metres a 24-bit depth buffer rounds these triangles to 1.
   gl_Position.z=min(gl_Position.z,gl_Position.w*.9999996);
 }`;
+// Ice and dust around the blue giant. The opacity used for its cast shadow
+// matches the illuminated bands. Resolve fine divisions only above a pixel.
+const RING_PROFILE=`
+const vec3 spinAxis=vec3(.175,.972,-.156);
+float band(float r,float a,float b,float w){
+  return smoothstep(a-w,a+w,r)*(1.-smoothstep(b-w,b+w,r));
+}
+float iceRings(float r,float pixel){
+  float w=max(.001,pixel*.65);
+  float layers=.23*band(r,1.19,1.44,w+.019)+.66*band(r,1.44,1.78,w)
+              +.44*band(r,1.827,2.075,w)+.23*band(r,2.103,2.119,w);
+  layers*=1.-.81*band(r,1.958,1.98,w);
+  float streaks=.07*sin(r*47.)+.05*sin(r*106.)+.057*sin(r*179.);
+  streaks+=.11*sin(387.*r)*exp(-pixel*122.)+.09*sin(801.*r)*exp(-pixel*310.);
+  return layers*(.91+streaks*exp(-pixel*38.));
+}`;
+const RING_VS=`#version 300 es
+uniform mat4 uVP;uniform vec3 uRel;uniform float uR;
+out vec3 vPoint;
+${RING_PROFILE}
+void main(){
+  float a=float(gl_VertexID>>1)*.024543693;
+  vec3 x=normalize(cross(spinAxis,vec3(0.,0.,1.))),z=normalize(cross(spinAxis,x));
+  vPoint=(x*cos(a)+z*sin(a))*(1.13+1.04*float(gl_VertexID&1));
+  gl_Position=uVP*vec4(uRel+vPoint*uR,1.);
+}`;
+const RING_FS=`#version 300 es
+precision highp float;
+in vec3 vPoint;uniform vec3 uEyeR,uSunDir,uSunCol;
+out vec4 o;
+${RING_PROFILE}
+void main(){
+  float r=length(vPoint),pixel=fwidth(r);
+  vec3 sight=normalize(vPoint-uEyeR);
+  // Far depth is quantized in orbital views. Intersect the actual sphere
+  // to hide the rear arc, including when flying underneath the rings.
+  if(dot(uEyeR,sight)<0.&&dot(vPoint,sight)>0.&&length(cross(vPoint,sight))<1.)discard;
+  float opacity=iceRings(r,pixel);
+  float incidence=abs(dot(sight,spinAxis));
+  opacity=(1.-exp(-opacity/max(.12,incidence)))*smoothstep(.002,.04,incidence);
+  float eclipse=step(dot(vPoint,uSunDir),0.)*(1.-smoothstep(.95,1.06,length(cross(vPoint,uSunDir))));
+  vec3 frost=mix(vec3(.51,.61,.77),vec3(.92,.87,.73),smoothstep(1.3,2.14,r));
+  float sunlight=.54+.38*abs(dot(spinAxis,uSunDir));
+  vec3 lit=frost*(.092+uSunCol*sunlight*(1.-.96*eclipse));
+  o=vec4(lit*opacity,opacity);
+}`;
 const PLANET_FS=`#version 300 es
 precision highp float;
 in vec3 vDir;in vec3 vRel;in vec3 vOff;
 uniform vec3 uSunCol,uSea,uL1,uL2,uL3,uIce,uCloudC,uGlow,uCityCol,uEyeR,uCE,uCN,uCityO;
 uniform vec4 uP1,uP2,uP3,uCity[16];
 uniform int uNC,uNear;uniform float uCityCore[16];uniform sampler2D uGroundMap;uniform float uR,uOct;
+uniform sampler2D uWeather;
 out vec4 o;
-${NOISE}${ATMO}
+${NOISE}${ATMO}${RING_PROFILE}
+// Tri-planar mapping keeps both poles as detailed as the equator. The
+// battle is over the north pole, so avoid side projections near the cap.
+vec4 mantle(vec3 p,vec3 w){
+  vec4 polar=texture(uWeather,p.xz);
+  vec3 dx=dFdx(p),dy=dFdy(p);
+  if(w.y>.999)return polar;
+  return polar*w.y+textureGrad(uWeather,p.yz,dx.yz,dy.yz)*w.x+textureGrad(uWeather,p.xy,dx.xy,dy.xy)*w.z;
+}
 float ridged(vec3 p){float s=0.,a=.5;for(int i=0;i<4;i++){float n=1.-abs(2.*noise3(p)-1.);s+=a*n*n;p=p*2.1+vec3(7.3,1.7,4.1);a*=.5;}return s;}
 float line(vec2 p,float B,float w){
   vec2 g=abs(fract(p/B+.5)-.5)*B;float fw=max(length(fwidth(p)),1e-3),d=min(g.x,g.y);
@@ -119,19 +179,48 @@ float line(vec2 p,float B,float w){
 }
 void main(){
   vec3 q=normalize(vDir),L=uSunDir,col,emis=vec3(0.);float seed=uP2.w,mu=dot(q,L),altR=uP3.w;
+  vec3 E=normalize(-vRel),w=q*q;w*=w;w*=w;w/=w.x+w.y+w.z;
+  float facing=clamp(dot(q,E),0.,1.);
   int oc=int(uOct);
   if(uP2.z>.5){
-    float n=fbm(q*vec3(2.,7.,2.)+seed,4);
-    float b=.5+.5*sin(q.y*(18.+seed*.2)+(n-.5)*5.),b2=.5+.5*sin(q.y*47.+n*9.+seed);
-    col=mix(uSea,uL1,b);col=mix(col,uL2,b2*.45);col=mix(col,uL3,smoothstep(.55,.75,fbm(q*vec3(5.,16.,5.)+seed*2.,4))*.5);
-    float storm=smoothstep(.2,.0,length((q-normalize(vec3(.6,-.35,.7)))*vec3(1.,2.2,1.)));col=mix(col,uL3*1.1,storm*.7);
-    float day=smoothstep(-.12,.35,mu);col*=uSunCol*(.015+day*max(mu,0.)*1.05+day*.06);
+    // Jet streams on an oblique axis. A counter-rotating oval turns
+    // adjacent layers around its eye, carrying the fine bands with it.
+    vec3 axis=normalize(spinAxis);
+    vec3 centre=normalize(uSea.r>uSea.b?vec3(.84,-.38,-.49):vec3(-.08,-.45,.89));
+    vec3 east=normalize(cross(axis,centre)),north=cross(centre,east);
+    vec2 xy=vec2(dot(q,east),dot(q,north)*1.98);
+    float radius=length(xy),storm=(1.-smoothstep(.08,.31,radius))*step(0.,dot(q,centre));
+    float twist=storm*(2.99+.12*sin(radius*28.));
+    vec2 whirl=mat2(cos(twist),sin(twist),-sin(twist),cos(twist))*xy-xy;
+    vec3 v=q+east*whirl.x+north*whirl.y*.505;
+    vec4 curl=mantle(v*vec3(.8,1.68,.8)+seed,w);
+    float lat=dot(v,axis)+.072*(curl.r-.5)+.024*(curl.a-.5);
+    vec4 deck=mantle(v*2.8+axis*(lat*3.+curl.g*.16)+seed*.61,w);
+    float t=lat+.013*(deck.a-.5)+.021*(deck.g-.5);
+    float band=.47+.24*sin(t*19.+seed)+.19*sin(t*39.+curl.b)+.14*sin(t*72.+seed*.4);
+    float wisps=.5+.28*sin(t*132.+deck.g*3.)+.14*sin(t*239.+deck.a)+.33*(deck.b-.5);
+    col=mix(uSea*.76,uL1,smoothstep(.06,.56,band));
+    col=mix(col,uL2,smoothstep(.23,.9,band+.16*(wisps-.5)));
+    col=mix(col,uL3,smoothstep(.63,.93,band*.58+wisps*.42+deck.a*.12));
+    col*=.72+.28*wisps+.21*curl.a;
+    col=mix(col,uSea*.6,storm*(1.-smoothstep(.04,.17,radius))*.79);
+    float day=smoothstep(-.13,.28,mu);
+    col*=uSunCol*day*(.125+.92*pow(max(mu,0.),.75))*(.52+.48*facing);
+    if(uSea.b>uSea.r){
+      float angle=dot(axis,L);
+      float t=-dot(axis,q)*sign(angle)/max(abs(angle),.001);
+      float r=length(q+L*t);
+      col*=1.-.83*iceRings(r,max(.013,fwidth(r)))*step(0.,t);
+    }
+    col+=vec3(.027,.038,.072)*(.57+.7*wisps)*(1.-day);
   }else{
     float px=length(fwidth(q));
     float c0=fbm(q*1.7+seed,oc),rd=ridged(q*5.+seed*1.7);
-    float sea=uP1.x,f1=1.-smoothstep(.2,.55,px*400.),f2=1.-smoothstep(.2,.55,px*3400.);
-    float d1=f1>0.?(fbm(q*48.+seed,4)-.5)*f1:0.,d2=f2>0.?(fbm(q*420.+seed,4)-.5)*f2:0.;
-    float h=c0*.84+(rd-.3)*.16*smoothstep(sea-.08,sea+.10,c0)+d1*.035+d2*.006;
+    float sea=uP1.x;
+    vec4 strata=mantle(q*4.2+seed*.29,w);
+    vec4 rock=mantle(q*24.+(strata.rbg-.5)*.065+seed,w);
+    float d1=strata.r-.5,d2=rock.b-.5;
+    float h=c0*.84+(rd-.3)*.16*smoothstep(sea-.08,sea+.10,c0)+d1*.073+d2*.024+(strata.a-.5)*.026;
     float urban=0.,reach=0.;int ci=-1;vec3 cd=vec3(0.,1.,0.);
     for(int i=0;i<16;i++){if(i>=uNC)break;vec3 c=uCity[i].xyz;float d=length(q-c);
       if(d>=uCity[i].w*2.6)continue;
@@ -142,10 +231,12 @@ void main(){
     float sprawl=uP2.x*land*smoothstep(.42,.6,noise3(q*11.+seed*2.3)+uP2.x*.25),civ=max(urban,sprawl);
     float e=clamp((landH-sea)/max(1.-sea,.05),0.,1.);
     vec3 ground=mix(uL1,uL2,smoothstep(.02,.40,e+d1*.3));ground=mix(ground,uL3,clamp(smoothstep(.45,.8,e)+smoothstep(.45,.8,rd)*.45,0.,1.));
-    ground*=.84+.32*fbm(q*3.3+seed*5.,3);
+    ground*=.55+.40*strata.b+.34*rock.r+.22*strata.a;
     float lat=abs(dot(q,vec3(.8,0.,.6)));
     float ice=clamp(smoothstep(1.-uP1.y*.42,1.07-uP1.y*.42,lat+(c0-.5)*.25)+smoothstep(.8,.95,e)*uP1.y,0.,1.)*(1.-urban);
-    vec3 water=uSea*(.7+.6*smoothstep(sea-.22,sea,h));
+    float shelf=smoothstep(sea-.064,sea,h);
+    vec3 water=uSea*(.7+.31*smoothstep(sea-.22,sea,h)+.21*strata.a);
+    water+=uSea.gbr*vec3(.07,.42,.21)*shelf*(.46+strata.g);
     col=mix(water,ground,land);col=mix(col,uIce,ice);
     // Local metres keep the street plan fixed as the camera descends.
     float cityL=0.;vec3 districtLights=uCityCol;
@@ -195,30 +286,44 @@ void main(){
         .25*quay*neighbourhood+.30*viaduct)+suburbs*(1.-urban)*(.09+.48*occupied*neighbourhood+.60*avenue);
       districtLights=mix(uCityCol,vec3(.58,.80,1.),.32*neighbourhood);
     }
-    float vein=1.-abs(2.*noise3(q*95.+seed)-1.),block=noise3(q*330.+seed);
-    col=mix(col,mix(uL2*(.72+.38*block),uL1*.68,smoothstep(.89,.98,vein)),sprawl*(1.-urban)*.67);
+    float vein=1.-abs(2.*strata.g-1.),block=rock.a;
+    col=mix(col,mix(uL2*(.54+.67*block),uL1*.58,smoothstep(.89,.98,vein)),sprawl*(1.-urban)*.67);
     // relief
-    float bh=landH*land*uP1.w;vec3 dpx=dFdx(q),dpy=dFdy(q);float dhx=dFdx(bh),dhy=dFdy(bh);
+    float bh=max(landH-sea,0.)*uP1.w;vec3 dpx=dFdx(q),dpy=dFdy(q);float dhx=dFdx(bh),dhy=dFdy(bh);
     vec3 r1=cross(dpy,q),r2=cross(q,dpx);float det=dot(dpx,r1);
-    vec3 N=normalize(abs(det)*q-.11*sign(det)*(dhx*r1+dhy*r2));
-    // weather, gone once the camera is under it
-    float cfade=smoothstep(.006,.05,altR),cl=0.,csh=0.;
+    vec3 N=normalize(abs(det)*q-.036*sign(det)*(dhx*r1+dhy*r2));
+    // Intersect a cloud shell in front of the surface. Its shadows sample
+    // toward the star instead of the viewer. Fade out beneath the clouds.
+    float cfade=smoothstep(.006,.037,altR),cl=0.,csh=0.,rim=0.;
     if(uP1.z>0.&&cfade>0.){
-      vec3 cq=q*3.4+vec3(seed,uP3.z*.0015,0.);cq+=(noise3(cq*1.7+5.)-.5)*.7;
-      float th=.78-uP1.z*.42;
-      cl=smoothstep(th,th+.16,fbm(cq,oc))*cfade;csh=smoothstep(th,th+.16,fbm(cq+L*.03,3))*cfade;
+      vec3 layer=(q+E*(sqrt(facing*facing+.01103)-facing))/1.0055;
+      vec3 offset=vec3(seed,seed*.9,uP3.z*.00024);
+      vec4 flow=mantle(layer*.69+offset,w);
+      vec3 shear=vec3(flow.g-.5,flow.r-.5,flow.b-.5)*.071;
+      vec4 cloud=mantle(layer*1.27+shear+offset,w);
+      vec4 cirrus=mantle(layer*5.9+shear*4.+cloud.gbr*.067+offset,w);
+      float th=.69-uP1.z*.39;
+      float field=.42*cloud.r+.17*cloud.a+.17*flow.g+.13*cirrus.b+.11*cirrus.a;
+      cl=(.87*smoothstep(th-.045,th+.16,field)+.13*smoothstep(.36,.76,cirrus.r+cloud.a*.22))*cfade;
+      vec3 shadow=normalize(q+L*(.0055/max(mu,.16)));
+      vec4 below=mantle(shadow*1.27+shear+offset,w);
+      csh=smoothstep(th-.08,th+.17,.61*below.r+.23*below.a+.16*flow.g)*cfade;
+      rim=clamp((cloud.b-.48)*.6+cirrus.a*.65+field*.45,0.,1.);
     }
     float day=smoothstep(-.05,.2,mu),diff=(1.-exp(-2.6*max(dot(N,L),0.)))*day;
     vec3 amb=uBeta/max(uBeta.b+uBeta.r+uBeta.g,1e-3)*.22*day+.010;
     vec3 lit=col*(uSunCol*diff*(1.-csh*.55)*1.15+amb);
-    vec3 E=normalize(-vRel);float spec=pow(max(dot(reflect(-L,N),E),0.),90.)*(1.-land)*(1.-ice)*day;
-    lit+=uSunCol*spec*.9*(1.-cl);
-    lit=mix(lit,uCloudC*(uSunCol*max(mu*.9+.1,0.)*day+amb*1.5),cl*.92);
+    float spec=pow(max(dot(reflect(-L,q),E),0.),84.)*(1.-land)*(1.-ice)*day;
+    lit+=uSunCol*spec*(.17+.64*rock.a+.24*strata.b)*(1.-cl);
+    float dawn=smoothstep(-.16,.28,mu);
+    vec3 cloudLight=uSunCol*(max(mu,0.)*.57+.44)*dawn+amb*.9+vec3(.032,.046,.078)*(1.-dawn);
+    lit=mix(lit,uCloudC*cloudLight*(.62+.62*rim),cl);
     // the lights come on at dusk and own the night
     float nf=1.-smoothstep(-.10,.32,mu);
     float sA=1.-smoothstep(.2,.55,px*420.);
-    float clusters=mix(.36,smoothstep(.37,.82,noise3(q*420.+seed)),sA);
-    float sprawlL=sprawl*(1.-urban)*(.05+.22*clusters+.10*smoothstep(.91,.99,vein));
+    float clusters=mix(.22,smoothstep(.38,.78,rock.a),sA);
+    float district=smoothstep(.31,.72,.58*strata.r+.42*strata.b);
+    float sprawlL=sprawl*(1.-urban)*(.026+district*(.055+.48*clusters)+.18*smoothstep(.94,.99,vein)*rock.g);
     emis=districtLights*cityL*(.42+nf)+uCityCol*sprawlL*nf;
     float seam=0.;
     if(uP2.y>0.){float gn=ridged(q*4.+seed*3.);seam=pow(smoothstep(.5,.82,gn),2.)*uP2.y*smoothstep(.35,.6,noise3(q*2.3+seed*7.))*(1.-urban)+(1.-land)*.16*uP2.y*step(.7,sea);}
@@ -291,6 +396,9 @@ void main(){
   clouds+=mix(vec3(.44,.55,.78),vec3(.95,.65,.37),flow.r)*knots*(stream*.44+core*.49);
   lit+=(clouds+spiral/(.62+backlight)*(.035+.09*fine.b))*(1.-.77*dustLane);
   vec3 deep=vec3(.009,.023,.057)+uOuter*.075;
+  // Keep the fleet legible in front of the bright sections of the arm.
+  float luminance=dot(lit,vec3(.2126,.7152,.0722));
+  lit*=.88/(1.+luminance*.97);
   lit=mix(deep,lit+deep,1.-smoothstep(.68,1.,abs(d.y)));
   // Veiling glare and a warm forward-scattering lobe near the local sun.
   float angle=length(d-uSun);
@@ -424,6 +532,7 @@ function capMesh(rings,sectors){
 function build(){
   P.planet=program(CAP_VS,PLANET_FS);P.sun=program(CAP_VS,SUN_FS);P.sky=program(SKY_VS,SKY_FS);
   P.sprite=program(SPRITE_VS,SPRITE_FS);P.city=program(CITY_VS,CITY_FS);
+  P.ring=program(RING_VS,RING_FS);
   weather=weatherMap();
   {
     P.dustCopy=program(SKY_VS,DUST_FS);
@@ -737,7 +846,7 @@ function cityLight(s){
 }
 function drawPlanet(m,body,s,rel,wall,centre,view){
   const p=P.planet,b=body.biome,sunDir=norm(sub(s.pos,centre));
-  gl.useProgram(p.p);
+  gl.useProgram(p.p);bindWeather(p);
   const c=capUniforms(p,m,rel,body.R);atmoUniforms(p,body,sunDir,s.sunCol);
   gl.uniform3fv(p.u.uSunCol,s.sunCol);gl.uniform3fv(p.u.uSea,b.sea);gl.uniform3fv(p.u.uL1,b.l1);gl.uniform3fv(p.u.uL2,b.l2);gl.uniform3fv(p.u.uL3,b.l3);
   gl.uniform3fv(p.u.uIce,b.ice);gl.uniform3fv(p.u.uCloudC,b.cloud);gl.uniform3fv(p.u.uGlow,b.glow);
@@ -769,6 +878,16 @@ function drawPlanet(m,body,s,rel,wall,centre,view){
 function drawSun(m,s,rel,wall){
   const p=P.sun;gl.useProgram(p.p);const c=capUniforms(p,m,rel,s.sunR);gl.uniform3fv(p.u.uCol,s.sunCol);gl.uniform1f(p.u.uT,wall);
   gl.bindVertexArray(c.grid.vao);gl.drawElements(gl.TRIANGLES,c.grid.n,gl.UNSIGNED_INT,0);
+}
+function drawRings(m,v){
+  const p=P.ring,u=p.u;
+  gl.useProgram(p.p);gl.bindVertexArray(null);
+  gl.uniformMatrix4fv(u.uVP,false,m);gl.uniform3fv(u.uRel,v.rel);gl.uniform1f(u.uR,v.R);
+  gl.uniform3fv(u.uEyeR,mul(v.rel,-1/v.R));
+  gl.uniform3fv(u.uSunDir,norm(sub(v.s.pos,v.c)));gl.uniform3fv(u.uSunCol,v.s.sunCol);
+  gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,514);
+  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
 }
 // The homeworld's sun is fixed. Bake the visible buildings' shadows and roof
 // footprints once, so a city retains relief after the small meshes disappear.
@@ -859,9 +978,10 @@ function drawOpaque(m,wall){guard(()=>{
       const rel=sub(pos,e),d=len(rel);
       if(R/d<=.0016||d<=R)return;
       // Keep the atmosphere if it alone intersects the view (including from within).
-      const bound=kind==="planet"&&body.biome.atmoK>0?R*(1+U.ATMO):R;
+      const rings=kind==="planet"&&body.biome.gas&&body.biome.sea[2]>body.biome.sea[0];
+      const bound=rings?R*2.17:kind==="planet"&&body.biome.atmoK>0?R*(1+U.ATMO):R;
       if(!sphereInView(view,rel,bound))return;
-      visible.push({kind,body,s,rel,d,R,c:pos});
+      visible.push({kind,body,s,rel,d,R,c:pos,rings});
     };
     add1("sun",s,s.pos,s.sunR);add1("planet",s,s.planet,s.R);for(const x of s.extras)add1("planet",x,x.pos,x.R);
   }
@@ -870,6 +990,7 @@ function drawOpaque(m,wall){guard(()=>{
   for(const v of visible){
     if(v.kind==="sun"){drawSun(m,v.s,v.rel,wall);continue;}
     drawPlanet(m,v.body,v.s,v.rel,wall,v.c,view);
+    if(v.rings)drawRings(m,v);
     if(v.body===v.s)homeworldDraws++;
   }
   if(near&&nearAlt<near.R*.5)drawCities(m,near,e,wall,view);
@@ -903,8 +1024,8 @@ function drawTransparent(m){guard(()=>{
 function load(){try{const o=JSON.parse(localStorage.getItem("tributeCosmos1")||"null");if(o&&Array.isArray(o.owners)&&o.owners.length===U.WORLDS.length&&o.owners.every(v=>v>=0&&v<U.WORLDS.length))owners=o.owners;}catch(e){}}
 function save(){try{localStorage.setItem("tributeCosmos1",JSON.stringify({owners}));}catch(e){}}
 // The engine asks where this war is. Every war is over somebody's homeworld.
-function siteFor(attacker,defender){
-  site=U.siteFor(owners,attacker,defender,pending);pending=null;
+function siteFor(attacker,defender,replaySite){
+  site=U.siteFor(owners,attacker,defender,replaySite??pending);pending=null;
   origin=G.systems[site].site.slice();site0=site;resultFor=-1;anim=null;lastEye=null;galaxyView=false;resetExploring();
   return U.engineSystem(site,H.sceneR,window.ArmadaSystems&&window.ArmadaSystems.battlefield);
 }
@@ -1128,6 +1249,7 @@ function init(host){
   return api;
 }
 const api={init,siteFor,update,flyStep,wheelScale,cameraMove,cruiseCap,drawSky,drawOpaque,drawTransparent,onWinner,key,jump,showGalaxy,invade,descend,dismissPanel,
+  get weatherMap(){return weather;},
   get driving(){return !!anim;},get owners(){return owners.slice();},get site(){return site0;},get near(){return near;},
   finish(){for(let i=0;i<200&&anim;i++){locate();stepAnim(.1);}flash=0;warp=0;},
   debug(){return {near:near&&near.name,nearAlt,speed,warp,broken,ok,homeworldDraws,site:site0,origin,anim:anim&&anim.kind};}};
