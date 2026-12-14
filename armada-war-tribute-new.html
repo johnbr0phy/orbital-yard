@@ -23007,7 +23007,7 @@ void main(){
       stretch=w==1?.42:1.55;
       light*=sin(q*pi)*(wind?.43:.91)*(1.-quiet);
     }else if(part==12){
-      r*=w==5?1.36:1.;
+      r*=w==5?1.04:1.;
       light*=wind?.64+1.18*charge:1.18+.77*exp(-age*7.);
     }else light*=wind?.8:1.48;
     float x=t*2.-1.;
@@ -23080,9 +23080,11 @@ function drawAncientColumns(now,planes,m,eye,post){
   for(const b of beams){
     const w=b.foColumn??b.foWindup;
     if(!columnColours[w]||now<b.t0||now-b.t0>=(b.life??.17))continue;
-    const old=b.foColumn!=null?-1:activeColumns.findIndex(q=>q.foId===b.foId&&q.foId!=null);
+    // A replay sample can straddle the release tick. A live discharge
+    // supersedes its old lock in either order, never another discharge.
+    const old=b.foId==null?-1:activeColumns.findIndex(q=>q.foId===b.foId&&(b.foColumn==null||q.foColumn==null));
     if(old<0)activeColumns.push(b);
-    else if(activeColumns[old].foColumn==null&&activeColumns[old].t0<b.t0)activeColumns[old]=b;
+    else if(activeColumns[old].foColumn==null&&(b.foColumn!=null||activeColumns[old].t0<b.t0))activeColumns[old]=b;
   }
   if(!activeColumns.length)return;
   const compact=modestBlasts(),limit=compact?6:12,scale=2*Math.tan(.44)/Math.max(1,rtH);
@@ -23098,10 +23100,10 @@ function drawAncientColumns(now,planes,m,eye,post){
     const width=wind?columnWidths[w]:Math.max(30,b.wid||0);
     const radius=Math.min(len*.047,Math.max(pixel*2.5,.51*width+.0029*len));
     if(!sphereVis(planes,mx,my,mz,.5*len+radius*10))continue;
-    const age=now-b.t0,charge=b.foDuration||FO_WEAPONS[w][2];
-    const p=wind?Math.min(1,(b.progress||0)+age/charge):1;
+    const age=now-b.t0,charge=FO_WEAPONS[w][2];
+    const p=wind?Math.min(1,(b.progress||0)+age/(b.foDuration||charge)):1;
     const phase=wind?0:Math.min(1,age/(b.life??.17));
-    const gain=wind?.19+.73*p:Math.min(1,(1-phase)*4.2)*(b.foSatellite?.63:1);
+    const gain=wind?.19+.73*p:Math.min(1,(1-phase)*4.2)*(b.foSatellite?.63:1)*(w===5?.83:1);
     // Rotate from +Y into the firing axis. Tracking across the horizon
     // must not flip the winding filaments when the dominant axis changes.
     const f=[x/len,y/len,z/len],h=f[0]/Math.max(1e-10,1+f[1]);
@@ -23663,7 +23665,15 @@ function foBusy(s,now){
   for(const a of ships){
     if(a===s||a.side!==s.side||a.dead||a.jumped||a.abandoned||a.id===pilotId)continue;
     if(a.foEvent&&now-a.foEvent.at<(s.foCharge?(a.foEvent.clearance??2.65):.5))return true;
-    if(!a.foCharge)continue;
+    // A ship ready for another salvo yields to a wingmate that has been
+    // waiting longer with prey in reach, regardless of array order.
+    if(!a.foCharge){
+      if(!s.foCharge&&s.foEvent&&a.foCool<=0&&(a.foEvent?.at??-Infinity)<s.foEvent.at){
+        const t=ships[a.foFlight?.target];
+        if(foExposed(a,t)&&foReach(a,t)<=FO_REACH)return true;
+      }
+      continue;
+    }
     if(!s.foCharge){if(++painting>=2)return true;}
     else if(a.foCharge.at<s.foCharge.at||a.foCharge.at===s.foCharge.at&&a.id<s.id)return true;
   }
@@ -24991,7 +25001,10 @@ function simStep(now,dt){
     if(s.dead||!s.vao)continue;
     /* the cloak: a hunter who has held her fire for four seconds slips
        off every scope — the first shot burns it away */
-    s.cloaked=!!((s.canCloak||(RACE_DEFS[s.race].cloak&&!s.hulls))&&
+    // Dark Knife can stalk under cloak, but the final surge lights up
+    // the hull in time for the victim to see the blade coming.
+    const emerging=s.foCharge&&now>=s.foCharge.at+(s.foCharge.duration||1.7)-1.55;
+    s.cloaked=!!(!emerging&&(s.canCloak||(RACE_DEFS[s.race].cloak&&!s.hulls))&&
       now-(s.lastFire||-9)>4&&!(s.cutUntil&&now<s.cutUntil));
     if(s.cloaked)s.cloakAmt=Math.min(1,(s.cloakAmt||0)+dt*2.6);
     else s.cloakAmt=Math.max(0,(s.cloakAmt||0)-dt*5.0);
@@ -26644,7 +26657,7 @@ function cinemaAncient(a,now){
     const target=ships[charge?.target??event?.target??flight?.target];
     if(!target||target.side===s.side||!event&&(target.dead||target.cloaked||!target.arr||!target.vao||target.reliefPending))continue;
     const recent=a.history.some(h=>h.id===s.id&&a.clock-h.at<16);
-    const score=(charge?14+Math.min(3,now-charge.at):event?8-3*(now-event.at):
+    const score=(charge?14+Math.min(6,now-charge.at):event?8-3*(now-event.at):
       flight.phase==='surge'?6:flight.phase==='feint'?5:4)
       +Math.min(1,target.slen/800)-(charge?0:s.id===a.subject?4:recent?2:0);
     if(score>high){best={kind:'capital',subject:s.id,partner:target.id};high=score;}
@@ -26697,6 +26710,31 @@ function cinemaAncientLayout(a,now,dt,reset=false){
   const dx=(frame.left+frame.edge)*.5*(1-push),dy=(frame.below+frame.high)*.5*(1-push);
   const focus=V.add(q,V.add(V.mul(right,dx),V.mul(up,dy))),eye=V.add(focus,V.mul(out,range));
   return {eye,focus,far:range+V.len(d)+3*Math.max(s.slen,t.slen,radius)};
+}
+function cinemaAncientCover(a,layout,live,now,hunter,target,hit){
+  let cost=cinemaObstructed(a,layout.eye,layout.focus,live,now)?40:0;
+  const start=foMuz(hunter,now),end=hit?.point||cinemaPosition(target,now);
+  // A warm beam disappears against the glowing cities on the night side.
+  // Prefer a dark background when the ship and its target are both clear.
+  const w=hunter.fo??hunter.meta.fo;
+  if(w===1||w===5){
+    const sight=V.norm(V.sub(V.lerp(start,end,.5),layout.eye));
+    for(const world of worldBodies){
+      const d=V.sub(world.center,layout.eye),along=V.dot(d,sight);
+      if(along>0&&V.dot(d,d)-along*along<world.radius*world.radius){
+        cost+=12;break;
+      }
+    }
+  }
+  if(!fieldBodies.length)return cost;
+  const lead=hit?0:Math.max(0,Math.min(1.4,(hunter.foCharge?.at??now)+(hunter.foCharge?.duration??0)-now));
+  const moveA=V.mul(trafficVelocity(hunter),lead),moveB=V.mul(trafficVelocity(target),lead);
+  for(let i=0;i<=8;i++){
+    const p=V.lerp(start,end,i/8);
+    if(fieldHit(layout.eye,p)<1)cost+=2;
+    if(lead&&fieldHit(layout.eye,V.add(p,V.lerp(moveA,moveB,i/8)))<1)cost++;
+  }
+  return cost;
 }
 function updateActionCamera(now,dt){
   if(!Number.isFinite(warT0))return;
@@ -26752,13 +26790,18 @@ function updateActionCamera(now,dt){
     const reverse=a.ancientCuts%3!==0;
     const shot=a.ancient={index:a.index,reverse,hit,victim:cinemaCorners(target,now)};
     const lift=(hunter.y>target.y?1:-1)*(reverse?1:-1);
-    let layout;
-    for(const [x,y] of [[1,1],[-1,1],[1,-1],[-1,-1]]){
+    // An asteroid can mask the middle of a discharge even with both hulls
+    // in view. Pick the clearest side at the cut, then hold it as they fly.
+    let best=Infinity,choice;
+    for(const [x,y] of [[1,1],[-1,1],[1,-1],[-1,-1],[1.52,.78],[-1.52,.78]]){
       shot.flank=a.travel*x;shot.lift=lift*y;
-      layout=cinemaAncientLayout(a,now,0,true);
-      if(!cinemaObstructed(a,layout.eye,layout.focus,live,now))break;
+      const layout=cinemaAncientLayout(a,now,0,true);
+      const cost=cinemaAncientCover(a,layout,live,now,hunter,target,hit);
+      if(cost<best){best=cost;choice=[shot.flank,shot.lift];}
+      if(!cost)break;
     }
-    cinemaShow(layout);return;
+    [shot.flank,shot.lift]=choice;
+    cinemaShow(cinemaAncientLayout(a,now,0,true));return;
   }
   // Hold a destruction, then follow a surviving opponent out of the debris.
   const closeChase=a.kind==='chase'&&s&&partner?.dead&&
@@ -28154,11 +28197,21 @@ function broadcastTick(now,dt){
   retireMeshes(now,false);
 }
 // Weapon segments for replay: [ax,ay,az,bx,by,bz,race,kind]; kind 0 bolt, 1 beam, 2 round, 3 ion.
+// Kinds 4 (column), 5 (satellite) and 6 (windup) each include one more
+// eight-float record. Both records count against the same snapshot cap.
 const segScratch=[];
 function replaySegments(){
-  segScratch.length=0;let n=0;
-  for(const b of beams){if(n>=600)break;if(b.spark||!b.a||!b.b)continue;segScratch.push([b.a[0],b.a[1],b.a[2],b.b[0],b.b[1],b.b[2],b.race??0,b.ion?3:b.coherent?1:0]);n++;}
-  for(const t of tracers){if(n>=700)break;segScratch.push([t.x,t.y,t.z,t.x-t.vx*.035,t.y-t.vy*.035,t.z-t.vz*.035,t.race??0,2]);n++;}
+  segScratch.length=0;
+  for(const b of beams){
+    if(segScratch.length>=600)break;
+    if(b.spark||!b.a||!b.b)continue;
+    const w=b.foColumn??b.foWindup;
+    const kind=w==null?(b.ion?3:b.coherent?1:0):b.foWindup!=null?6:b.foSatellite?5:4;
+    if(w!=null&&(segScratch.length===599||!Number.isFinite(b.t0)))continue;
+    segScratch.push([b.a[0],b.a[1],b.a[2],b.b[0],b.b[1],b.b[2],b.race??0,kind]);
+    if(w!=null)segScratch.push([w,b.foId??-1,b.t0,b.life,b.wid,b.progress||0,b.foDuration||0,b.foLock??-1]);
+  }
+  for(const t of tracers){if(segScratch.length>=700)break;segScratch.push([t.x,t.y,t.z,t.x-t.vx*.035,t.y-t.vy*.035,t.z-t.vz*.035,t.race??0,2]);}
   return segScratch;
 }
 // A dead hull's mesh lives on for the replay window (and while a highlight holds it).
@@ -28327,7 +28380,19 @@ function replayApply(){
     if(kind===2)ft.push({x:a[0],y:a[1],z:a[2],vx:(a[0]-b[0])/.035,vy:(a[1]-b[1])/.035,vz:(a[2]-b[2])/.035,race,t0:r.t-1});
     else if(kind===1)fb.push({a,b,race,coherent:true,t0:r.t,life:1,wid:3});
     else if(kind===3)fb.push({a,b,race,ion:true,t0:r.t-.3,wid:30});
-    else fb.push({a,b,race,t0:r.t});
+    else if(kind>=4&&kind<=6){
+      if(++i>=segs.n)break;
+      const d=segs.data,j=o+8,w=d[j];
+      const beam={a,b,race,coherent:true,ancient:true,quiet:true,col:FO_WEAPONS[w][1],
+        foId:d[j+1],t0:d[j+2],life:d[j+3],wid:d[j+4]};
+      if(kind===6){
+        // The recorder samples at 10 Hz. Keep the newest lock until the
+        // next sample even if its live 170 ms refresh interval expires.
+        beam.foWindup=w;beam.progress=d[j+5];beam.foDuration=d[j+6];beam.foLock=d[j+7];
+        beam.life=Math.max(beam.life,r.t-beam.t0+.001);
+      }else{beam.foColumn=w;beam.foSatellite=kind===5;}
+      fb.push(beam);
+    }else fb.push({a,b,race,t0:r.t});
   }
   beams=fb;tracers=ft;missiles=[];plasmas=[];mines=[];
   const fl=r.clip?r.clip.meta.flashes:bc.flashLog;flashes=fl.filter(f=>f.t0<=r.t&&r.t-f.t0<effectLife(f.c));
@@ -28345,6 +28410,13 @@ function replayApply(){
     s.x=replayOut[0];s.y=replayOut[1];s.z=replayOut[2];s.yaw=replayOut[3];s.roll=replayOut[4];s.pitch=replayOut[5];s.bodyQ=ArmadaBattleAI.Attitude.fromAngles(s.yaw,s.pitch,s.roll);
     s.dead=false;s.hurtT=-9;s.brUntil=0;s.cloakAmt=0;
     replayEntry(s,entries.get(s),r.t);
+  }
+  // Follow interpolated hulls where available. A highlight may exclude
+  // either ship, so retain the recorded endpoints as independent fallbacks.
+  for(const beam of fb)if(beam.ancient&&!beam.foSatellite){
+    const s=ships[beam.foId],t=ships[beam.foLock];
+    if(s?.vao)beam.a=foMuz(s,r.t);
+    if(t?.vao)beam.b=[t.x,t.y,t.z];
   }
   for(const w of wrecks){
     replaySaved.wrecks.push({w,x:w.x,y:w.y,z:w.z,vx:w.vx,vy:w.vy,vz:w.vz,ang:w.ang,spin:w.spin,gone:w.gone,entry:w.entry});

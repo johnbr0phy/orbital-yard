@@ -108,3 +108,14 @@ test('a ready second hunter waits for the first impact even in the same simulati
   `);
   assert.deepEqual(r,[[1],[1,2]]);
 });
+
+test('a fresh hunter with prey in reach gets a turn before a repeat volley',()=>{
+  const r=scene(0,`
+    const prey=add(2800),fresh=add(0,2300,{...s,id:ships.length,fo:4,foCool:-1,foFlight:{target:prey.id}});
+    s.foEvent={at:2};
+    const waits=foBusy(s,12),ready=foBusy(fresh,12);
+    prey.cloaked=true;
+    return [waits,ready,foBusy(s,12)];
+  `);
+  assert.deepEqual(r,[true,false,false]);
+});

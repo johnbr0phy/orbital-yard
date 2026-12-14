@@ -46,14 +46,14 @@ test('Rift cascade uses pinned endpoints, draws only once and leaves opaque dept
 
 test('overlapping windup refreshes use the newest aim and keep all three First Light satellites',()=>{
   const b=scene();
-  const [a,c,d]=b.run(`
+  const [a,c,d,e]=b.run(`
     const oldLock={...ray,foWindup:0,life:.17,progress:.44};
     const newLock={...oldLock,t0:10.12,progress:.5,b:[4400,250,8]};
     beams=[oldLock,newLock];paint(10.15);
     beams.reverse();paint(10.15);
-    beams=[{...ray,foColumn:5,wid:135}];
+    beams=[{...newLock,foWindup:5,t0:10.5},{...ray,foColumn:5,wid:135}];
     for(let i=0;i<3;i++)beams.push({...ray,foColumn:5,foSatellite:true,wid:58,b:[3200,40*i,75*i]});
-    paint(10.6);
+    paint(10.6);beams.reverse();paint(10.6);
     shots
   `);
   assert.equal(a.n,1);
@@ -61,7 +61,8 @@ test('overlapping windup refreshes use the newest aim and keep all three First L
   assert.equal(a.buffer[21],-1);
   assert.ok(a.buffer[22]>.5&&a.buffer[22]<.52);
   assert.deepEqual(a.buffer,c.buffer);
-  assert.equal(d.n,4);
+  assert.equal(d.n,4);assert.equal(e.n,4);
+  assert.ok(e.buffer[21]>=0&&d.buffer[21]>=0);
   assert.ok(d.buffer[3]>d.buffer[27]&&d.buffer[19]>d.buffer[43]);
   assert.deepEqual([1,2,3].map(i=>d.buffer[i*24+5]),[0,40,80]);
 });

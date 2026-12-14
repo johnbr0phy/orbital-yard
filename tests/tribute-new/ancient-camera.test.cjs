@@ -114,3 +114,16 @@ test('the final impact has one aftermath even when no new target is available',(
   })()`);
   assert.ok(result);
 });
+
+test('an asteroid covering only the middle of the beam costs the camera its angle',()=>{
+  const r=hunt().run(`(()=>{
+    const a={subject:1,partner:2,exchange:true},live=[hunter,victim];
+    const mid=V.lerp(foMuz(hunter,20),[victim.x,victim.y,victim.z],.5);
+    const eye=V.add(mid,[0,0,3200]),other=V.add(mid,[0,0,-3200]);
+    fieldBodies=[{center:V.lerp(eye,mid,.5),radius:145}];
+    const score=p=>cinemaAncientCover(a,{eye:p,focus:mid},live,20,hunter,victim,null);
+    return [cinemaObstructed(a,eye,mid,live,20),score(eye),score(other)];
+  })()`);
+  assert.equal(r[0],false);
+  assert.ok(r[1]>r[2]&&r[2]===0,JSON.stringify(r));
+});
