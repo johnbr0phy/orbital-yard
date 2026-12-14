@@ -13401,6 +13401,12 @@ void main(){
       pigment*=1.-.18*smoothstep(.74,.88,panel)*smoothstep(.1,.65,metal.x);
     }
     col=hullFinishLight(pigment,uBg,shade,d,uFillCol,uSunCol)*plate;
+    // In shadow a second, raking reflection comes up from the planet.
+    // Keep the joints dark and let the raised plate faces catch the light.
+    float bounce=max(0.,.24+.60*f-.62*N.y)*(1.-smoothstep(0.,.32,d));
+    float relief=smoothstep(.42,.86,metal.x);
+    vec3 reflected=mix(uFillCol,uSunCol,.44*max(0.,-N.y));
+    col+=reflected*(pigment*.13+vec3(.033))*bounce*relief*uTone;
     // A broad reflection of the planet limb in satin paint and a much
     // smaller solar reflection in the polished edges of the panels.
     vec3 R=reflect(-Vd,N);
@@ -13528,7 +13534,9 @@ const flashProg=compile(`#version 300 es
 layout(location=0) in vec4 aF;
 layout(location=1) in vec3 aS;
 uniform mat4 uVP;uniform float uT,uPx;
-out float vA;out float vC;out float vO;out float vSeed;
+// Kind and packed RGB are exact per-point values. Perspective interpolation
+// can introduce a rounding error and misclassify a bolt as an ion charge.
+flat out float vA;flat out float vC;flat out float vO;flat out float vSeed;
 void main(){
   float age=uT-aF.w;
   float kind=aS.y;
@@ -13561,7 +13569,7 @@ void main(){
   }
 }`,`#version 300 es
 precision highp float;
-in float vA;in float vC;in float vO;in float vSeed;
+flat in float vA;flat in float vC;flat in float vO;flat in float vSeed;
 uniform sampler2D uTurbulence;
 uniform vec3 uC0,uC1;uniform float uHdr;out vec4 o;
 // A plume advects outward with the expanding shell. Independent scales of
@@ -13582,7 +13590,7 @@ void main(){
   float r=length(d)*2.0;
   vec3 col;
   float rw=0.9;
-  if(vC==38.0){
+  if(vC>37.5){
     if(r>1.)discard;
     vec3 tint=vec3(floor(vSeed/256.),mod(floor(vSeed/16.),16.),mod(vSeed,16.))/15.;
     float bulb=exp(-r*r*19.),glow=exp(-r*r*5.8);
