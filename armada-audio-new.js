@@ -179,7 +179,7 @@
    if(clip)try{const n=2048,c=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;c[i]=Math.tanh(x*1.2)/Math.tanh(1.2)*.84;}clip.curve=c;clip.oversample='4x';}catch(e){}
    link(pre,hp,presence,air,trim,comp,master,out);link(out,clip,ctx.destination);
    // buses
-   const B={};for(const [k,v] of Object.entries({weapons:.93,engines:.91,impacts:1,explosions:1,ambience:.7,ui:.49}))B[k]=gain(v);
+   const B={};for(const [k,v] of Object.entries({weapons:.85,engines:1,impacts:1.2,explosions:1,ambience:.7,ui:.49}))B[k]=gain(v);
    const D={};for(const k of ['weapons','engines','impacts','ambience','explosions'])D[k]=gain(1);// duck stages
    const sfxVol=gain(vol.sfx),engVol=gain(mixVol.engines);
    const outsideLP=filter('lowpass',20000,.5),outsideG=gain(1),sfxLP=filter('lowpass',slow?900:20000),insideSfx=gain(vol.sfx),insideEng=gain(mixVol.engines),inside=gain(0);
@@ -198,13 +198,13 @@
    link(B.ui,pre);link(inside,scene);link(insideSfx,inside);link(insideEng,inside);
    // Halls belong to the effects fader. Engines and ambience stay dry, so a muted
    // category cannot leak through a shared reverb tail. The far hall adds distance to effects.
-   const verb=mk('createConvolver'),verbIn=filter('highpass',480,.5),verbOut=gain(.2),far=mk('createConvolver'),farIn=filter('lowpass',1800,.5),farOut=gain(.24),wetSfx=gain(vol.sfx);
+   const verb=mk('createConvolver'),verbIn=filter('highpass',480,.5),verbOut=gain(.32),far=mk('createConvolver'),farIn=filter('lowpass',1800,.5),farOut=gain(.41),wetSfx=gain(vol.sfx);
    link(wetSfx,outsideLP);
    // Both halls take a mono sum: a stereo input makes a stereo impulse response four convolutions, not two.
    for(const n of [verbIn,farIn])if(n)try{n.channelCount=1;n.channelCountMode='explicit';}catch(e){}
    const sends={};
    if(verb){try{verb.buffer=hall(.38,14,false);}catch(e){}link(verbIn,verb,verbOut,wetSfx);
-    for(const [k,v] of [['weapons',.018],['impacts',.035],['explosions',.065]]){sends[k]=gain(v);link(k==='explosions'?B.explosions:D[k],sends[k],verbIn);}
+    for(const [k,v] of [['weapons',.095],['impacts',.19],['explosions',.24]]){sends[k]=gain(v);link(k==='explosions'?B.explosions:D[k],sends[k],verbIn);}
    }
    if(far&&perf.farHall){try{far.buffer=hall(1.15,5.5,true);}catch(e){}link(farIn,far,farOut,wetSfx);}
    // Bus meters for measurement (scripts/capture-audio.cjs --opts '{"meters":true}'): RMS of each bus, post-duck.
@@ -409,10 +409,28 @@
     if(bp)expo(bp.frequency,650,t+.3);expo(P(a,'frequency'),360,t+.26);link(ns,bp,ng,o);link(a,ag,o);return{src:[ns,a],dur:.34};},
    organic(t,o){const ns=noiseSrc(t,t+.32,1),bp=filter('bandpass',900,4),g=env(gain(),t,.02,.7,.3);
     if(bp){expo(bp.frequency,2400,t+.1);expo(bp.frequency,1200,t+.3);}link(ns,bp,g,o);return{src:[ns],dur:.32};},
-   'ion-charge'(t,o){const a=osc('triangle',220,t,t+4.6),b=osc('sine',440,t,t+4.6),lp=filter('lowpass',600,1),g=gain(),trem=osc('sine',5,t,t+4.6),tg=gain(.25);
-    expo(P(a,'frequency'),660,t+4.4);expo(P(b,'frequency'),1320,t+4.4);if(lp)expo(lp.frequency,3000,t+4.4);expo(P(trem,'frequency'),16,t+4.4);
-    set(P(g,'gain'),0,t);ramp(P(g,'gain'),.04,t+.6);ramp(P(g,'gain'),.14,t+4.2);ramp(P(g,'gain'),0,t+4.55);
-    const vca=gain(.75);link(trem,tg,P(vca,'gain'));link(a,lp);link(b,lp);link(lp,vca,g,o);return{src:[a,b,trem],dur:4.6};},
+   // The picture can cut the charge short at any time. Only play the
+   // intake from the recording, never its built-in impact. Pressure builds
+   // in two moving noise bands. The accelerating tremolo controls gain only.
+   'ion-charge'(t,o){
+    const end=t+4.6,src=[],swell=gain(),gate=gain(.77);
+    const pulse=osc('sine',3.8,t,end),depth=gain(.21);
+    expo(P(pulse,'frequency'),18,t+4.33);link(pulse,depth,P(gate,'gain'));src.push(pulse);
+    for(const [lo,hi,q,level,rate] of [[164,465,2.3,.43,.59],[410,2550,5,.16,1.15]]){
+     const n=noiseSrc(t,end,rate),band=filter('bandpass',lo,q);
+     expo(P(band,'frequency'),hi*jit(1,.16),t+4.28);
+     link(n,band,gain(level),gate);src.push(n);
+    }
+    const take=SMP['ion-charge']&&pick(SMP['ion-charge']);
+    if(take){
+     const rate=take.duration>4?.81:.305;
+     const r=sample(null,t,gate,rate,.32,false,take);
+     if(r){stop(r.src,end);src.push(r.src);}
+    }
+    ramp(P(swell,'gain'),.34,t+.32);ramp(P(swell,'gain'),.64,t+2.2);
+    ramp(P(swell,'gain'),1,t+4.28);ramp(P(swell,'gain'),0,t+4.49);
+    link(gate,swell,o);return{src,dur:4.6};
+   },
    'ion-fire'(t,o){const c=noiseSrc(t,t+.08,1),cg=env(gain(),t,.001,.6,.06),body=noiseSrc(t,t+1.6,1),lp=filter('lowpass',7000,.5),bg=env(gain(),t,.004,.7,1.5),
     ring=osc('sine',1250,t,t+.9),rg=env(gain(),t,.003,.06,.8);
     if(lp)expo(lp.frequency,300,t+1.4);link(c,cg,o);link(body,lp,bg,o);link(ring,rg,o);return{src:[c,body,ring],dur:1.6};},

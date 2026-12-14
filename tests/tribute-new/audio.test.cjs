@@ -285,3 +285,20 @@ test('removed score assets are never requested from any streaming group',async()
  assert.deepEqual(asked.sort(),['audio/ambience.mp3','audio/manifest.json','audio/shot.mp3']);
  }finally{global.fetch=old;}
 });
+
+test('planetary charge uses a sub-audible gate and cancellable intake layers',()=>{
+ const {ctx,a}=setup();a.unlock();
+ const oscs=[],sources=[],osc=ctx.createOscillator,src=ctx.createBufferSource;
+ ctx.createOscillator=()=>{const n=osc();oscs.push(n);return n;};
+ ctx.createBufferSource=()=>{const n=src();sources.push(n);return n;};
+ const intake=ctx.createBuffer(1,8*4500,8000);
+ a.useSamples({'ion-charge':intake});
+ const h=a.weapon('ion-charge',0,0,-10);
+ assert.equal(h.active,true);
+ assert.ok(sources.some(n=>n.buffer===intake));
+ assert.equal(sources.filter(n=>n.loop).length,2);
+ for(const o of oscs)assert.ok(o.frequency.events.every(([,hz])=>hz<20));
+ const before=ctx.stops;
+ h.cancel();assert.ok(ctx.stops>=before+sources.length+oscs.length);
+ assert.equal(h.active,false);
+});
