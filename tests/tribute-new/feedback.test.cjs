@@ -79,8 +79,8 @@ test('one button hides all UI; U toggles it and Esc brings it back',()=>{
   const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../armada-war-tribute-new.html'),'utf8');
   assert.match(page,/<button type="button" id="uiHide"[^>]*aria-label="Hide all UI"/);
   assert.match(page,/<button type="button" id="uiBack"/,'a way back when everything is hidden');
-  // Everything but the canvas, the ion flash and the way back is hidden.
-  assert.match(page,/body\.noui>:not\(#gl\):not\(#ionFlash\):not\(#uiBack\)\{visibility:hidden!important;pointer-events:none!important\}/);
+  // Everything but the canvas and the way back is hidden.
+  assert.match(page,/body\.noui>:not\(#gl\):not\(#uiBack\)\{visibility:hidden!important;pointer-events:none!important\}/);
   assert.match(page,/if\(k==="u"&&!e\.repeat\)setNoUi\(!document\.body\.classList\.contains\("noui"\)\)/);
   assert.match(page,/if\(document\.body\.classList\.contains\("noui"\)\)\{setNoUi\(false\);return;\}/,'Esc shows the UI first');
   assert.match(page,/function openPicker\(\)\{setNoUi\(false\);/,'menus never open invisible');

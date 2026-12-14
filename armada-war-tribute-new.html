@@ -429,8 +429,8 @@ body.replaying::after{content:"";position:fixed;inset:0;pointer-events:none;z-in
 body.idle #watchDock,body.idle #battleOptions,body.idle #bcSpeed,body.idle #brand,body.idle #bcMomentum,body.idle #bcMomentumLabel{opacity:.08;transition:opacity 1.2s}
 #watchDock,#battleOptions,#bcSpeed,#brand,#bcMomentum{transition:opacity .3s}
 body.idle #gl{cursor:none}
-/* Clean screen: only the battle (and its strike flashes). A chip to come back appears when the pointer moves. */
-body.noui>:not(#gl):not(#ionFlash):not(#uiBack){visibility:hidden!important;pointer-events:none!important}
+/* Clean screen: only the battle. A chip to come back appears when the pointer moves. */
+body.noui>:not(#gl):not(#uiBack){visibility:hidden!important;pointer-events:none!important}
 body.noui #gl{cursor:none}
 #uiBack{display:none;position:fixed;right:16px;bottom:16px;z-index:30;font:600 12px system-ui;letter-spacing:.04em;color:#e9f1f5;background:#14202ce6;border:1px solid #516371;border-radius:18px;padding:8px 14px;cursor:pointer;opacity:0;transition:opacity .5s}
 body.noui #uiBack{display:block}body.noui.uiPeek #uiBack{opacity:.9}body.noui.uiPeek #gl{cursor:default}
@@ -459,7 +459,6 @@ body:not(.menu-start) #brand{display:none}
  #card{bottom:calc(186px + env(safe-area-inset-bottom))}
  #bcHelp .cols{grid-template-columns:1fr}
 }
-#ionFlash{position:fixed;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;z-index:3}
 @media(prefers-reduced-motion:reduce){.bcFeedLine,.bcTick,#bcReplayChip{animation:none}.bcBar i,.bcBar em{transition:none}}
 #pick .call{margin-top:12px;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:10.5px;letter-spacing:.12em}
 #pick .call button{font:600 11px "IBM Plex Mono",monospace;color:var(--ink);background:transparent;border:1px solid var(--ink);border-radius:2px;padding:6px 10px;cursor:pointer;opacity:.6}
@@ -682,7 +681,6 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
     <p id="musterHint"></p>
   </div>
 </section>
-<div id="ionFlash" aria-hidden="true"></div>
 
 <div id="cockpitHud" hidden>
   <canvas id="flightInstruments" aria-label="Flight attitude and target bearing"></canvas>
@@ -15075,17 +15073,8 @@ void main(){
   float o2=age/life;
   vA=exp(-age*(kind>=10.0?3.0:kind>2.5?1.8:kind>1.5?2.3:5.0))*(1.0-smoothstep(0.70,1.0,o2));
   vC=kind;vO=o2;vSeed=aS.z;
-  gl_PointSize=clamp(aS.x*(kind>1.5&&kind<2.5?.45+2.4*sqrt(o2):0.25+2.6*o2)*uPx/max(gl_Position.w,1.0),1.0,kind>=10.0?420.0:kind>2.5?640.0:kind>1.5?760.0:320.0);
-  // Conserve a few luminous pixels on a distant hit, even when the
-  // individual fragments no longer resolve at this viewport height.
+  gl_PointSize=clamp(aS.x*(0.25+2.6*o2)*uPx/max(gl_Position.w,1.0),5.0,320.0);
   if(kind==35.)gl_PointSize=clamp(aS.x*(.57+.26*o2)*uPx/max(gl_Position.w,1.),9.,190.);
-  if(kind<3.5)gl_PointSize=max(kind<1.5?5.:8.,gl_PointSize);
-  if(kind==2.0&&vSeed>=2.0){
-    // A fast pressure front, then a much slower drift as the gas cools.
-    float extent=.51+1.55*(1.-exp(-o2*5.6))+.66*o2;
-    gl_PointSize=clamp(aS.x*extent*uPx/max(gl_Position.w,1.),10.,720.);
-    vA=exp(-1.33*o2)*(1.-smoothstep(.62,1.,o2));
-  }
   if(kind==16.0){
     float size=aS.x*uPx/max(gl_Position.w,1.);
     // A small hot spot holds on the panel after the first flash subsides.
@@ -15105,7 +15094,6 @@ void main(){
     vA=exp(-4.5*o2)*(1.0-smoothstep(.7,1.0,o2));
     gl_PointSize=clamp(aS.x*(.72+.75*o2)*uPx/max(gl_Position.w,1.0),16.0,360.0);
   }
-  if(kind>11.5&&kind<12.5)gl_PointSize=clamp(aS.x*(1.1-.7*o2)*uPx/max(gl_Position.w,1.0),1.0,240.0);
   if(kind==35.)vA=1.0;
   if(kind>=20.0&&kind<29.5){vA=1.0;gl_PointSize=clamp(aS.x*uPx/max(gl_Position.w,1.0),1.0,kind<20.5?128.0:72.0);}
   if(kind>36.5&&kind<37.5){vA=1.0;gl_PointSize=clamp(aS.x*uPx/max(gl_Position.w,1.0),22.0,720.0);}
@@ -15148,8 +15136,6 @@ void main(){
   vec2 d=gl_PointCoord-0.5;
   float a=atan(d.y,d.x);
   float r=length(d)*2.0;
-  vec3 col;
-  float rw=0.9;
   if(vC==40.){
     if(r>1.)discard;
     // A turbulent tongue of escaping gas, lit by the exposed decks.
@@ -15227,98 +15213,6 @@ void main(){
     vec3 warm=hot*seam*(1.47-vO)+vec3(.83,.135,.022)*veil;
     vec3 spark=vec3(1.,.90,.58)*(core*3.2+ray*.96+veil*.85)*pulse;
     o=vec4(warm+spark*(1.+uHdr),vA);return;
-  }else if(vC>=10.0){
-    if(r>1.0)discard;
-    if(vC>12.5&&vC<13.5)r=mix(r,max(abs(d.x),abs(d.y))*2.0,.55);
-    vec3 cool=vC>13.5?vec3(.28,.62,.90):vC>12.5?vec3(.18,.78,.22):vC>11.5?vec3(.32,.10,.46):vC>10.5?vec3(.16,.48,1.0):vec3(.95,.23,.045);
-    float grain=plume(d);
-    float core=exp(-r*r*17.0)*exp(-vO*10.0);
-    float gas=smoothstep(.02,.62,.65-r+grain*.78)*(1.-smoothstep(.68,1.,r))*(1.0-vO);
-    col=mix(cool,vec3(1.0,.97,.9),core);
-    if(vC>11.5&&vC<12.5){core*=.15;gas*=.65;}
-    o=vec4(col*(1.0+uHdr*core),(core+gas*.65)*vA);return;
-  }else if(vC>8.5){
-    /* ice bloom — Thoughtforce, the Hand */
-    float spike=0.78+0.22*sin(a*2.0+vSeed*31.0);
-    r/=max(spike,0.25);
-    col=mix(vec3(1.0,1.0,1.0),vec3(0.55,0.82,1.0),clamp(vO*1.2,0.0,1.0));
-    rw=0.85;
-  }else if(vC>7.5){
-    /* red claw — Triumviron */
-    float spike=0.78+0.22*sin(a*2.0+vSeed*31.0);
-    r/=max(spike,0.25);
-    col=mix(vec3(1.0,0.95,0.88),vec3(1.0,0.22,0.08),clamp(vO*1.2,0.0,1.0));
-    rw=0.85;
-  }else if(vC>6.5){
-    /* gold-green ending — Lorien, Dark Knife */
-    float spike=0.78+0.22*sin(a*2.0+vSeed*31.0);
-    r/=max(spike,0.25);
-    col=mix(vec3(1.0,1.0,0.82),vec3(0.32,1.0,0.28),clamp(vO*1.2,0.0,1.0));
-    rw=0.85;
-  }else if(vC>5.5){
-    /* teal flower — Vorlon */
-    float spike=0.78+0.22*sin(a*2.0+vSeed*31.0);
-    r/=max(spike,0.25);
-    col=mix(vec3(0.88,1.0,0.98),vec3(0.12,0.92,0.72),clamp(vO*1.2,0.0,1.0));
-    rw=0.85;
-  }else if(vC>4.5){
-    /* gold lightning — Traveller, Lordship */
-    float spike=0.78+0.22*sin(a*2.0+vSeed*31.0);
-    r/=max(spike,0.25);
-    col=mix(vec3(1.0,1.0,0.82),vec3(1.0,0.68,0.12),clamp(vO*1.2,0.0,1.0));
-    rw=0.85;
-  }else if(vC>3.5){
-    /* ion nova: white core, cyan bloom, a ring that eats the sky */
-    float spike=0.78+0.22*sin(a*2.0+vSeed*31.0);
-    r/=max(spike,0.25);
-    col=mix(vec3(1.0,1.0,1.0),vec3(0.35,0.82,1.0),clamp(vO*1.2,0.0,1.0));
-    rw=0.85;
-  }else if(vC>1.5){
-    if(r>1.0)discard;
-    if(vC==2.&&vSeed>=2.){
-      // The initial incandescent mass separates into rolling lobes. Open
-      // the middle as the wreck tumbles through it, retaining hot rims.
-      float t=vO,seed=fract(vSeed),pulse=exp(-8.*t);
-      float n=plume(d),fine=texture(uTurbulence,d*(.44-.16*t)+seed+t*.025).r-.5;
-      float lobes=.052*sin(a*3.+seed*31.+t)+.036*sin(a*7.-seed*23.);
-      float inner=exp(-r*r*8.),hollow=smoothstep(.095,.49,t)*inner;
-      float front=.54-r+lobes+n*.61;
-      float body=front-.84*hollow-.24*t+fine*.145;
-      float gas=smoothstep(-.073,.065,body)*(1.-smoothstep(.76,1.,r));
-      float heat=clamp(.48+body*1.48+.25*pulse-.93*t-.33*hollow,0.,1.);
-      vec3 flame=mix(vec3(1.,.043,.002),vec3(1.,.55,.012),smoothstep(.08,.63,heat));
-      flame=mix(flame,vec3(1.,.92,.46),smoothstep(.72,1.,heat));
-      float veins=smoothstep(.09,.34,n+fine*.47)*smoothstep(-.06,.1,front);
-      float edge=1.-smoothstep(.76,1.,r);
-      vec3 light=flame*gas*(.49+heat*heat*1.96);
-      light+=vec3(1.,.34,.014)*veins*edge*(.52+t)*1.54;
-      light+=vec3(1.,.86,.39)*inner*pulse*1.94;
-      light+=vec3(.81,.139,.008)*exp(-r*r*4.)*edge*(1.-.85*hollow);
-      // Sparks fractionally ahead of the front, with a fixed angular
-      // direction and speed per fragment throughout the expansion.
-      float lane=(a*.15915494+seed)*64.;
-      vec4 grain=texelFetch(uTurbulence,ivec2(mod(floor(lane),64.),floor(seed*64.)),0);
-      float head=.29+grain.x*.54+t*(.11+grain.x*.36);
-      float across=(fract(lane)-.24-.52*grain.z)*r;
-      float along=r-head;
-      float width=clamp(fwidth(d.x)*10.,.045,.17);
-      float ember=exp(-across*across/(width*width)-along*along*(along>0.?5900.:600.+grain.w*3000.));
-      ember*=smoothstep(.28,.84,grain.y)*smoothstep(.24,.46,r)*.052/width;
-      light+=vec3(1.,.61,.14)*ember*edge*2.64;
-      o=vec4(light*(1.+uHdr*(heat*.74+pulse)),vA);return;
-    }
-    float n=plume(d),shock=exp(-vO*10.),inner=exp(-r*r*6.);
-    float cloud=.54-r+n*.72;
-    // Erosion opens holes to the moving wreck. Keep heat in the denser
-    // knots after the short, much brighter ignition has died away.
-    float gaps=smoothstep(.065,.34,vO)*inner;
-    float gas=smoothstep(-.13,.11,cloud-.55*gaps-.12*vO)*(1.-smoothstep(.72,1.,r));
-    float temp=clamp(.41+cloud*1.38+.42*shock-.98*vO-.4*gaps,0.,1.);
-    vec3 fire=mix(vec3(.84,.043,.008),vec3(1.,.37,.036),smoothstep(.12,.68,temp));
-    fire=mix(fire,vec3(1.,.88,.59),smoothstep(.63,1.,temp));
-    float core=exp(-r*r*12.)*shock,light=.5+temp*temp*1.8;
-    vec3 radiance=fire*gas*light+vec3(1.,.95,.80)*core*2.5+vec3(.74,.10,.018)*inner;
-    o=vec4(radiance*(1.+uHdr*(.55*temp+core)),vA);return;
   }else{
     // A small strike has a fast white flash and a weaker coloured corona.
     // Dozens can overlap on a capital without forming concentric targets.
@@ -15329,12 +15223,8 @@ void main(){
     vec3 light=mix(tint,vec3(1.,.93,.78),core*.86);
     o=vec4(light*(.72+(.62+uHdr)*pulse),(.84*core+.38*glow+.34*glint)*vA*exp(-vO*3.));return;
   }
-  if(r>1.0)discard;
-  float core=exp(-r*r*7.0);
-  float ring=smoothstep(0.42,0.88,r)*(1.0-smoothstep(0.88,1.0,r));
-  o=vec4(col*(1.0+uHdr*core*(1.0-vO)),(core*0.6+ring*rw)*vA);
 }`);
-// One repeatable, mipmapped 16 KiB field shared by every explosion.
+// Mipmapped noise for tiny contact marks and burning hull outlets.
 const flashTurbulence=(()=>{
   const t=gl.createTexture(),n=new Uint32Array(64*64);
   let seed=0x7e349a01;
@@ -20070,6 +19960,268 @@ function damageVent(s,now,stage){
   const second=flash(...p,now+.12,size*.72,deathEffectKind(s.race),way);second.hull=s.id;second.local=local.slice();
   audioBlast(s,p);shakeFrom(...p,size*.55);
 }
+// Blast instances are rebuilt from the recorded flashes. Nothing integrates
+// between frames. Each side of the expanding volume passes the hull depth
+// test separately, so a ship can cut through the gas or hide the far side.
+let blastRenderer;
+// Flash colours, starting at kind 2. A directional discharge supplies
+// its own tint for both the initial pressure wave and its echoes.
+const blastColours=[
+  [1,.21,.018],[1,.31,.05],[.19,.63,1],[1,.68,.12],[.12,.92,.72],
+  [.32,1,.28],[1,.22,.08],[.55,.82,1],[1,.17,.025],[.09,.33,1],
+  [.32,.055,.56],[.13,.81,.16],[.18,.57,.94]
+];
+const blastSources=[];
+function collectBlasts(live,now,planes){
+  const pixel=2*Math.tan(.44)/Math.max(1,rtH);
+  let count=0,points=0;
+  function add(f,p,size,age){
+    const t=age/effectLife(f.c),wave=f.c>=4&&f.c<10,rupture=f.c===2&&f.seed>=2;
+    const echo=f.wave?.echo||0,collapse=wave&&f.wave?.collapse;
+    const front=wave||!!f.wave,kind=wave?3:rupture?1:f.c>=10?2:0;
+    const scale=collapse?.08+.61*Math.max(0,1-t*2.4)**1.5:
+      wave?.054+.62*(1-Math.exp(-3.8*t))+.14*t:
+      rupture?.17+.61*(1-Math.exp(-5.6*t))+.23*t:
+      f.c===12?.45-.28*t:.14+.83*Math.sqrt(t);
+    const d=Math.max(1,Math.hypot(p[0]-cam.ex,p[1]-cam.ey,p[2]-cam.ez));
+    const width=echo?(wave?.67:.59):1;
+    const radius=Math.max(size*scale*width*(reducedMotion?.68:1),pixel*d*(front||rupture?2.9:1.9));
+    if(!sphereVis(planes,p[0],p[1],p[2],radius*1.64))return;
+    // Let the pressure front pass through the camera without blinding it.
+    const fade=Math.min(1,d/radius*.91)**2*(1-t*t*t)*(reducedMotion?.43:1);
+    const gain=fade*Math.exp(-t*(rupture?1.16:front?2.86:3.45))*(echo?(wave?.62:.54):1);
+    if(gain<.009)return;
+    const slot=blastSources[count++]??={};
+    slot.position=p;slot.radius=radius;slot.t=t;slot.kind=kind;slot.seed=(f.seed||0)%1;
+    slot.tint=wave&&f.wave?.tint||blastColours[f.c-2];slot.axis=f.wave?.axis;
+    slot.power=gain;slot.size=radius/(pixel*d);slot.flow=collapse?-1:echo?.58:1;
+    slot.rank=Math.min(rtH,slot.size)*Math.sqrt(gain);
+  }
+  // Sample moving gas between fixed simulation ticks, just like its wreck.
+  const renderTime=flightRenderTime(now);
+  for(let i=0;i<Math.min(live.length,MAX_FLASHES);i++){
+    const f=live[i],volume=f.c>=2&&f.c<=14,time=volume?renderTime:now;
+    const age=time-f.t0;
+    if(age<0)continue;
+    const p=flashPosition(f,time);
+    if(volume){
+      add(f,p,f.size,age);
+      if(f.wave?.tip&&f.wave.reach>0&&!reducedMotion)add(f,f.wave.tip,f.wave.reach,age);
+      continue;
+    }
+    const k=points++*7;
+    flPool[k]=p[0];flPool[k+1]=p[1];flPool[k+2]=p[2];flPool[k+3]=f.t0;
+    flPool[k+4]=f.size;flPool[k+5]=f.c;flPool[k+6]=f.seed||0;
+  }
+  blastSources.length=count;
+  return points;
+}
+function makeBlastRenderer(){
+  const program=compile(`#version 300 es
+precision highp float;
+layout(location=0) in vec4 vertex;
+layout(location=1) in vec3 offset;
+layout(location=2) in vec4 centre;
+layout(location=3) in vec4 phase;
+layout(location=4) in vec4 tint;
+layout(location=5) in vec4 direction;
+uniform mat4 vp;
+uniform vec3 eye;
+uniform highp sampler3D field;
+out vec3 local;
+flat out vec4 info,colour,axis;
+flat out vec3 sight;
+out float ember;
+void main(){
+  vec3 n=vertex.xyz;
+  float t=phase.x,seed=phase.y;
+  info=phase;colour=tint;axis=direction;
+  sight=(eye-centre.xyz)/centre.w;
+  vec3 pos;
+  bool wave=phase.w>2.5;
+  if(vertex.w>0.){
+    // Each incandescent fragment is a tapered solid on its own trajectory.
+    float spin=seed*6.28318,a=vertex.w*13.72+seed*139.;
+    vec3 random=fract(vec3(.174,.781,.352)*a);
+    vec3 v=normalize(cross(n,abs(n.y)<.94?vec3(0,1,0):vec3(1,0,0)));
+    info.w=-1.; // Flat flag, even for samples just outside a thin triangle.
+    float head=(.54+.64*random.x)*(1.+t*(.76+.67*random.z));
+    float width=tint.w*(.54+random.y*.78);
+    pos=n*(head+offset.z*(.031+.101*random.z))+(offset.x*v+offset.y*cross(v,n))*width;
+    pos.xz=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*pos.xz;
+    if(wave)pos-=direction.xyz*dot(direction.xyz,pos)*.59;
+    ember=(.6+.9*random.y)*max(0.,1.+offset.z);
+    local=vec3(0.);
+  }else{
+    vec3 sampleAt=n*(.052-.018*t)+vec3(seed,seed*5.1,t*.036);
+    float fold=textureLod(field,sampleAt,0.).r-.5;
+    pos=n*(1.+(wave?.47:.56)*fold);
+    if(wave){
+      float side=dot(direction.xyz,pos);
+      pos-=direction.xyz*(side*(.42+.23*t)+.2*fold+.12*(1.-side*side));
+    }
+    local=n;
+    ember=-1.;
+  }
+  gl_Position=vp*vec4(centre.xyz+centre.w*pos,1.);
+}`,`#version 300 es
+precision highp float;
+uniform highp sampler3D field;
+uniform float gain;
+in vec3 local;
+flat in vec4 info,colour,axis;
+flat in vec3 sight;
+in float ember;
+out vec4 o;
+// The noise lives in the gas. The flow distorts the smaller eddies as
+// they rise through it, staying attached when the camera orbits.
+float cloud(vec3 p){
+  float t=info.x,s=info.y;
+  vec3 q=p*(.112-.031*t)+vec3(s,2.78*s,.48-s)+vec3(.029,-.036,.054)*t;
+  vec3 a=texture(field,q).rgb-.5;
+  vec3 b=texture(field,q*2.51+a*.064).rgb-.5;
+  float grain=texture(field,q*6.94+b*.091).r-.5;
+  return a.z*.65+b.y*.54+grain*.44;
+}
+vec3 gas(vec3 p){
+  float t=info.x,r=length(p);
+  float n=cloud(p),pulse=exp(-10.*t);
+  float centre=exp(-r*r*5.);
+  float hollow=centre*smoothstep(.076,.42,t);
+  float body=.54-r+n-.81*hollow-.23*t;
+  float density=smoothstep(-.11,.074,body);
+  float heat=clamp(.53+body*1.21+.33*pulse-1.05*t-.39*hollow,0.,1.);
+  vec3 hot=mix(colour.rgb,vec3(1.,.97,.87),heat*heat);
+  if(info.w<1.5){
+    hot=mix(vec3(1.,.084,.001),vec3(1.,.58,.021),smoothstep(.054,.65,heat));
+    hot=mix(hot,vec3(1.,.94,.55),smoothstep(.65,1.,heat));
+  }
+  float tendril=smoothstep(.12,.43,n)*smoothstep(-.23,.055,body+.56*hollow);
+  vec3 glow=hot*density*(.48+1.86*heat*heat)+colour.rgb*(1.45*tendril+.35*centre*(1.-hollow));
+  return (glow+vec3(1.,.91,.65)*pulse*centre*2.)*(1.-smoothstep(.76,1.,r));
+}
+void main(){
+  float t=info.x;
+  vec3 light;
+  if(info.w<0.){
+    light=mix(colour.rgb,vec3(1.,.82,.45),.46)*max(0.,ember)*(1.-smoothstep(.14,.63,t));
+  }else{
+    vec3 n=normalize(local),ray=normalize(n-sight);
+    float cosine=dot(ray,n);
+    if(info.w>2.5){
+      // A wrinkled sheet of ionised gas swept back from the impact axis.
+      // The leading ridge tears into filaments as it travels.
+      float a=dot(n,axis.xyz)*axis.w,f=cloud(n);
+      float drift=a+.34*f+.13*sin(8.*n.y+info.y*15.+t*3.);
+      float ridge=exp(-abs(drift)*34.)+.48*exp(-abs(drift+.12+.27*f)*42.);
+      float wake=exp(-abs(drift)*5.4),rim=1.-abs(cosine);
+      float knots=smoothstep(-.16+.46*t,.27+.29*t,f);
+      float pulse=exp(-17.*t),hot=pow(abs(cosine),6.)*pulse;
+      float arc=ridge*(.24+2.4*knots)+(.71*wake+.33*rim*rim)*knots;
+      light=colour.rgb*arc+mix(colour.rgb,vec3(1.),.71)*(ridge*.64*knots+hot*3.);
+    }else{
+      // Integrate the two halves independently. Each fragment starts
+      // at its own depth and samples toward the midpoint of its chord.
+      vec3 stepIn=ray*cosine;
+      light=colour.w>0.?.5*(gas(n-.32*stepIn)+gas(n-.79*stepIn)):gas(n-.64*stepIn);
+      light*=abs(cosine)*(info.w>1.5?.39:1.24);
+    }
+  }
+  float fade=1.-smoothstep(.13,.65,gl_FragCoord.w);
+  o=vec4(light*info.z*gain*fade,1.);
+}`);
+  // 128 KiB base level of trilinear noise, shared by every explosion.
+  const volume=gl.createTexture(),field=new Uint32Array(32**3);
+  let seed=0x8ac4e309;
+  for(let i=0;i<field.length;i++){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;field[i]=seed;}
+  gl.bindTexture(gl.TEXTURE_3D,volume);
+  gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA8,32,32,32,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(field.buffer));
+  gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_NEAREST);
+  gl.generateMipmap(gl.TEXTURE_3D);
+  const vertices=[],indices=[],nx=16,ny=12;
+  for(let i=0;i<=ny;i++)for(let j=0;j<nx;j++){
+    const y=Math.PI*(i/ny-.5),x=j*2*Math.PI/nx;
+    vertices.push(Math.cos(x)*Math.cos(y),Math.sin(y),Math.sin(x)*Math.cos(y),0,0,0,0);
+  }
+  // The coarse and detailed index ranges share one set of vertices.
+  function shell(step){
+    for(let i=0;i<ny;i+=step)for(let j=0;j<nx;j+=step){
+      const a=i*nx+j,b=i*nx+(j+step)%nx;
+      indices.push(a,a+step*nx,b,b,a+step*nx,b+step*nx);
+    }
+  }
+  shell(2);
+  const coarse=indices.length;
+  shell(1);
+  const quiet=indices.length-coarse;
+  for(let i=0;i<56;i++){
+    const y=(i+.5)/28-1,r=Math.sqrt(1-y*y),a=i*2.39996,k=vertices.length/7;
+    for(const v of [[0,0,-1],[1,0,0],[-.5,.866,0],[-.5,-.866,0],[0,0,.14]])
+      vertices.push(r*Math.cos(a),y,r*Math.sin(a),i+1,...v);
+    for(let j=0;j<3;j++){
+      const b=k+1+j,c=k+1+(j+1)%3;
+      indices.push(k,b,c,k+4,c,b);
+    }
+  }
+  const vao=gl.createVertexArray(),buf=gl.createBuffer(),data=new Float32Array(16*160);
+  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,28,0);
+  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,28,16);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW);
+  for(let i=2;i<6;i++){
+    gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,64,(i-2)*16);gl.vertexAttribDivisor(i,1);
+  }
+  const u={};for(const name of ['vp','eye','field','gain'])u[name]=gl.getUniformLocation(program,name);
+  return {program,u,volume,vao,buf,data,coarse,quiet,detail:indices.length-coarse};
+}
+function drawBlasts(m,eye,post){
+  if(!blastSources.length)return;
+  const compact=modestBlasts(),limit=Math.min(compact?64:160,blastSources.length);
+  blastSources.sort((a,b)=>b.rank-a.rank);
+  // Budget filled pixels as well as instances. A galactic-scale blast
+  // can fill a phone, even when the camera only sees one side of it.
+  const area=Math.max(1,rtH*rtH*cvs.width/Math.max(1,cvs.height));
+  let budget=compact?1.4:2.8,n=0;
+  while(n<limit&&budget>0){
+    const slot=blastSources[n++],cost=Math.min(1,Math.PI*slot.size*slot.size/area);
+    slot.gain=slot.power*Math.min(1,budget/cost);
+    budget-=cost;
+  }
+  gl.activeTexture(gl.TEXTURE0);
+  const fx=blastRenderer??=makeBlastRenderer(),d=fx.data;
+  gl.bindTexture(gl.TEXTURE_3D,fx.volume);
+  gl.useProgram(fx.program);gl.uniform1i(fx.u.field,0);
+  gl.uniformMatrix4fv(fx.u.vp,false,m);gl.uniform3fv(fx.u.eye,eye);
+  gl.uniform1f(fx.u.gain,post?1.24:.94);
+  const cull=gl.isEnabled(gl.CULL_FACE);if(cull)gl.disable(gl.CULL_FACE);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
+  gl.bindVertexArray(fx.vao);gl.bindBuffer(gl.ARRAY_BUFFER,fx.buf);
+  // Spend detail on close shots. At most two uploads and draws per frame.
+  const maxDetail=compact?5:16;
+  let detail=0;
+  while(detail<Math.min(n,maxDetail)&&blastSources[detail].rank>10)detail++;
+  for(let pass=0;pass<2;pass++){
+    const start=pass?detail:0,end=pass?n:detail;
+    if(start===end)continue;
+    for(let i=start;i<end;i++){
+      const slot=blastSources[i],k=(i-start)*16;
+      d.set(slot.position,k);d[k+3]=slot.radius;
+      d[k+4]=slot.t;d[k+5]=slot.seed;d[k+6]=slot.gain;d[k+7]=slot.kind;
+      d.set(slot.tint,k+8);d[k+11]=pass?0:Math.min(.035,.0014+.81/slot.size);
+      d[k+12]=slot.axis?.[0]??0;d[k+13]=slot.axis?.[1]??1;d[k+14]=slot.axis?.[2]??0;
+      d[k+15]=slot.flow;
+    }
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,d,0,(end-start)*16);
+    const count=pass?fx.coarse:reducedMotion?fx.quiet:fx.detail;
+    gl.drawElementsInstanced(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,pass?0:fx.coarse*2,end-start);
+  }
+  gl.bindTexture(gl.TEXTURE_3D,null);gl.bindVertexArray(null);
+  gl.depthMask(true);gl.disable(gl.BLEND);if(cull)gl.enable(gl.CULL_FACE);
+}
+
 function deathEffectKind(race){return race===8||race===1?12:race===12||race===21?13:race===10||race===18?11:race===2||race===7||race===15?14:10;}
 function ruptureProfile(s){
   const organic=[1,8,15,21].includes(s.race),crystal=s.race===2||s.race===7;
@@ -22999,17 +23151,20 @@ function foRelease(s,c,now,w){
  const spec=FO_WEAPONS[w],m=foMuz(s,now),dir=V.norm(V.sub(c,m)),[u,v]=basis(dir);
  const ray=(a,b,width,life=1.6)=>foRibbon(s,a,b,now,spec[1],width,life);
  const radial=(a,r,z=0)=>V.add(c,V.add(V.mul(u,Math.cos(a)*r),V.add(V.mul(v,Math.sin(a)*r),V.mul(dir,z))));
- if(w===2){ // Expanding shock-front, built from a bounded set of radial cuts.
-  for(let i=0;i<24;i++){const a=i/24*Math.PI*2;ray(c,radial(a,spec[4]),26,1.2);}
+ if(w===2){
   ray(m,c,35,.45);
  }else if(w===7){
   ray(m,c,9,.3);
-  for(let i=0;i<14;i++){const a=i/14*Math.PI*2,p=radial(a,spec[4]*.5,(i%3-1)*160);ray(c,p,30,1.8);ray(p,radial(a+.17,spec[4],(i%3-1)*320),12,2.3);}
+  // Fractures fork at different depths in the expanding volume.
+  for(let i=0;i<14;i++){
+   const a=i*2.39996,z=Math.sin(i*7.9)*spec[4]*.59;
+   const p=radial(a,spec[4]*(.29+.16*Math.cos(7*i)),z*.48);
+   ray(c,p,13,.58);ray(p,radial(a+.34*Math.sin(9*i),spec[4]*(.66+.22*Math.sin(5*i)),z),5,.84);
+  }
  }else if(w===4){
   ray(m,V.add(c,V.mul(dir,1500)),95,.65);
  }else if(w===1){
   ray(m,c,64,.8);
-  for(let i=0;i<16;i++)ray(radial(i*Math.PI/8,spec[4]),c,16,1.15);
  }else{
   ray(m,c,w===5?135:w===3?100:70,w===5?2.2:1.5);
   if(w===0){
@@ -23021,11 +23176,15 @@ function foRelease(s,c,now,w){
    for(const sign of [-1,1])ray(V.add(V.add(m,V.mul(V.sub(c,m),t)),V.mul(off(t),sign)),V.add(V.add(m,V.mul(V.sub(c,m),next)),V.mul(off(next),sign)),16,1.7);
   }
  }
- flash(c[0],c[1],c[2],now,spec[4]*1.3,w===6?6:8);
- flash(c[0],c[1],c[2],now+.22,spec[4]*.65,4);
- flash(c[0],c[1],c[2],now+.45,spec[4]*1.9,3);
- // A slow shockwave: the blast keeps growing for two seconds, so the aftermath shot still sees it.
- for(let k=1;k<=4;k++)flash(c[0],c[1],c[2],now+.45+k*.45,spec[4]*(1.9+k*.35),k%2?4:3);
+ // The initial pressure front and its echoes share the beam's direction.
+ // Preserve the seven cues, their clocks and the recorded random sequence.
+ const burst=(delay,size,kind)=>{
+  flash(...c,now+delay,spec[4]*size,kind).wave={axis:dir,tint:spec[1],echo:delay,collapse:!delay&&w===1};
+ };
+ burst(0,1.3,w===6?6:8);
+ burst(.22,.65,4);
+ burst(.45,1.9,3);
+ for(let k=1;k<=4;k++)burst(.45+k*.45,1.9+k*.35,k%2?4:3);
  shakeFrom(c[0],c[1],c[2],spec[4]);
  // Exactly one damage pass, over every enemy in the blast (not just what this
  // ancient happens to be tracking). No teleporting victims or speed edits.
@@ -23410,7 +23569,8 @@ function fireIonFrom(g,side,now,lock){
   if(track){track.holdPoint=p.slice();track.holdUntil=now+1.55;track.target=-1;}
   const beam={a:m,b:p.slice(),t0:now,side,race:g.race,ion:true,wid:Math.max(18,Math.min(64,g.slen*.009)),from:g.id,muz};
   beams.push(beam);bcIonStrike(g,lock);
-  flash(...m,now,100,4);
+  const flare=flash(...m,now,100,4);
+  flare.wave={axis:V.norm(V.sub(p,m)),tint:RACE_DEFS[g.race].ion,tip:p.slice(),reach:blast};
   strikeIonPath(beam,now);
   for(const t of ships){
     if(t===g||t.dead||!t.vao||!t.arr||t.grace)continue;
@@ -27135,23 +27295,9 @@ function bcKill(t,now){
 function killName(s){const n=shipLabel(s);return n.charAt(0).toUpperCase()+n.slice(1);}
 function onScreen(t){const m=mat(),cw=m[3]*t.x+m[7]*t.y+m[11]*t.z+m[15];if(cw<1)return false;const cx=(m[0]*t.x+m[4]*t.y+m[8]*t.z+m[12])/cw,cy=(m[1]*t.x+m[5]*t.y+m[9]*t.z+m[13])/cw;return Math.abs(cx)<.9&&Math.abs(cy)<.9;}
 function bcIonCharge(g,lock){if(g)bcEvent("ionCharge",{side:g.side,ship:g.id,name:shipName(g),partner:null,until:lock.fire,x:g.x,y:g.y,z:g.z,size:g.slen,point:lock.point});}
-// The ion lance lights the whole screen for an instant, tinted with the faction's ion colour,
-// stronger the closer it fires. Off under reduced motion.
-function ionScreenFlash(g,p){
-  if(reducedMotion||!p)return;const el=document.getElementById("ionFlash");if(!el||!el.animate)return;
-  const c=((RACE_DEFS[g.race]||RACE_DEFS[0]).ion||[.6,.8,1]).map(v=>Math.round(Math.min(1,v*.6+.4)*255)),d=Math.hypot(p[0]-cam.ex,p[1]-cam.ey,p[2]-cam.ez);
-  const a=Math.max(.12,Math.min(.45,.45*9000/(d+6000)));
-  el.style.background="radial-gradient(circle at 50% 50%,rgba("+c+",.9),rgba("+c+",.35) 55%,rgba("+c+",0) 100%)";
-  el.animate([{opacity:a},{opacity:0}],{duration:520,easing:"cubic-bezier(.2,.7,.3,1)"});
-}
-function bcIonStrike(g,lock){if(g)ionScreenFlash(g,lock.point);if(g)bcEvent("ionStrike",{side:g.side,ship:g.id,name:shipName(g),by:g.id,byName:shipName(g),partner:lock.target,targetName:ships[lock.target]?shipLabel(ships[lock.target]):null,x:lock.point[0],y:lock.point[1],z:lock.point[2],size:g.slen});}
-// An ancient's strike: the screen flashes in its weapon's colour, the end-of-an-age
-// sound plays, and the ticker names the weapon and the toll. Observation only.
+function bcIonStrike(g,lock){if(g)bcEvent("ionStrike",{side:g.side,ship:g.id,name:shipName(g),by:g.id,byName:shipName(g),partner:lock.target,targetName:ships[lock.target]?shipLabel(ships[lock.target]):null,x:lock.point[0],y:lock.point[1],z:lock.point[2],size:g.slen});}
+// The discharge is drawn with the other world effects, including on replay.
 function bcAncientStrike(s,c,weapon,hit,unmade){
-  if(!reducedMotion){const el=document.getElementById("ionFlash");if(el&&el.animate){
-    const col=(FO_WEAPONS[s.fo??s.meta?.fo]||FO_WEAPONS[0])[1].map(v=>Math.round(Math.min(1,v*.6+.4)*255)),d=Math.hypot(c[0]-cam.ex,c[1]-cam.ey,c[2]-cam.ez);
-    el.style.background="radial-gradient(circle at 50% 50%,rgba("+col+",.95),rgba("+col+",.4) 60%,rgba("+col+",0) 100%)";
-    el.animate([{opacity:Math.max(.18,Math.min(.6,.6*12000/(d+8000)))},{opacity:0}],{duration:900,easing:"cubic-bezier(.2,.7,.3,1)"});}}
   const A=audio();if(A&&A.unlocked)A.explosion(3,c[0],c[1],c[2],null,"reactor");
   bcEvent("ancientStrike",{side:s.side,ship:s.id,name:shipName(s),weapon,hit,unmade,x:c[0],y:c[1],z:c[2],size:s.slen});
 }
@@ -29199,13 +29345,8 @@ function frame(nowMs){
     let kept=0;for(let i=0;i<flashes.length;i++){const f=flashes[i];if(f.shield&&ships[f.hull]?.dead)continue;if(now-f.t0<effectLife(f.c))flashes[kept++]=f;}flashes.length=kept;
     const live=flashes;
     {
-      const nfl=Math.min(live.length,MAX_FLASHES);
-      for(let i=0;i<nfl;i++){
-        const f2=live[i];
-        const position=flashPosition(f2,now);
-        flPool[i*7]=position[0];flPool[i*7+1]=position[1];flPool[i*7+2]=position[2];flPool[i*7+3]=f2.t0;
-        flPool[i*7+4]=f2.size;flPool[i*7+5]=f2.c;flPool[i*7+6]=f2.seed||0;
-      }
+      const nfl=collectBlasts(live,now,FRP);
+      drawBlasts(m,eye,post);
       const driveCount=appendHullFires(now,FRP,appendEngineBurns(now,FRP,nfl));
       const ionCount=appendIonLances(now,appendIonCharges(now,driveCount));
       const totalEffects=appendMineBeacons(now,FRP,appendBoltHeads(now,FRP,ionCount));
