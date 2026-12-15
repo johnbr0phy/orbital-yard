@@ -15,6 +15,52 @@
   };
   const key='tributeScoreOpenings';
   const unit=x=>Math.min(1,Math.max(0,Number(x)||0));
+  // Measure the battle in audible seconds. Time in the menus, a camera away
+  // from the war and a replay cannot earn a musical entrance. This clock is
+  // deliberately independent of video frame rate and simulation speed.
+  function direction(){
+    let rest=0,pressure=0,quiet=0,hold=0,moment=null,age=0;
+    function reset(){
+      rest=pressure=quiet=hold=age=0;
+      moment=null;
+    }
+    function step(battle,dt,combat,momentum,playing){
+      const live=battle.active&&!battle.remote&&!battle.replay;
+      const fire=live?Math.max(unit(combat),unit(battle.field)*.7):0;
+      const swing=unit(Math.abs(momentum));
+      quiet=fire<.04?quiet+dt:0;
+      hold=Math.max(0,hold-dt);
+      if(playing){
+        rest=pressure=0;
+        moment=null;
+      }else if(live){
+        rest+=dt;
+        age+=dt;
+        if(age>9)moment=null;
+        // A single volley dies away. A small, hard-fought encounter can
+        // build up to the same entrance as a dense battle, more slowly.
+        pressure=Math.max(0,pressure+dt*(fire<.04?-.85:
+          .25+.75*Math.sqrt(fire)+.38*swing));
+        if(battle.moment&&(!hold||battle.moment==='loss')){
+          moment=battle.moment;
+          age=quiet=0;
+          hold=moment==='loss'?3.6:1.3;
+        }
+      }else{
+        pressure=0;
+        moment=null;
+      }
+    }
+    function entrance(first,panorama,cockpit,slow){
+      if(hold||slow||quiet>5||rest<(first?12:19))return null;
+      if(moment==='loss')return 'rest';
+      if(moment==='relief'||moment==='stand')return 'peak';
+      if(quiet>1.2)return null;
+      const weight=(first?11:25)+(cockpit?6:panorama?-2:0);
+      return pressure>=weight?'engaged':null;
+    }
+    return {reset,step,entrance,get quiet(){return quiet;}};
+  }
   function shuffle(list){
     const a=list.slice();
     for(let i=a.length-1;i>0;i--){
@@ -27,9 +73,11 @@
   function create({context:ctx,destination,storage}={}){
     const bags={},bad=new Map();
     let lastOpening=null,lastWork=null;
-    let bus,dip,gain=0,dipUntil=0,started=false,muted=true,ending=null;
+    let bus,dip,gain=0,dipUntil=0,dipDepth=1,started=false,muted=true,ending=null;
     let current=null,tail=null,pending=null,decoding=null,lastTime=0,heat=0,mood='rest';
     let breathUntil=0;
+    const battleClock=direction();
+    let waiting=false;
     let tracks=0,phase=null,consecutive=0,failures=0,misses=0,retryAt=0;
     const now=()=>ctx?.currentTime||0;
     const running=()=>ctx&&(!ctx.state||ctx.state==='running'||ctx.startRendering);
@@ -43,7 +91,7 @@
 
     // Persist only a successful opening, so a muted match or a lost request
     // never spends the player's next theme. Bags also survive in-page rematches.
-    function choose(group){
+    function choose(group,colour){
       const usable=id=>work(id)!==lastWork&&!(bad.get(id)>now())&&
         (group!=='reveal'||id!==lastOpening);
       let bag=bags[group];
@@ -51,6 +99,11 @@
       // honour the opening rotation first. Never repeat the previous opening.
       if(!tracks&&group==='reveal'&&bag?.length===1&&!(bad.get(bag[0])>now()))return bag[0];
       if(!bag?.some(usable))bag=bags[group]=shuffle(pools[group]);
+      if(group==='reveal'&&colour){
+        const prefer=colour==='rest'?['omega','dreams']:['titan','fury','juggernaut','mars'];
+        const match=bag.find(id=>usable(id)&&prefer.includes(id));
+        if(match)return match;
+      }
       return bag.find(usable);
     }
     function remember(group,id){
@@ -91,6 +144,7 @@
     function silence(){
       cancel();
       breathUntil=0;
+      clearDuck();
       if(tail){retire(tail,0);disconnect(tail);tail=null;}
       if(current?.source){
         retire(current,.06);
@@ -105,18 +159,27 @@
       started=true;
       heat=tracks=consecutive=misses=retryAt=dipUntil=breathUntil=0;
       mood='rest';phase=ending=null;
+      battleClock.reset();waiting=false;
       bad.clear();
       try{dip?.gain.cancelScheduledValues(now());dip?.gain.setValueAtTime(1,now());}catch(_){}
     }
-    function duck(depth,hold){
+    function clearDuck(){
+      dipUntil=0;dipDepth=1;
+      try{
+        dip?.gain.cancelScheduledValues(now());
+        dip?.gain.setTargetAtTime(1,now(),.035);
+      }catch(_){}
+    }
+    function duck(depth,hold,release=.28){
       if(!dip||muted)return;
       const t=now();
-      if(t<dipUntil)return;
+      if(t<dipUntil&&depth>=dipDepth)return;
+      dipDepth=unit(depth);
       dipUntil=t+Math.max(.04,Number(hold)||0);
       try{
         dip.gain.cancelScheduledValues(t);
-        dip.gain.setTargetAtTime(unit(depth),t,.018);
-        dip.gain.setTargetAtTime(1,dipUntil,.28);
+        dip.gain.setTargetAtTime(dipDepth,t,.018);
+        dip.gain.setTargetAtTime(1,dipUntil,release);
       }catch(_){}
     }
 
@@ -125,13 +188,13 @@
       if(elapsed>=v.duration){current=null;return;}
       const source=ctx.createBufferSource(),fade=ctx.createGain();
       Object.assign(v,{source,fade,since:t-elapsed,until:t+v.duration-elapsed});
-      const attack=Math.min((v.until-t)*.3,resume ? .12 : .06);
+      const attack=Math.min((v.until-t)*.3,resume ? .12 : v.attack||.06);
       try{
         source.buffer=v.buffer;
         source.connect(fade);fade.connect(bus);
         fade.gain.setValueAtTime(0,t);
-        // Attacks and releases are mastered into each excerpt. Avoid adding
-        // a long ramp that swallows the first note or clips the final chord.
+        // Keep the recorded cadence intact. The entrance can be a brisk
+        // downbeat on a rescue or a slower swell over cooling debris.
         const level=v.release?Math.min(1,(v.until-t)/v.release):1;
         fade.gain.linearRampToValueAtTime(level,t+attack);
         if(!v.release)fade.gain.setValueAtTime(1,Math.max(t+attack,v.until-.045));
@@ -144,6 +207,8 @@
         source.start(t,v.offset+elapsed,v.duration-elapsed);
       }catch(error){disconnect(v);throw error;}
       if(!resume){
+        waiting=false;
+        battleClock.reset();
         if(current){tail=current;retire(tail,Math.min(.28,Math.max(.02,tail.until-t)));}
         if(v.group==='ending')phase='ending';
         else remember(v.group,v.id);
@@ -210,10 +275,10 @@
       if(tail){retire(tail,0);disconnect(tail);tail=null;}
       play({id:v.id,group:'ending',buffer:v.buffer,offset:v.buffer.duration-cadence,duration:cadence});
     }
-    function request(group,at,manual=false){
-      const id=choose(group);
+    function request(group,at,manual=false,attack=0,colour){
+      const id=choose(group,colour);
       if(!id)return false;
-      pending={id,group,at,manual,requested:now()};
+      pending={id,group,at,manual,attack,requested:now()};
       load(pending);
       return true;
     }
@@ -224,11 +289,14 @@
       retryAt=breathUntil=0;
       return request('reveal',now(),true);
     }
-    function update({combat=0,momentum=0,panorama,cockpit,slow,ended,paused,master=1,level=.5}={}){
+    function update({combat=0,momentum=0,panorama,cockpit,slow,ended,paused,master=1,level=.5,battle}={}){
       if(!started||!ctx?.decodeAudioData||!destination||!root.fetch)return;
       const t=now();
       if(paused||!(master>0&&level>0)||!running()){
         if(!muted)silence();
+        // A pause preserves the rest as well as the playhead. A muted
+        // passage can miss an entire scene, so discard unplayed entrances.
+        if(!(master>0&&level>0))battleClock.reset();
         return;
       }
       try{
@@ -252,13 +320,44 @@
         const peak=mood==='peak' ? .5 : .69,rest=mood==='rest' ? .25 : .14;
         mood=heat>peak?'peak':heat<rest?'rest':'pursuit';
         if(ended&&!ending)finish(ended);
-        if(phase==='ending'||tail||t<retryAt)return;
+        if(phase==='ending'){waiting=false;return;}
+        if(battle){
+          battleClock.step(battle,Math.min(1,Math.max(0,dt)),combat,momentum,!!current);
+          waiting=!current&&!pending;
+          // A long ceasefire, or leaving the battlefield entirely, lets the
+          // orchestra die away. A player-requested piece plays through.
+          if(current&&!current.manual&&!current.release&&battleClock.quiet>8&&current.until>t+5){
+            current.release=4.5;
+            current.duration=t-current.since+current.release;
+            retire(current,current.release);
+          }
+          if(pending&&!pending.manual&&(battle.remote||battle.replay||!battle.active||
+             battle.moment==='loss'||battleClock.quiet>5)){
+            cancel();
+            waiting=true;
+          }
+        }
+        if(tail||t<retryAt)return;
         if(pending){
           if(!pending.buffer&&t>pending.requested+15){
             // A decoder that never settles must not block all future music.
             decoding=null;
             failed(pending);
           }else launch(pending);
+          return;
+        }
+        // Live battles resolve to sound alone. Request a work only when the
+        // action warrants it, so an idle scene never fetches an MP3. The
+        // stand-alone player below can still audition the whole repertoire.
+        if(battle){
+          if(current||battle.remote||battle.replay||!battle.active)return;
+          const entry=battleClock.entrance(!tracks,panorama,cockpit,slow);
+          if(!entry)return;
+          let group=entry==='engaged'?mood:entry;
+          if(group==='peak'&&consecutive>=2&&phase===group)group='pursuit';
+          const attack=group==='rest'?2.2:group==='peak'?.38:1.35;
+          if(request(!tracks?'reveal':group,t,false,attack,group)||request('pursuit',t,false,attack))waiting=false;
+          else retryAt=t+5;
           return;
         }
         // Let each performance develop. Only pick a successor near its
@@ -280,10 +379,10 @@
     function stats(){
       const id=current?.id,theme=work(id);
       return {cue:id||null,title:titles[theme]||'',artist:!theme?'':theme==='mars'?'Holst · TMO Orchestra':'Scott Buckley',
-        phase,loading:pending?.id||null,playing:!!current?.source,canSkip:canSkip(),
+        phase,waiting:waiting&&!muted&&!pending,loading:pending?.id||null,playing:!!current?.source,canSkip:canSkip(),
         tracks,failures,gain:muted?0:gain};
     }
-    return {begin,update,duck,stats,next};
+    return {begin,update,duck,clearDuck,stats,next};
   }
 
   if(typeof module!=='undefined'&&module.exports)module.exports={create};

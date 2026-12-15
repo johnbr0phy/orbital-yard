@@ -40,6 +40,7 @@ test('unresolved engine light follows the banked bell, its damage and its actual
     const pose=drivePose(ship,20),p=[];writeDrivePoint(p,0,pose,ship.exhaust[0]);
     ({port:V.len(V.sub(p,fleetBurns))<.001,axis:V.dot(pose.axes[0],fleetBurns.slice(4,7)),level:fleetBurns[3]})`);
   assert.ok(q.port&&q.axis>.999);
+  assert.ok(b.run('burnCount=0;queueFleetBurn(ship,ship,32000,20);fleetBurns[3]')<q.level*.64);
   assert.ok(armadas(390,844,true).run('burns();fleetBurns[3]')<q.level);
   assert.equal(b.run('ship.faultPort=ship.exhaust[0];ship.faultAt=10;ship.criticalAt=11;burns()'),0);
 });

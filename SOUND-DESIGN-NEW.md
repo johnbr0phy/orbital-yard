@@ -22,12 +22,18 @@ reloads and stops music downloads.
 | Omega | omega | omega-return |
 | Juggernaut | juggernaut | juggernaut-siege |
 
-The [score director](assets/tribute/score.js) cycles through six openings
-before reusing one. Each edit plays a continuous 64–75 second passage.
-Combat intensity and momentum guide the next selection. Different tempos
-stay separated by a short break, longer after sustained action or in a
-cockpit. Only the current selection and one successor need decoded buffers.
-The game fetches each stereo MP3 locally, about 1.1–1.3 MB per selection.
+The [score director](assets/tribute/score.js) rotates six works. Each edit
+contains a continuous 64–75 second passage. In a live battle the effects
+and distant salvos play alone for at least 12 seconds. Sustained action,
+reinforcements and last stands can bring in the orchestra. A nearby capital
+loss gives the breakup time to ring out and favours a quieter passage.
+After a natural ending, the score rests for at least 19 seconds. A long
+lull can fade the current piece early. **Next track** starts a piece
+manually, even during a rest.
+
+The game requests a local stereo MP3 (about 1.1–1.3 MB) when the director
+selects a piece. Time spent in a replay, in the menu or far from the
+fighting does not count towards an automatic entrance.
 
 Each file ends with 400 ms of silence followed by 3.8 seconds of closing
 music from the same performance. Normal playback stops before that section.

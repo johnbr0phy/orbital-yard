@@ -107,6 +107,7 @@
   const vol={...DEFAULTS},mixVol={...MIX_DEFAULTS},voices=[],recent={},stats={dropped:0,culled:0,played:0,peak:0,handoffs:0,modelSwaps:0,whizz:0,hits:0,shields:0,arrivals:0,beams:0,dips:0,directed:0,transients:0};
   const L={x:0,y:0,z:0,fx:0,fy:0,fz:-1,ux:0,uy:1,uz:0,vx:0,vy:0,vz:0,px:null,py:0,pz:0};
   const M={level:0,target:0,momentum:0,panorama:false,ended:false};
+  const battle={active:false,remote:false,replay:false,field:0,moment:null};
   let score=null;
   let budget=opt.budgets||BUDGETS[opt.quality]||BUDGETS.High,drone=null;
   // Keep both choices made by older players. Only a first visit on a touch
@@ -202,12 +203,15 @@
    // The silence between a flash and its pressure wave includes reverb and
    // the orchestra. Never write this automation onto the pause or UI faders.
    const scene=gain(1),breath=gain(1);
-   link(sfxVol,sfxLP,outsideLP);link(engVol,sfxLP);link(outsideLP,outsideG,scene,breath,pre);
+   // Separate the reverberant field and ordinary activity from the direct
+   // collapse. A listener can hear a hull continuing to give way in the void.
+   const hush=gain(1),hushLP=filter('lowpass',20000,-3);
+   link(sfxVol,sfxLP,hushLP,hush,outsideLP);link(engVol,sfxLP);link(outsideLP,outsideG,scene,breath,pre);
    link(B.ui,pre);link(inside,scene);link(insideSfx,inside);link(insideEng,inside);
    // Halls belong to the effects fader. Engines and ambience stay dry, so a muted
    // category cannot leak through a shared reverb tail. The far hall adds distance to effects.
    const verb=mk('createConvolver'),verbIn=filter('highpass',480,.5),verbOut=gain(.32),far=mk('createConvolver'),farIn=filter('lowpass',1800,.5),farOut=gain(.41),wetSfx=gain(vol.sfx);
-   link(wetSfx,outsideLP);
+   link(wetSfx,hushLP||hush);
    // Both halls take a mono sum: a stereo input makes a stereo impulse response four convolutions, not two.
    for(const n of [verbIn,farIn])if(n)try{n.channelCount=1;n.channelCountMode='explicit';}catch(e){}
    const sends={};
@@ -218,7 +222,7 @@
    // Bus meters for measurement (scripts/capture-audio.cjs --opts '{"meters":true}'): RMS of each bus, post-duck.
    const meters={};if(opt.meters)for(const [k,n] of [['weapons',D.weapons],['engines',D.engines],['impacts',D.impacts],['explosions',B.explosions],['ambience',D.ambience],['master',pre]]){
     const sp=mk('createChannelSplitter',2);if(!sp)continue;link(n,sp);for(const c of [0,1]){const a=mk('createAnalyser');if(a){a.fftSize=2048;try{sp.connect(a,c);}catch(e){}meters[k+(c?'R':'L')]=a;}}}
-   graph={F,exVol,wAuto,meters,master,comp,hp,presence,air,trim,scene,breath,sfx:sfxVol,wetSfx,sfxLP,sfxIn:B.weapons,verb,B,D,pre,out,clip,outsideLP,outsideG,inside,insideSfx,insideEng,engVol,farIn:far&&perf.farHall?farIn:null,sends,limiter:null};
+   graph={F,exVol,wAuto,meters,master,comp,hp,presence,air,trim,scene,breath,hush,hushLP,sfx:sfxVol,wetSfx,sfxLP,sfxIn:B.weapons,verb,B,D,pre,out,clip,outsideLP,outsideG,inside,insideSfx,insideEng,engVol,farIn:far&&perf.farHall?farIn:null,sends,limiter:null};
    // Music shares the game clock, pause fade, device EQ, master and limiter.
    // Keep it clear of in-cockpit filters and independent of effects faders.
    if(opt.score?.create)score=opt.score.create({context:ctx,destination:scene,storage:storage()});
@@ -309,6 +313,7 @@
    if(graph&&graph[bus])glide(graph[bus].gain,vol[bus],.05);
    if(!vol[bus]&&(bus==='master'||bus==='sfx')){
     clearBreath();
+    score?.clearDuck?.();
     for(const v of voices)if(!v.killed&&(v.cue||v.entrance||v.style.startsWith('ancient-')))kill(v);
    }
    if(graph&&bus==='sfx'){glide(graph.insideSfx.gain,vol.sfx,.05);glide(graph.exVol.gain,vol.sfx,.05);glide(graph.wetSfx.gain,vol.sfx,.05);}
@@ -824,7 +829,13 @@
   // Only environmental sound loops. Music, score stems and stingers never load or start.
   function startBeds(){
    if(!graph||!running())return;const t=now();
-   if(SMP.ambience&&!B.amb){const r=sample('ambience',t+.05,graph.B.ambience,1,0,true,null,opt.battleBed?Math.random()*22:0);if(r){B.amb=r.src;B.ambG=r.g;B.ambTarget=distantLevel();aim(P(r.g,'gain'),B.ambTarget,t,.6);}}
+   if(!SMP.ambience||B.amb)return;
+   const air=opt.battleBed?filter('lowpass',1050,-3):null;
+   if(air)link(air,graph.B.ambience);
+   const r=sample('ambience',t+.05,air||graph.B.ambience,1,0,true,null,opt.battleBed?Math.random()*22:0);
+   if(!r)return;
+   B.amb=r.src;B.ambG=r.g;B.air=air;B.ambTarget=distantLevel();
+   aim(P(r.g,'gain'),B.ambTarget,t,.6);
   }
   function coda(){return false;}
   function stinger(){return false;}
@@ -836,10 +847,26 @@
    for(const b of buses){const p=P(graph.D[b],'gain');if(!p||t0<dipUntil&&t0>=dipFrom)continue;call(p,'cancelScheduledValues',t0);aim(p,depth,t0,.03);aim(p,1,t0+hold,release);}
   }
 
-  let lastBreath=-Infinity;
+  let lastBreath=-Infinity,lastLoss=-Infinity;
   function clearBreath(){
    if(graph&&lastBreath!==-Infinity)glide(graph.breath.gain,1,.018);
-   lastBreath=-Infinity;
+   if(graph&&lastLoss!==-Infinity){
+    glide(graph.hush.gain,1,.04);glide(P(graph.hushLP,'frequency'),20000,.04);
+   }
+   battle.moment=null;
+   lastBreath=lastLoss=-Infinity;
+  }
+  function aftermath(front,tier){
+   // Let the first report and its echo through. The volley goes dark and
+   // regains its edges before the mass of the fleet returns. Use audio
+   // time for the whole gesture, even if the camera stalls on the breakup.
+   if(front-lastLoss<22||CK.on||battle.remote||battle.replay)return;
+   lastLoss=front;
+   const t=front+.55,end=t+(tier===3?3.1:1.95),p=P(graph.hushLP,'frequency');
+   aim(p,560,t,.095);aim(p,20000,end,.82);
+   aim(graph.hush.gain,.105,t,.11);aim(graph.hush.gain,1,end,1.12);
+   battle.moment='loss';
+   score?.duck(.065,end-now(),1.15);
   }
   function holdBreath(start,duration){
    // Leave long stretches of uninterrupted music between these rare cuts.
@@ -1986,6 +2013,7 @@
    // last few milliseconds of travel to part the volley before the hit.
    const clearAt=Math.max(now(),front-.055);
    const dip=!!(big&&pos.u<.4&&silenceAfter(clearAt,tier,pos.u));
+   if(dip&&collapse&&pos.u<.24)aftermath(front,tier);
    // Let the first report through, pull the whole scene away, then bring
    // it back just before the next compartment gives way.
    if(dip&&collapse&&pos.u<.16&&!crystal)holdBreath(front+(magazine?.211:.116),organic?.168:magazine?.17:.286);
@@ -2160,6 +2188,7 @@
    if(!v)return false;
    if(!v.src.length){kill(v);return false;}
    v.cue=true;v.front=t;v.strength=strength;
+   if((kind==='relief'||kind==='stand')&&!battle.moment)battle.moment=kind;
    cueTimes.set(kind,t);cueTimes.set('last',t);
    return true;
   }
@@ -2484,6 +2513,8 @@
    dipFrom=0;dipUntil=-1;lastDip=-1e9;contacts=0;lastContact=-Infinity;
    M.level=M.target=M.momentum=0;
    M.ended=M.panorama=false;
+   battle.active=battle.remote=battle.replay=false;
+   field.long=field.power=field.front=field.tone=0;
    score?.begin(fleets);
    prepare(fleets);
   }
@@ -2530,14 +2561,44 @@
 
   // Distant fire fills the space between nearby events without covering their transients.
   let distant=0;
-  const distantLevel=()=>opt.battleBed ? .36*Math.pow(distant,1.35) : .1*Math.pow(distant,1.7);
-  function setDistant(v){distant=clamp(num(v,0),0,1);const target=distantLevel();if(B.ambG&&Math.abs(target-(B.ambTarget??-1))>.0005){B.ambTarget=target;aim(P(B.ambG,'gain'),target,now(),distant>.1?.5:.2);}}
-  function setIntensity(v,momentum=0,panorama=false,ended=false){
+  const field={long:0,power:0,front:0,tone:0};
+  const distantLevel=()=>opt.battleBed ? field.power : .1*Math.pow(distant,1.7);
+  function rideField(){
+   const target=distantLevel();
+   if(B.ambG&&Math.abs(target-(B.ambTarget??-1))>.0005){
+    B.ambTarget=target;
+    aim(P(B.ambG,'gain'),target,now(),distant>.1?.5:.2);
+   }
+  }
+  function setDistant(v){
+   distant=clamp(num(v,0),0,1);
+   if(!distant)field.power=0;
+   if(!opt.battleBed||!distant)rideField();
+  }
+  function battlefield(dt){
+   // Turn the continuous recording into separate swells. Compare this
+   // salvo with the previous few seconds of distant fire. The first wave
+   // has definition, sustained fire recedes, a renewed attack cuts through.
+   const rise=Math.max(0,distant-field.long);
+   field.long+=(distant-field.long)*(1-Math.exp(-dt/3.5));
+   field.front=Math.max(smooth(.03,.42,rise),field.front*Math.exp(-dt/1.6));
+   field.power=Math.pow(distant,1.2)*(.17+.29*field.front+(M.panorama?.055:0));
+   rideField();
+   if(!B.amb||!distant)return;
+   const tone=.7*field.front+.3*distant;
+   if(Math.abs(tone-field.tone)<.036)return;
+   field.tone=tone;
+   aim(P(B.air,'frequency'),730+2460*tone,now(),.47);
+   aim(P(B.amb,'playbackRate'),.78+.25*tone,now(),1.2);
+  }
+  function setIntensity(v,momentum=0,panorama=false,ended=false,view){
    M.target=clamp(num(v,0),0,1);M.momentum=momentum;M.panorama=panorama;M.ended=ended;
+   battle.active=view?.active??true;battle.remote=!!view?.remote;battle.replay=!!view?.replay;
   }
   function updateScore(){
    if(!score)return;
-   score.update({combat:M.level,momentum:M.momentum,panorama:M.panorama,cockpit:CK.on,
+   battle.field=distant;
+   score.update({combat:M.level,momentum:M.momentum,panorama:M.panorama,cockpit:CK.on,battle,
     slow,ended:M.ended,paused:frozen||!running(),master:vol.master,level:vol.music});
   }
   // The page calls this every frame; only a change moves anything (each glide cancels what is scheduled).
@@ -2549,7 +2610,9 @@
    // Stream cockpit beds as the battle heats up. Musical roles are rejected by want().
    if(!laterAsked&&manifest&&manifest.groups&&loadedAt!=null&&(t-loadedAt>20||M.target>.3)){laterAsked=true;for(const r of manifest.groups.later||[])want(r);}
    const k=1-Math.exp(-Math.max(0,num(dt,0))/2);M.level+=(M.target-M.level)*k;
+   if(opt.battleBed&&!frozen)battlefield(clamp(num(dt,0),0,1));
    updateScore();
+   battle.moment=null;
 
   }
   // List emitters (ships(), beams(), damage()) are declared each frame before update(); one that is
