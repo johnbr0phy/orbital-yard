@@ -24090,7 +24090,11 @@ function drawCoherentWeapons(now){
   function add(a,b,width,col,compact=false,tailScale=1){
     const distance=Math.hypot(cam.ex-(a[0]+b[0])*.5,cam.ey-(a[1]+b[1])*.5,cam.ez-(a[2]+b[2])*.5);
     const pixel=distance*pixelScale;
-    width=Math.max(Math.min(width,pixel*8+.35),Math.min(compact?5:24,pixel*(compact?1.05:1.45)));
+    // Keep a thin, filtered streak on a wide shot. A fixed metre cap
+    // used to erase whole crossing volleys on low-resolution phones.
+    const core=compact?Math.min(5,pixel*1.05):Math.min(24,pixel*1.45);
+    const floor=compact?.76:1.02;
+    width=Math.max(Math.min(width,pixel*8+.35),core,pixel*floor);
     const key=col.join(',')+(tailScale===boltTaper?'':'/'+tailScale);let g=coherentGroups.get(key);
     if(!g){g={col,tailScale,count:0,outer:new Float32Array(1152)};coherentGroups.set(key,g);}
     if(g.count+18>g.outer.length){const next=new Float32Array(g.outer.length*2);next.set(g.outer);g.outer=next;}
@@ -28979,6 +28983,49 @@ function updateActionCamera(now,dt){
   cinemaShow(cinemaTrack(a,layout,now,dt,cut));
 }
 
+// Find a bearing for the actual spread of the fleet, then hold it. Fitting
+// a sphere around a long formation wastes most of a portrait screen. Probe
+// a few bearings on entry or rotation only, then fit the projected hulls.
+function fleetOverview(live,now,top,previous){
+  const aspect=cvs.width/Math.max(1,cvs.height);
+  const pitch=top?-1.54:aspect<1?-.76:-.49;
+  const cp=Math.cos(pitch),sp=Math.sin(pitch),focus=[0,0,0];
+  const centres=[],points=[];
+  for(const s of live){
+    const p=cinemaPosition(s,now);
+    centres.push(p);
+    if(hullBerth(s)>100)points.push(...cinemaCorners(s,now));
+    for(let i=0;i<3;i++)focus[i]+=p[i]/live.length;
+  }
+  const fresh=previous?.top!==top||previous.aspect!==aspect;
+  let best,score=Infinity;
+  const n=fresh?12:1;
+  for(let j=0;j<n;j++){
+    const yaw=fresh?Math.PI*j/n:previous.yaw,cy=Math.cos(yaw),sy=Math.sin(yaw);
+    const out=[-cy*cp,-sp,-sy*cp],right=[-sy,0,cy],up=[-cy*sp,cp,-sy*sp];
+    const a=cinemaFit(centres,focus,out,right,up,0,0);
+    const b=points.length?cinemaFit(points,focus,out,right,up,0,0):a;
+    // Allow margin for the small ships between the director's samples.
+    const left=Math.max(a.left+62,b.left),edge=Math.min(a.edge-62,b.edge);
+    const below=Math.max(a.below+62,b.below),high=Math.min(a.high-62,b.high);
+    const x=(left+edge)*.5,y=(below+high)*.5;
+    const range=Math.max(280,a.fit,b.fit,(left-edge)/(2*a.tx),(below-high)/(2*a.ty));
+    // Prefer bearings that keep the foreground silhouette off the sight
+    // line to the fleet. The overview still includes its whole bounding box.
+    const aim=V.add(focus,V.add(V.mul(right,x),V.mul(up,y)));
+    const eye=V.add(aim,V.mul(out,range));
+    let cost=range;
+    if(fresh&&live.length>3){
+      const ahead=V.lerp(eye,focus,.83);
+      if(cinemaBlocked(eye,ahead,null,null,live))cost*=1.4;
+    }
+    if(cost<score){
+      best={ex:eye[0],ey:eye[1],ez:eye[2],pitch,yaw,aspect,top,far:range*3};
+      score=cost;
+    }
+  }
+  return best;
+}
 function updateWatchCamera(now,dt,force=false){
   if(pilotId!=null){const s=ships[pilotId];if(!s||s.dead){leaveHelm();return;}const f=battleAI.bodyDirection(s,[1,0,0]),d=(s.nose||s.slen*.5)+Math.max(2,s.slen*.015);cam.ex=s.x+f[0]*d;cam.ey=s.y+f[1]*d;cam.ez=s.z+f[2]*d;cam.yaw=Math.atan2(f[2],f[0]);cam.pitch=Math.asin(Math.max(-1,Math.min(1,f[1])));return;}
   if(sel!=null||!['all','top','action','broadcast'].includes(watchMode)||!ships.length)return;
@@ -28988,11 +29035,8 @@ function updateWatchCamera(now,dt,force=false){
   const move=()=>{if(!watchGoal)return;const k=force?1:1-Math.exp(-Math.max(0,dt)*2);for(const key of ['ex','ey','ez','pitch'])cam[key]+=(watchGoal[key]-cam[key])*k;let d=watchGoal.yaw-cam.yaw;while(d>Math.PI)d-=Math.PI*2;while(d< -Math.PI)d+=Math.PI*2;cam.yaw+=d*k;};
   if(!force&&now<directorAt){move();return;}directorAt=now+.8;
   const live=ships.filter(s=>!s.dead&&s.vao&&!s.reliefPending);if(!live.length)return;
-  let focus=live;
-
-  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(const s of focus)for(let a=0;a<3;a++){const v=[s.x,s.y,s.z][a],r=s.slen*.5;lo[a]=Math.min(lo[a],v-r);hi[a]=Math.max(hi[a],v+r);}
-  const c=lo.map((v,i)=>(v+hi[i])/2),radius=Math.max(200,Math.hypot(...hi.map((v,i)=>(v-lo[i])/2))),aspect=cvs.width/Math.max(1,cvs.height),distance=radius/(Math.sin(.44)*Math.min(1,aspect))*1.12;
-  const pitch=watchMode==='top'?-1.54:-.48,yaw=.65;watchGoal={far:distance+radius*2,ex:c[0]-Math.cos(yaw)*Math.cos(pitch)*distance,ey:c[1]-Math.sin(pitch)*distance,ez:c[2]-Math.sin(yaw)*Math.cos(pitch)*distance,yaw,pitch};move();
+  watchGoal=fleetOverview(live,now,watchMode==='top',force?null:watchGoal);
+  move();
 }
 function pilotTarget(s,cycle=false){
   const f=battleAI.bodyDirection(s,[1,0,0]),range=Math.max(1800,s.slen*2,s.artilleryRange||0,s.secondaryRange||0);
@@ -31662,6 +31706,99 @@ const PAINT_GAIN=[1,.72,1,.72,.68];
 // Natural hull finishes in the default slate view. Other palettes remain
 // deliberate ink studies. Mixed fleets choose by class, not just allegiance.
 // Ported from tribute-2: shared coarse hull geometry and one instance upload.
+// Keep an unresolved drive visible through the same depth buffer as its
+// ship. One instance per hull, anchored to an actual surviving outlet. The
+// emitting cone is projected along the hull's axis, never along world speed.
+// Pixel filtering only affects the light. The hull keeps its true dimensions.
+const fleetBurns=new Float32Array(4096*12);
+let burnPass=null,burnCount=0;
+function queueFleetBurn(s,center,distance,now){
+  if(burnCount>=fleetBurns.length/12||s.grace||s.id===pilotId||s.abandoned||!driveVisible(s,now))return;
+  const ports=s.exhaust;
+  let port=ports?.[0]||s.wakePort;
+  if(!port)return;
+  const mpp=Math.max(.001,distance*(2*Math.tan(.44))/Math.max(1,rtH));
+  // Mid-range capitals and close fighters already have resolved bell jets.
+  const size=s.slen/mpp;
+  if(size>74||port[3]>1.72*mpp)return;
+  if(s.faultPort===port&&ports?.length>1)port=ports[1];
+  const aperture=port[3]/mpp;
+  const fade=Math.min(1,(74-size)/36,(1.72-aperture)/1.16);
+  if(fade<=0)return;
+  const drive=driveIntensity(s),power=outletPower(s,port,now);
+  const load=Math.min(1.2,drive)*power;
+  if(load<.035)return;
+  const pose=drivePose(s,now,center),axis=pose.axes[0],d=fleetBurns,i=burnCount++*12;
+  writeDrivePoint(d,i,pose,port);
+  const tint=wakeColor(s);
+  const stern=((center.x-cam.ex)*axis[0]+(center.y-cam.ey)*axis[1]+(center.z-cam.ez)*axis[2])/Math.max(1,distance);
+  // Keep the hot core distinct from navigation lights seen head-on. Low
+  // render scales need energy conservation across fractional pixel centres.
+  const angular=Math.min(1,size*.68),gain=load*(.42+.58*angular)*(.79+.32*stern);
+  d[i+3]=gain*fade*(reducedMotion?.56:1)*(ports?.length?1:.74);
+  d[i+4]=axis[0];d[i+5]=axis[1];d[i+6]=axis[2];
+  d[i+7]=Math.min(6*mpp,Math.max(3*port[3],Math.min(52,s.slen*.39)))*load;
+  d[i+8]=tint[0];d[i+9]=tint[1];d[i+10]=tint[2];
+  d[i+11]=.93+.27*Math.min(1,aperture)+.17*Math.min(1,size*.17);
+}
+function makeBurnPass(){
+  const program=compile(`#version 300 es
+layout(location=0) in vec4 outlet;
+layout(location=1) in vec4 axis;
+layout(location=2) in vec4 tint;
+uniform mat4 vp;
+uniform vec2 viewport;
+out vec2 pos;
+flat out vec4 light;
+flat out float extent;
+void main(){
+  vec4 a=vp*vec4(outlet.xyz,1.);
+  vec4 b=vp*vec4(outlet.xyz-axis.xyz*axis.w,1.);
+  vec2 v=(b.xy/max(1.,b.w)-a.xy/max(1.,a.w))*viewport*.5;
+  float len=length(v);
+  vec2 f=len>.001?v/len:vec2(1.,0.);
+  float sigma=tint.a*clamp(viewport.y/900.,1.,1.75);
+  extent=len/sigma;
+  pos=vec2((gl_VertexID&1)==0?-4.:extent+4.,gl_VertexID<2?-4.:4.);
+  vec2 offset=(pos.x*f+pos.y*vec2(-f.y,f.x))*sigma;
+  gl_Position=a;
+  gl_Position.xy+=offset*2.*a.w/viewport;
+  light=vec4(tint.rgb,outlet.a);
+}`,`#version 300 es
+precision highp float;
+in vec2 pos;
+flat in vec4 light;
+flat in float extent;
+out vec4 o;
+void main(){
+  float r2=dot(pos,pos);
+  float core=exp(-1.58*r2);
+  float plume=exp(-1.25*pos.y*pos.y-abs(pos.x)*2.85/max(.1,extent));
+  plume*=smoothstep(-.2,.65,pos.x)*(1.-smoothstep(.45,1.,pos.x/max(.1,extent)));
+  float veil=exp(-.31*r2);
+  vec3 throat=mix(light.rgb,vec3(.93,.98,1.),.52);
+  o=vec4(light.a*(throat*core*1.85+light.rgb*(.51*veil+plume)),1.);
+}`);
+  const vao=gl.createVertexArray(),buf=gl.createBuffer();
+  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,fleetBurns.byteLength,gl.STREAM_DRAW);
+  for(let k=0;k<3;k++){
+    gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,4,gl.FLOAT,false,48,k*16);gl.vertexAttribDivisor(k,1);
+  }
+  gl.bindVertexArray(null);
+  return {program,vao,buf,vp:gl.getUniformLocation(program,'vp'),viewport:gl.getUniformLocation(program,'viewport')};
+}
+function drawFleetBurns(m,w,h){
+  if(!burnCount)return;
+  const r=burnPass??=makeBurnPass();
+  gl.useProgram(r.program);gl.bindVertexArray(r.vao);gl.bindBuffer(gl.ARRAY_BUFFER,r.buf);
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,fleetBurns,0,burnCount*12);
+  gl.uniformMatrix4fv(r.vp,false,m);gl.uniform2f(r.viewport,w,h);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,burnCount);
+  gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
+}
+
 // Every distant object remains a triangle mesh with its own pose and hull colour.
 let distantShipRenderer=null;
 function distantShips(){
@@ -31991,6 +32128,7 @@ function frame(nowMs){
   collectFields(renderNow);
   const T=renderNow-warT0;
   entryWakes.length=0;
+  burnCount=0;
   let alive=0;const far=distantShips();far.count=0;for(const g of far.groups.values())g.members.length=0;
   for(const s of ships){
     if(!s.vao)continue;
@@ -32003,6 +32141,7 @@ function frame(nowMs){
       if(s.id===pilotId)continue;
       if(!sphereVis(FRP,center.x,center.y,center.z,hullBerth(s)))continue;
       const distance=Math.hypot(center.x-cam.ex,center.y-cam.ey,center.z-cam.ez),pixels=hullBerth(s)*cvs.height/Math.max(1,distance*.942);
+      queueFleetBurn(s,center,distance,renderNow);
       // Low-detail geometry, never point substitutes. Selected/hero/damaged or
       // cloaked hulls keep their individual mesh and its visual state.
       // A level change crossfades: both meshes draw for 0.35 s while the full
@@ -32155,6 +32294,7 @@ function frame(nowMs){
   drawEngineHeat(renderNow,m,FRP,post);
   drawShields(renderNow,FRP,m,eye);
   drawTrails(now,FRP);
+  drawFleetBurns(m,post?post.width:cvs.width,rtH);
   drawJumpGates(renderNow,FRP);
   drawHyperspace(renderNow,FRP);
   if(volley&&window.OrbitalLight){
