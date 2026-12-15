@@ -843,7 +843,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="armada-broadcast-new.js?v=phone-pace-1"></script>
 <script src="armada-replay-new.js?v=inertial-replay-1"></script>
 <script src="assets/tribute/score.js?v=orchestra-1"></script>
-<script src="armada-audio-new.js?v=orchestra-1"></script>
+<script src="armada-audio-new.js?v=stage-1"></script>
 <script src="armada-cosmos-new.js?v=orbit-2"></script>
 <script>
 "use strict";
@@ -31256,7 +31256,8 @@ function audioEmitters(A,now){
 }
 function updateAudio(wall,dt){
   const A=audio();if(!A||!A.unlocked)return;
-  const [f,,u]=camBasis(),mic=audioPerspective(A,audioSubject());
+  const [f,,u]=camBasis(),subject=audioSubject(),mic=audioPerspective(A,subject);
+  A.setSubject?.(subject?.id);
   bc.ear=[mic.x,mic.y,mic.z];bc.earBlend=mic.k;
   A.freeze?.(!replayState&&warClock.rate===0);
   A.setListener(mic.x,mic.y,mic.z,f[0],f[1],f[2],u[0],u[1],u[2]);

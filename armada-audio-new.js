@@ -199,8 +199,10 @@
    const exVol=gain(vol.sfx),wAuto=gain(1);
    link(B.weapons,D.weapons,wAuto,sfxVol);link(B.impacts,D.impacts,sfxVol);link(B.explosions,D.explosions,exShelf,exVol,outsideLP);
    link(B.engines,D.engines,engVol);link(B.ambience,D.ambience,F.ambience,engVol);
-   const scene=gain(1);
-   link(sfxVol,sfxLP,outsideLP);link(engVol,sfxLP);link(outsideLP,outsideG,scene,pre);
+   // The silence between a flash and its pressure wave includes reverb and
+   // the orchestra. Never write this automation onto the pause or UI faders.
+   const scene=gain(1),breath=gain(1);
+   link(sfxVol,sfxLP,outsideLP);link(engVol,sfxLP);link(outsideLP,outsideG,scene,breath,pre);
    link(B.ui,pre);link(inside,scene);link(insideSfx,inside);link(insideEng,inside);
    // Halls belong to the effects fader. Engines and ambience stay dry, so a muted
    // category cannot leak through a shared reverb tail. The far hall adds distance to effects.
@@ -216,7 +218,7 @@
    // Bus meters for measurement (scripts/capture-audio.cjs --opts '{"meters":true}'): RMS of each bus, post-duck.
    const meters={};if(opt.meters)for(const [k,n] of [['weapons',D.weapons],['engines',D.engines],['impacts',D.impacts],['explosions',B.explosions],['ambience',D.ambience],['master',pre]]){
     const sp=mk('createChannelSplitter',2);if(!sp)continue;link(n,sp);for(const c of [0,1]){const a=mk('createAnalyser');if(a){a.fftSize=2048;try{sp.connect(a,c);}catch(e){}meters[k+(c?'R':'L')]=a;}}}
-   graph={F,exVol,wAuto,meters,master,comp,hp,presence,air,trim,scene,sfx:sfxVol,wetSfx,sfxLP,sfxIn:B.weapons,verb,B,D,pre,out,clip,outsideLP,outsideG,inside,insideSfx,insideEng,engVol,farIn:far&&perf.farHall?farIn:null,sends,limiter:null};
+   graph={F,exVol,wAuto,meters,master,comp,hp,presence,air,trim,scene,breath,sfx:sfxVol,wetSfx,sfxLP,sfxIn:B.weapons,verb,B,D,pre,out,clip,outsideLP,outsideG,inside,insideSfx,insideEng,engVol,farIn:far&&perf.farHall?farIn:null,sends,limiter:null};
    // Music shares the game clock, pause fade, device EQ, master and limiter.
    // Keep it clear of in-cockpit filters and independent of effects faders.
    if(opt.score?.create)score=opt.score.create({context:ctx,destination:scene,storage:storage()});
@@ -305,7 +307,10 @@
    }
    if(bus==='master'||bus==='music')updateScore();
    if(graph&&graph[bus])glide(graph[bus].gain,vol[bus],.05);
-   if(!vol[bus]&&(bus==='master'||bus==='sfx'))for(const v of voices)if(!v.killed&&(v.cue||v.style.startsWith('ancient-')))kill(v);
+   if(!vol[bus]&&(bus==='master'||bus==='sfx')){
+    clearBreath();
+    for(const v of voices)if(!v.killed&&(v.cue||v.entrance||v.style.startsWith('ancient-')))kill(v);
+   }
    if(graph&&bus==='sfx'){glide(graph.insideSfx.gain,vol.sfx,.05);glide(graph.exVol.gain,vol.sfx,.05);glide(graph.wetSfx.gain,vol.sfx,.05);}
    try{const s=storage();if(s)s.setItem(KEY,JSON.stringify(vol));}catch(e){}
    return true;
@@ -831,6 +836,19 @@
    for(const b of buses){const p=P(graph.D[b],'gain');if(!p||t0<dipUntil&&t0>=dipFrom)continue;call(p,'cancelScheduledValues',t0);aim(p,depth,t0,.03);aim(p,1,t0+hold,release);}
   }
 
+  let lastBreath=-Infinity;
+  function clearBreath(){
+   if(graph&&lastBreath!==-Infinity)glide(graph.breath.gain,1,.018);
+   lastBreath=-Infinity;
+  }
+  function holdBreath(start,duration){
+   // Leave long stretches of uninterrupted music between these rare cuts.
+   if(start-lastBreath<12||!vol.master||!vol.sfx||frozen||CK.on)return;
+   lastBreath=start;
+   const p=graph.breath.gain;
+   aim(p,.024,start,.023);aim(p,1,start+duration,.016);
+  }
+
   // ---- emitters and virtual voices ----
   // em: {id,bus,role,buf,loop,x,y,z,vx,vy,vz,ox,oy,oz,cone,R,level,prio,t0,dur,rate,gain,seen,voice,lp,air,phase}
   const EM=new Map();let frame=0;
@@ -895,7 +913,9 @@
    // earns its voice before it arrives, not at the moment it passes
    let ahead=g;if(d>1e-6&&(e.vx||e.vy||e.vz)){const vr=(dx*((e.vx||0)-L.vx)+dy*((e.vy||0)-L.vy)+dz*((e.vz||0)-L.vz))/d;if(vr<0)ahead=emitGain(Math.max(0,d+vr*.5),e.R,ref).g;}
    const attack=!e.loop&&now()-e.t0<.05?1.65:1;
-   e.aud=e.level*(e.inside?1:Math.max(g,ahead)*cone)*(1+e.prio)*attack;return e.aud;
+   e.aud=e.level*(e.inside?1:Math.max(g,ahead)*cone)*(1+e.prio)*attack;
+   if(subject!=null&&e.ship===subject)e.aud*=e.bus==='engines'?3:1.7;
+   return e.aud;
   }
   function voiceParams(e,v,jump){
    if(!v||v.dying)return;const t=now();
@@ -909,7 +929,7 @@
    if(v.lp&&!(Math.abs(cut-(v.cut||0))<.03*cut)){v.cut=cut;if(v.slot)v.slot.cut=cut;try{v.lp.frequency.value=cut;}catch(er){}}
    // A very close pass can briefly rise above its normal engine level, then fall away.
    const lift=e.pass&&e.d>0?1+2.2*clamp(((e.ref||1)*3/e.d-1)/2,0,1):1;
-   e.cur=e.gain*lift*(e.inside?1:e.dg)*(opt.mute&&opt.mute.includes(groupOf(e.bus,e))?0:1);
+   e.cur=e.gain*lift*(e.inside?1:e.dg)*(e.focusGain??1)*(opt.mute&&opt.mute.includes(groupOf(e.bus,e))?0:1);
    const gv=e.cur*trimOf(v.model);if((!v.fading||t>v.t+XFADE_IN)&&!(Math.abs(gv-(v.gv??-1))<.029*Math.max(gv,1e-4))){v.gv=gv;aim(v.g.gain,gv,t,.04);}
    const fsv=.14*smooth(.15,.85,e.u||0)*e.gain;if(v.fs&&!(Math.abs(fsv-(v.fsv??-1))<.06*Math.max(fsv,1e-3))){v.fsv=fsv;aim(v.fs.gain,fsv,t,.1);}
   }
@@ -919,6 +939,10 @@
    for(const e of EM.values()){
     const gone=e.list?e.seen!==frame:(!e.loop&&t>e.t0+e.dur+.05)||(e.until!=null&&t>e.until);
     if(gone||e.dead){if(e.voice)releaseVoice(e.voice,e.release||XFADE_OUT);for(const o of e.old)releaseVoice(o);EM.delete(e.id);continue;}
+    if(e.crossing!=null){
+     if(frozen||!vol.master||!mixVol.engines){if(e.voice)releaseVoice(e.voice,.06);EM.delete(e.id);continue;}
+     if(t<e.t0)continue;
+    }
     audibility(e);if(opt.solo!=null&&e.ship!==opt.solo)e.aud=0;
     if(e.voice&&e.voice.end<=t){freeSlot(e.voice,t);e.voice=null;if(!e.loop){e.dead=true;continue;}}
     groups[groupOf(e.bus,e)].push(e);
@@ -937,6 +961,21 @@
    }
    // HRTF for the nearest few, equal-power for the rest; a model change is a crossfade.
    voiced.sort((a,b)=>a.d-b.d);
+   // Hold the filmed motor in front of its escorts. A genuinely close
+   // crossing briefly takes over, carrying its own running engine with it.
+   // No moving ship in earshot means no change to the rest of the scene.
+   let lead=subject,weight=0,crossing=0;
+   for(const e of voiced)if(e.bus==='engines'&&e.ship!=null){
+    if(e.crossing!=null&&Math.abs(t-e.crossing)<.31&&e.dg>.28){
+     crossing=(1-smooth(.09,.31,Math.abs(t-e.crossing)))*smooth(.28,.86,e.dg);
+     lead=e.ship;weight=crossing;
+     break;
+    }
+    if(e.ship===subject&&e.burn!=null)weight=Math.max(weight,smooth(.035,.36,e.dg)*smooth(.015,.42,e.burn));
+   }
+   for(const e of voiced)if(e.bus==='engines'){
+    e.focusGain=e.ship===lead?1+(e.rumble?.44:.15)*weight:1-.58*weight;
+   }
    // A voice that can't change model this frame (a one-shot, or a loop younger than 0.5 s) keeps its
    // HRTF slot, and counts first: before this, held one-shots let 11 HRTF voices run on a budget of 6.
    const held=e=>e.voice&&(!e.loop||t-e.voice.t<=.5);
@@ -953,12 +992,15 @@
      if(t<e.t0-.02)continue;// a whizz waits for its moment
      // Give a newly queued attack one allocation even on a slow phone frame.
      // Skip stale events after a stall and never restart a stolen voice.
-     const age=t-e.t0,late=!e.loop&&age>(e.seen===frame?.15:.06);
+     const age=t-e.t0,pass=e.crossing!=null,late=!e.loop&&age>(e.seen===frame||pass?.15:.06);
      if(late){if(!e.list)e.dead=true;continue;}
-     if(!e.loop&&age>.06)e.t0=t;
-     e.cur=e.gain*(e.inside?1:e.dg);audibility(e);
-     const fade=e.loop?(e.attack??XFADE_IN):0,off=e.loop?(t-e.t0)*e.rate+(e.phase||0):0;
-     e.voice=startVoice(e,want,fade,off);if(e.voice){e.voice.fading=fade>0;voiceParams(e,e.voice,true);}continue;}
+     if(!e.loop&&!pass&&age>.06)e.t0=t;
+     e.cur=e.gain*(e.inside?1:e.dg)*(e.focusGain??1);audibility(e);
+     // A slow phone frame can consume part of the approach. Enter the
+     // wash in progress so the pitch break still meets the moving hull.
+     const fade=e.loop?(e.attack??XFADE_IN):pass&&age>.012?.009:0;
+     const off=e.loop?(t-e.t0)*e.rate+(e.phase||0):pass?age:0;
+     e.voice=startVoice(e,want,fade,off);if(e.voice){e.voice.fading=e.loop&&fade>0;voiceParams(e,e.voice,true);}continue;}
     if(e.voice.model!==want&&t-e.voice.t>.5&&e.loop){
      const old=e.voice,off=(t-e.t0)*e.rate+(e.phase||0);e.voice=startVoice(e,want,XFADE_IN,off);
      if(e.voice){e.voice.fading=true;voiceParams(e,e.voice,true);releaseVoice(old,XFADE_OUT);e.old.push(old);stats.modelSwaps++;}else e.voice=old;}
@@ -971,14 +1013,15 @@
    for(const e of voiced)if(e.bus==='weapons'&&!e.inside&&e.voice){
     density+=Math.min(1,(e.cur||0)*12)*(e.loop?.5:1);
    }
-   const wg=Math.max(.41,1/Math.sqrt(1+Math.max(0,density-1.4)*.63));
+   const wg=(1-.53*crossing)*Math.max(.41,1/Math.sqrt(1+Math.max(0,density-1.4)*.63));
    if(Math.abs(wg-(focus.w??1))>.02){const tc=wg<(focus.w??1)?.021:.135;focus.w=wg;aim(P(graph.wAuto,'gain'),wg,t,tc);}
    // Focus: a fighter passing within a few of its reference distances takes the foreground; the distant bed,
    // the bed and the capital rumble dip by up to 6 dB (0.15 s in, 0.6 s out), as a film mix would.
-   let near=0;for(const e of voiced)if(e.bus==='engines'&&!e.rumble&&!e.inside&&e.d>0)near=Math.max(near,clamp(((e.ref||1)*3/e.d-1)/2,0,1));
+   let near=0;for(const e of voiced)if(e.bus==='engines'&&!e.rumble&&!e.inside&&e.d>0)near=Math.max(near,clamp(((e.ref||1)*3/e.d-1)/2,0,1)*(e.burn??1));
    const fg=Math.pow(10,-6*near/20);
    if(Math.abs(fg-focus.v)>.02){const tc=fg<focus.v?.05:.2;focus.v=fg;for(const n of [graph.F.ambience,graph.B.rumble])aim(P(n,'gain'),opt.solo!=null&&n!==graph.B.rumble?0:fg,t,tc);}
   }
+  let subject=null;
   const focus={v:1};
   function groupStats(){
    const t=now(),c={engines:0,rumble:0,weapons:0,impacts:0,hrtf:0,fading:0};
@@ -1046,6 +1089,20 @@
    const throat=motorBand(sr,a*scale,q),lip=motorBand(sr,b*scale,turbine?27:q*1.23);
    const beat=2*Math.PI*pace*scale/sr,step=2*Math.cos(beat),drift=1-Math.exp(-390/sr);
    const top=fleet===18||fleet===8||fleet===25?1:.6;
+   // A capital has a slower, uneven pulse under the fleet's own exhaust.
+   // Both chambers flex with the same turbulence. The upper one still
+   // carries the rhythm after the phone speaker loses the fundamental.
+   if(cls==='c'){
+    const keel=motorBand(sr,107+a*.043,2.3),chest=motorBand(sr,304+a*.16,3.1);
+    const speed=2*Math.PI*(1.08+pace*.034)/sr,advance=2*Math.cos(speed);
+    let old=-Math.sin(speed),swell=0;
+    return (x,bend)=>{
+     const prev=swell;swell=advance*swell-old;old=prev;
+     const load=1+.29*swell+.14*swell*swell;
+     const pressure=keel(x,bend)+.84*chest(x,bend*(1+.06*swell));
+     return .91*load*pressure+.68*throat(x,bend)+.5*top*lip(x,bend);
+    };
+   }
    let shaft=0,jitter=0,last=-Math.sin(beat),pulse=0;
    return (noise,bend)=>{
     const prev=pulse;pulse=step*pulse-last;last=prev;
@@ -1152,7 +1209,7 @@
   }
   const DRIVES=new Map();
   function ships(list){
-   if(!running())return 0;let n=0;const t=now();
+   if(!running()||frozen||!vol.master||!mixVol.engines)return 0;let n=0;const t=now();
    for(const s of list||[]){
     const cls=s.cls||'f',role=engineRole(s.fleet,cls)||fallbackDrive(s.fleet,cls);if(!role)continue;
     const len=Math.max(1,num(s.len,20)),R=range('drive',len),f=[num(s.fx,1),num(s.fy,0),num(s.fz,0)];
@@ -1173,14 +1230,14 @@
     const close=cls==='c'?0:1-smooth(ref,ref*3,Math.hypot(nx-L.x,ny-L.y,nz-L.z));
     const sustain=1-.4*close*(1-smooth(40,240,speed));
     emitter('n'+s.id,{ship:s.id,list:true,bus:'engines',role,freshRole:combined||role==='combat-thruster'?'combat-thruster':null,...(combined?{buf:combined}:{}),loop:true,x:nx,y:ny,z:nz,vx:s.vx,vy:s.vy,vz:s.vz,ox:-f[0],oy:-f[1],oz:-f[2],cone:[110,250,cls==='c'?.45:.55],
-     R,ref,level:lvl*(.16+.84*power),gain:(cls==='f'?.83:cls==='m'?.5:.46)*power*sustain,pass:cls!=='c',rate,prio:0,rumble:cls==='c',phase:state.phase,cut,burn,braking:brake,boost});n++;
+     R,ref,level:lvl*(.16+.84*power),gain:(cls==='f'?.83:cls==='m'?.5:.63)*power*sustain,pass:cls!=='c',rate,prio:0,rumble:cls==='c',phase:state.phase,cut,burn,braking:brake,boost});n++;
     if(rcs>.025){const r=fallbackDrive(0,'r');if(r){emitter('r'+s.id,{ship:s.id,list:true,bus:'engines',role:r,loop:true,x:s.x,y:s.y,z:s.z,vx:s.vx,vy:s.vy,vz:s.vz,
      R:Math.min(R,120+len*2),ref:Math.max(12,len),level:.34*rcs,gain:.16*Math.pow(rcs,1.2),rate:.8+.18*rcs,prio:.05,phase:state.phase%1.5,cut:2400+2500*rcs,attack:.025,release:.09});n++;}}
     if(cls==='c'){// the hull: two decorrelated rumbles either side of the keel point nearest the ear, so a
      // destroyer overhead is wide as well as deep; darker than the nozzles and with no cone
      const ax=L.x-s.x,ay=L.y-s.y,az=L.z-s.z,k=clamp(ax*f[0]+ay*f[1]+az*f[2],-len*.5,len*.5),sx=-f[2],sz=f[0],sl=Math.hypot(sx,sz)||1,w=Math.min(len,1200)*.16;
-     for(const [side,id] of [[-1,'h'],[1,'g']])emitter(id+s.id,{ship:s.id,list:true,bus:'engines',role,loop:true,x:s.x+f[0]*k+side*w*sx/sl,y:s.y+f[1]*k,z:s.z+f[2]*k+side*w*sz/sl,vx:s.vx,vy:s.vy,vz:s.vz,
-      R:R*.8,ref:Math.min(len,1200)*.25,level:.31,gain:.019+.044*burn,rate:rate*(side<0?.84:.8),prio:0,rumble:true,phase:state.phase+(side<0?3.1:5.3),cut:720+1040*burn});n+=2;}
+     for(const [side,id] of [[-1,'h'],[1,'g']])emitter(id+s.id,{ship:s.id,list:true,bus:'engines',role,...(combined?{buf:combined}:{}),loop:true,x:s.x+f[0]*k+side*w*sx/sl,y:s.y+f[1]*k,z:s.z+f[2]*k+side*w*sz/sl,vx:s.vx,vy:s.vy,vz:s.vz,
+      R:R*.8,ref:Math.min(len,1200)*.25,level:.31,gain:.019+.16*burn,rate:rate*(side<0?.84:.8),prio:0,rumble:true,burn,phase:state.phase+(side<0?3.1:5.3),cut:720+1040*burn});n+=2;}
    }
    for(const [id,s] of DRIVES)if(s.seen!==frame&&t-s.t>2)DRIVES.delete(id);
    return n;
@@ -1225,7 +1282,7 @@
    // sharp edge before the general air filter closes in the final stretch.
    const trim=style==='laser'&&(fleet===5||fleet===6)?big?.94:1.08:1;
    const cut=o.own?11000:MOUNT[style]?18000-15700*smooth(.045,.49,u):18000;
-   emitter('w'+(++seq),{bus:'weapons',role:role||style,freshRole:physical?freshRole:null,buf,x,y,z,vx:0,vy:0,vz:0,R,ref,level:1+(big?.65:0),prio:o.own?1:big?.7:0,gain:trim*clamp(num(g,1),0,2)*(o.own?.83:1.12)*(big?1.13:1)*jit(1,.07),rate:jit(big?.94:1,MOUNT[style]?.055:.025),dur:buf.duration||.4,inside:!!o.own,cut,release:.025});
+   emitter('w'+(++seq),{ship:o.ship,bus:'weapons',role:role||style,freshRole:physical?freshRole:null,buf,x,y,z,vx:0,vy:0,vz:0,R,ref,level:1+(big?.65:0),prio:o.own?1:big?.7:0,gain:trim*clamp(num(g,1),0,2)*(o.own?.83:1.12)*(big?1.13:1)*jit(1,.07),rate:jit(big?.94:1,MOUNT[style]?.055:.025),dur:buf.duration||.4,inside:!!o.own,cut,release:.025});
    stats.transients++;
    if(d<100||o.own)duck(['engines','ambience'],.78,.035,.085);
    return true;
@@ -1841,7 +1898,7 @@
   }
 
   function explosion(tier,x,y,z,boom,profile){
-   if(!running())return false;
+   if(!running()||frozen||!vol.master||!vol.sfx)return false;
    tier=clamp(Math.round(num(tier,0)),0,3);
    const pos=place(x,y,z,range('explosion',tier)),d=pos.d,delay=Math.min(1.6,d/12000);
    if(!pos.heard)return farThunder(tier,pos,delay);
@@ -1929,6 +1986,9 @@
    // last few milliseconds of travel to part the volley before the hit.
    const clearAt=Math.max(now(),front-.055);
    const dip=!!(big&&pos.u<.4&&silenceAfter(clearAt,tier,pos.u));
+   // Let the first report through, pull the whole scene away, then bring
+   // it back just before the next compartment gives way.
+   if(dip&&collapse&&pos.u<.16&&!crystal)holdBreath(front+(magazine?.211:.116),organic?.168:magazine?.17:.286);
    if(!big&&pos.u<.24&&room>.7){
     duck(['engines','ambience'],.64,.08,.13,front);
     // Leave a notch in a close volley for the collapse, then restore its tail.
@@ -2116,14 +2176,41 @@
    rift:   {len:.86,apex:.181,pitch:[810,339,635,182],q:2.4,depth:.84,wake:[[.18,.35],[.4,.75],[.67,.18]]},
    rocket: {len:.81,apex:.112,pitch:[1390,704,940,417],q:.9,depth:.16,wake:[[.09,.62],[.27,.8],[.73,.51]]}
   };
+  // Only the first very large hull in a formation displaces this much
+  // air. A short, dense front rolls into a longer, uneven wake. Broad
+  // chambers carry its weight without a pitched drop or a bright strike.
+  const swells=new Map();
+  let lastSwell=-Infinity;
+  function arrivalSwell(){
+   if(swells.has('wake'))return swells.get('wake');
+   const sr=Math.min(num(ctx.sampleRate,44100),16000),n=Math.round(sr*1.72);
+   const b=mk('createBuffer',1,n,sr);if(!b?.getChannelData)return null;
+   const d=b.getChannelData(0),low=motorBand(sr,106,2),body=motorBand(sr,278,2.7),air=motorBand(sr,603,1.8);
+   let seed=41719,peak=.001;
+   for(let i=0;i<n;i++){
+    seed=(1664525*seed+1013904223)>>>0;
+    const x=seed/2147483648-1,t=i/sr;
+    const front=smooth(0,.012,t)*(1-smooth(.045,.21,t));
+    const roll=smooth(.047,.24,t)*(1-smooth(.26,1.7,t))*(.59+.11*Math.cos(23*t)+.16*Math.cos(14*t));
+    const wake=low(x,1)+.91*body(x,1+.28*front-.13*roll);
+    const y=(front+roll)*wake+(.51*front+.23*roll)*air(x,1+.42*front);
+    d[i]=y/(1+.8*Math.abs(y));peak=Math.max(peak,Math.abs(d[i]));
+   }
+   for(let i=0;i<n;i++)d[i]*=.8/peak;
+   return rememberBuffer(swells,'wake',b);
+  }
   function arrival(style,x,y,z,size,exit){
-   if(!running()||!Object.prototype.hasOwnProperty.call(ARRIVAL_SWEEP,style))return false;
+   if(!running()||frozen||!vol.master||!vol.sfx||!Object.prototype.hasOwnProperty.call(ARRIVAL_SWEEP,style))return false;
    const pos=place(x,y,z,range('gun',size)*1.6);if(!pos.heard){stats.culled++;return false;}
    const role=(exit?'exit-':'arrive-')+style,ready=has(role),big=num(size,20)>=180;
    if(!ready&&!noise)return false;
    const gate=style==='jump'||style==='conduit',front=now();
    const strength=(big?.81:.54)*pos.gain*(gate?.65:style==='rocket'?.82:1);
-   const v=voice(role,1.5+(1-pos.u)+(big?1:0),pos,strength*massGain(front),Math.min(gate?4200:6700,pos.cutoff),(t,o)=>{
+   const giant=!exit&&size>=900&&pos.u<.38&&front-lastSwell>5;
+   // A first wave of escorts should never bury the flagship. Keep later
+   // ships in that formation as distant echoes of the first flash.
+   const room=massGain(front),level=giant?Math.max(.84,room):room*(front-lastSwell<.85?.39:1);
+   const v=voice(role,1.5+(1-pos.u)+(big?1:0)+(giant?1:0),pos,strength*level,Math.min(gate?4200:6700,pos.cutoff),(t,o)=>{
     const {pitch,len,apex,q,depth,wake}=ARRIVAL_SWEEP[style],rate=jit(big?.92:1.08,.05);
     const b=ready?pick(SMP[role]):null,lead=exit?len*.52:apex,crest=b?peakAt(b):lead*rate;
     // Reversed recordings have up to a second of near silence. Keep just the
@@ -2170,9 +2257,19 @@
      expo(P(body,'frequency'),(exit?940:190)*rate,t+dur);
      link(s,edge,gain(.86*Math.sqrt(q)),out);link(s,body,gain(1.64),out);src.push(s);
     }
+    if(giant&&src.length){
+     const at=t+peak+.293,body=arrivalSwell();
+     const swell=body&&sample(null,at,o,1.08-.22*smooth(900,6500,size),gate?1.32:1.08,false,body);
+     if(swell){
+      stop(swell.src,at+swell.dur+.01);src.push(swell.src);lastSwell=t;
+      if(pos.u<.25)holdBreath(at-.216,.188);
+      duck(['weapons','impacts','engines','ambience'],.37,at-t+.23,.19,t);
+      return{src,dur:at-t+swell.dur};
+     }
+    }
     return{src,dur};
-   },true,'explosions');
-   if(v){v.front=front;v.strength=strength;stats.arrivals++;}
+   },!giant,'explosions');
+   if(v){v.front=front;v.strength=strength;v.entrance=true;stats.arrivals++;}
    return !!v;
   }
 
@@ -2220,7 +2317,7 @@
    return b;
   }
   function flyby(x,y,z,vx,vy,vz,fleet,size,tca,opts){
-   if(!running())return false;
+   if(!running()||frozen||!vol.master||!mixVol.engines)return false;
    const layer=!!(opts&&opts.layer);
    if(layer){
     if(opt.flybyLayer===false)return false;
@@ -2236,6 +2333,7 @@
     // The recording carries its own pitch sweep. Only the position follows the
     // world-space trajectory here. The live engine supplies its usual Doppler.
     const e=emitter('f'+(++seq),{ship:opts.ship,bus:'engines',role:wh,buf,x,y,z,vx:wx,vy:wy,vz:wz,R:Rr,ref:Math.max(32,num(size,20)*2.3),level:1.4,prio:1,gain:(big?.71:.58)*(.86+.26*rush),rate:1,noDoppler:true,dur:buf.duration});
+    e.crossing=t+tca;
     duck(['ambience'],.55,approach+.13,.22,t+lead);
     e.t0=t+lead;e.moving={x:num(x,0),y:num(y,0),z:num(z,0),vx:wx,vy:wy,vz:wz,t0:t};return {tca,gain:pc.gain,distance:pc.d};
    }
@@ -2370,11 +2468,12 @@
   function freeze(on){
    if(!graph||frozen===!!on)return;
    frozen=!!on;glide(graph.scene.gain,frozen?0:1,frozen?.045:.075);
-   if(frozen)updateScore();
+   if(frozen){clearBreath();updateScore();}
   }
   function beginBattle(fleets){
    if(!graph)return;
    freeze(false);cockpit(null);setDistant(0);setSlowMo(false);
+   clearBreath();subject=null;lastSwell=-Infinity;
    for(const e of EM.values())if(e.voice)releaseVoice(e.voice,.16);
    EM.clear();DRIVES.clear();BURST.clear();cueTimes.clear();
    for(const list of Object.values(DIRECT))list.length=0;
@@ -2468,6 +2567,7 @@
    get hasSamples(){return Object.keys(SMP).length>0;},
    set quality(q){budget=BUDGETS[q]||BUDGETS.High;},
    resetListenerMotion(){L.px=null;L.vx=L.vy=L.vz=0;},
+   setSubject(id){subject=id??null;},
    get output(){return output;},
    set output(mode){setOutput(mode);},
    get headphones(){return perf.hrtf;},
