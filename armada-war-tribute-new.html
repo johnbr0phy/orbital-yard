@@ -24692,6 +24692,7 @@ function spawnBreakup(s,now){
   }
   debrisQueue.unshift(...sections);
   musterBoats(s,sections,now);
+  noteCollapse(s,sections,now);
   return true;
 }
 // Fire from the moving torn lip, after physics. A shot that powdered the
@@ -24732,6 +24733,7 @@ function scatterFromBreakup(t,now){
     const lane=V.add(V.mul(heading,.42),[-heading[2]*.28*hand,.38*hand,heading[0]*.28*hand]);
     const dir=V.norm(V.add(V.norm(normal),lane));
     const goal=V.add(p,V.mul(dir,Math.max(430,(s.spdMax||90)*5)));
+    s.scatterFrom=t.id;s.scatterAt=now;
     s.breakaway={goal,until:now+3.1+(s.id%5)*.18,boost:1.45,mode:"EVADE",target:-1};
   }
 }
@@ -27639,6 +27641,7 @@ function cinemaObstructed(a,eye,focus,live,now){
 }
 function cinemaCaption(){
   const a=actionCamera,s=ships[a?.subject];if(!a?.kind||!s)return 'Battle director';
+  if(a.collapseShot&&a.collapseShot.index===a.index)return (a.collapseShot.stage==='break'?'Breaking apart':'Breaking clear')+' · '+(s.meta?.desig||raceShort(s.race));
   if(a.panorama)return 'Fleet action';
   if(a.battleShot)return ({relief:'Relief inbound',counter:'Counterattack',strafe:'Attack run',stand:'Last stand',collision:'Impact',sever:'Hull breach'}[a.battleShot.kind]||'Pursuit')+' · '+(s.meta?.desig||raceShort(s.race));
   if(a.threat)return 'Incoming · '+(s.meta?.desig||raceShort(s.race));
@@ -27762,7 +27765,9 @@ function cinemaPickFlight(a,now){
     if(range<Math.max(140,5*s.slen)||range>1950||alignment<.96||Math.abs(axis[1])>.88)continue;
     const size=t.slen/range;
     if(size<.055&&!s.strafe)continue;
-    const score=(linked?3:0)+(s.id===a.subject?2:0)+(s.strafe?3:0)+Math.min(.9,size)+alignment*5;
+    // Prefer a committed pass on a failing capital while there is still time to see the run.
+    const breach=s.strafe&&t.slen>=300&&t.hpMax>0&&t.hp/t.hpMax<.34;
+    const score=(linked?3:0)+(s.id===a.subject?2:0)+(s.strafe?3:0)+(breach?2:0)+Math.min(.9,size)+alignment*5;
     if(score<=best||cinemaBlocked([s.x,s.y,s.z],target,s.id,t.id,ships.filter(cinemaReady)))continue;
     best=score;choice={kind:s.strafe?'strafe':'flight',id:s.id,other:t.id,ride:true};
   }
@@ -28477,11 +28482,125 @@ function cinemaFleetView(a,now,cut=false){
   if(!shot)return;
   return cinemaStart(a,shot,live,now);
 }
+// Keep the scale of a loss legible. Start at the torn deck, widen to the
+// physical sections, then cut ahead of an actual ship flying out of the blast.
+function noteCollapse(s,sections,now){
+  const a=actionCamera;
+  if(!a||watchMode!=='action'||pilotId!=null||sel!=null||reducedMotion||replayState||
+     a.visit||a.aboard||a.collapseShot||s.slen<300||sections.length<2||!s.arr||s.grace||s.cloaked)return;
+  const linked=a.subject===s.id||a.partner===s.id;
+  if(!linked&&(a.clock-a.started<3.5||a.clock-(a.lastCollapse??-30)<21||a.payoff||a.run||
+      a.threat||a.feature||a.battleShot||cinemaInteriorKind(a.kind)||liveSurfaceEvent(now)))return;
+  const rank=(linked?1e6:0)+s.slen;
+  if(a.loss&&a.loss.at===now&&a.loss.rank>=rank)return;
+  a.loss={id:s.id,at:now,rank,sections,lead:a.subject,other:a.partner,linked};
+}
+function collapseView(a,now,dt){
+  let shot=a.collapseShot;
+  if(!shot&&!a.loss)return;
+  const cancel=()=>{
+    if(a.collapseShot?.index===a.index){a.until=a.clock;a.payoff=null;}
+    a.loss=a.collapseShot=null;
+  };
+  if(watchMode!=='action'||pilotId!=null||sel!=null||replayState||reducedMotion||
+     a.visit||a.aboard||a.ancient?.index===a.index||a.pending?.priority>=3||a.feature?.kind==='titan')return cancel();
+  if(!shot){
+    shot=a.loss;a.loss=null;
+    const s=ships[shot.id];
+    if(now-shot.at>.55||!s?.dead||s.deadT!==shot.at||!shot.sections.some(w=>!w.gone))return;
+    const live=ships.filter(cinemaReady);
+    // Use the actual breach order. Choose the side once, including on
+    // narrow screens where looking obliquely down the deck buys height.
+    const [nose,top,side]=hullAxes(s,{ax:s.dax||[0,1,0],ang:s.dang||0});
+    const center=[s.x,s.y,s.z],eye=[cam.ex,cam.ey,cam.ez],prior=V.norm(V.sub(eye,center));
+    const aspect=cvs.width/Math.max(1,cvs.height),slant=aspect<.85?1.46:.46;
+    const sign=V.dot(prior,nose)<0?-1:1;
+    let best=-Infinity;
+    for(const flank of [1,-1])for(const rise of [1,-1]){
+      const out=V.norm(V.add(V.mul(nose,sign*slant),V.add(V.mul(side,flank),V.mul(top,rise*(aspect<.85?.9:.43)))));
+      if(Math.abs(out[1])>.97)continue;
+      const start=V.add(center,V.mul(out,s.slen*1.2));
+      const score=V.dot(prior,out)-(cinemaBlocked(start,center,s.id,null,live)?4:0);
+      if(score>best){best=score;shot.out=out;}
+    }
+    if(!shot.out||best< -2)return;
+    const first=shot.sections.find(w=>!w.gone);
+    shot.lip=V.sub(gunWorld({...first,debris:first},first.breach,now,true),center);
+    cinemaStart(a,{kind:'capital',subject:s.id,partner:null,hold:4},live,now);
+    shot.stage='break';shot.index=a.index;
+    a.collapseShot=shot;a.lastCollapse=a.clock;
+    a.payoff={id:s.id,until:a.until};
+  }
+  if(shot.index!==a.index)return cancel();
+  const hull=ships[shot.id],age=Math.max(0,now-shot.at);
+  const center=[hull.x+(hull.dvx||0)*age,hull.y+(hull.dvy||0)*age,hull.z+(hull.dvz||0)*age];
+  if(shot.stage==='break'&&age<3.8){
+    const out=shot.out,right=V.norm(V.cross([0,1,0],out)),up=V.cross(out,right);
+    const u=Math.min(1,age/2.32),open=u*u*(3-2*u);
+    const focus=V.add(center,V.mul(shot.lip,(1-open)*.84));
+    // Fit the oriented corners of the four moving slabs, not the original
+    // intact hull. No camera state is written to the combat objects.
+    const points=[];
+    for(const w of shot.sections){
+      if(w.gone||w.shatter||w.dustT)continue;
+      const {axes,e}=trafficBox(w,now);
+      for(let mask=0;mask<8;mask++){
+        let p=[w.x,w.y,w.z];
+        for(let i=0;i<3;i++)p=V.add(p,V.mul(axes[i],e[i]*((mask>>i)&1?1:-1)));
+        points.push(p);
+      }
+    }
+    if(!points.length)return cancel();
+    const wide=cinemaFit(points,focus,out,right,up,0,0).fit;
+    const start=Math.max(80,hull.slen*.53);
+    const desired=start+(Math.max(start,wide*1.07)-start)*open;
+    // Hold the wide end through the pressure front and never zoom in when
+    // a foreground section is pulverised.
+    if(shot.range==null)shot.range=desired;
+    else shot.range+=Math.max(0,desired-shot.range)*(1-Math.exp(-dt*9));
+    const range=Math.max(shot.range,wide*open);
+    return {eye:V.add(focus,V.mul(out,range)),focus,far:range+hull.slen*3};
+  }
+  if(shot.stage==='break'){
+    const live=ships.filter(cinemaReady);
+    let best=-Infinity,lead=null;
+    for(const q of live){
+      if(!q.arr||q.grace||q.scatterFrom!==shot.id||q.scatterAt!==shot.at||q.abandoned||q.jumped)continue;
+      const p=cinemaPosition(q,now),delta=V.sub(p,center),d=V.len(delta);
+      if(d<50||Math.abs(delta[1])>.95*d||V.dot(delta,trafficVelocity(q))<=0)continue;
+      const forward=V.norm(delta);
+      const score=(q.id===shot.lead?6:q.id===shot.other?4:0)+V.dot(shot.out,forward)+
+        (q.slen<75?1:0)+Math.min(1,(q.v||0)/180);
+      if(score<=best||firstDebrisHit(p,V.add(p,V.mul(forward,q.slen*3)),now))continue;
+      best=score;lead=q;
+    }
+    if(!lead||live.some(q=>q.foCharge))return cancel();
+    cinemaStart(a,{kind:'chase',subject:lead.id,partner:null,hold:2.8},live,now);
+    shot.stage='escape';shot.index=a.index;shot.arm={};
+    a.collapseShot=shot;
+  }
+  const s=ships[a.subject];
+  if(!cinemaReady(s)||a.clock>=a.until)return cancel();
+  const p=cinemaPosition(s,now),out=V.norm(V.sub(p,center));
+  if(Math.abs(out[1])>.98)return cancel();
+  const right=V.norm(V.cross([0,1,0],out)),up=V.cross(out,right);
+  const u=Math.min(1,(a.clock-a.started)/2.8);
+  const fit=cinemaFit(cinemaCorners(s,now),p,out,right,up,0,0);
+  const range=Math.max(22,s.slen*1.48,fit.fit*1.52)*(1+.38*u*u);
+  const eye=cinemaChaseArm(shot.arm,s,p,V.mul(out,-1),right,up,range,range*.082,a.clock,now,dt);
+  if(a.clock>=(shot.check??0)){
+    shot.check=a.clock+.15;
+    if(firstDebrisHit(eye,p,now)||cinemaBlocked(eye,p,s.id,null,ships.filter(cinemaReady)))return cancel();
+  }
+  return {eye,focus:V.add(p,V.mul(up,.085*range)),far:range+V.len(V.sub(p,center))+hull.slen*3};
+}
 function updateActionCamera(now,dt){
   if(!Number.isFinite(warT0))return;
   dt=Math.max(0,Math.min(.15,dt));
   if(!actionCamera)actionCamera={clock:0,until:0,index:0,subject:null,partner:null,kind:null,history:[],kindAt:{},lastWide:0,scanAt:0};
   const a=actionCamera;a.clock+=dt;
+  const collapse=collapseView(a,now,dt);
+  if(collapse){cinemaShow(collapse);return;}
   const inStrike=a.ancient&&a.ancient.index===a.index&&!a.visit&&!a.aboard&&
     (ships[a.subject]?.foCharge||ships[a.subject]?.foEvent?.until>now);
   const fleetView=!inStrike&&cinemaFleetView(a,now);
