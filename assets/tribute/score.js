@@ -2,21 +2,17 @@
 // recording and its successor (or the tail of its predecessor) in memory.
 (function(root){
   'use strict';
+  // Each edit holds one continuous performance, 400 ms of guard space,
+  // and 3.8 s of its own final cadence. The latter only plays at the result.
+  const cadence=3.8,guard=.4;
+  const titles={mars:'Mars',titan:'Titan',fury:'The Fury',dreams:'In Dreams',omega:'Omega',juggernaut:'Juggernaut'};
+  const work=id=>id?.split('-')[0];
   const pools={
-    reveal:['meridian','signal','eclipse'],
-    rest:['ash','calm'],
-    pursuit:['passage','pursuit','tension'],
-    peak:['assault','stand','peak','battle'],
-    ending:['victory','defeat']
+    reveal:Object.keys(titles),
+    rest:['omega','omega-return','dreams','titan'],
+    pursuit:['titan-flight','dreams-home','fury','juggernaut','mars'],
+    peak:['mars-charge','fury-trial','juggernaut-siege','titan-flight']
   };
-  pools.reprise=pools.reveal;
-  // Phrase lengths in seconds. The orchestral sessions have .15 s of lead-in
-  // and 3.5 s of release. The earlier ensemble was recorded at 96 bpm.
-  const phrase={meridian:240*4/88,signal:240*5/112,passage:240*6/151,
-    assault:240*7/166,stand:240*4/104,ash:240*3/78,
-    eclipse:60*8/82,pursuit:60*16/132,peak:60*16/132};
-  const electronic={eclipse:2.5,pursuit:2.5,peak:3};
-  const ensemble={calm:1.45,tension:1.13,battle:.90,victory:.8,defeat:1.25};
   const key='tributeScoreOpenings';
   const unit=x=>Math.min(1,Math.max(0,Number(x)||0));
   function shuffle(list){
@@ -29,43 +25,39 @@
   }
 
   function create({context:ctx,destination,storage}={}){
-    const bags={},last={},bad=new Map();
+    const bags={},bad=new Map();
+    let lastOpening=null,lastWork=null;
     let bus,dip,gain=0,dipUntil=0,started=false,muted=true,ending=null;
     let current=null,tail=null,pending=null,decoding=null,lastTime=0,heat=0,mood='rest';
-    let otherworldly=false,breathUntil=0;
+    let breathUntil=0;
     let tracks=0,phase=null,consecutive=0,failures=0,misses=0,retryAt=0;
     const now=()=>ctx?.currentTime||0;
     const running=()=>ctx&&(!ctx.state||ctx.state==='running'||ctx.startRendering);
     try{
       const saved=JSON.parse(storage?.getItem(key)||'null');
       if(saved&&pools.reveal.includes(saved.last)&&Array.isArray(saved.bag)){
-        last.reveal=saved.last;
-        bags.reveal=[...new Set(saved.bag.filter(id=>pools.reveal.includes(id)&&id!==last.reveal))];
+        lastOpening=lastWork=saved.last;
+        bags.reveal=[...new Set(saved.bag.filter(id=>pools.reveal.includes(id)&&id!==lastOpening))];
       }
     }catch(_){}
 
     // Persist only a successful opening, so a muted match or a lost request
     // never spends the player's next theme. Bags also survive in-page rematches.
     function choose(group){
-      const usable=id=>id!==last[group]&&id!==last[phase]&&!(bad.get(id)>now())&&
-        (group!=='reprise'||id!==last.reveal);
-      if(group==='ending'&&pools.ending.includes(ending)){
-        if(!(bad.get(ending)>now()))return ending;
-        const fallback=ending==='defeat'?'ash':'meridian';
-        return usable(fallback)?fallback:null;
-      }
+      const usable=id=>work(id)!==lastWork&&!(bad.get(id)>now())&&
+        (group!=='reveal'||id!==lastOpening);
       let bag=bags[group];
+      // If the last track of a war also happens to be the last unused opening,
+      // honour the opening rotation first. Never repeat the previous opening.
+      if(!tracks&&group==='reveal'&&bag?.length===1&&!(bad.get(bag[0])>now()))return bag[0];
       if(!bag?.some(usable))bag=bags[group]=shuffle(pools[group]);
-      if(otherworldly&&Math.random()<.75){
-        const preferred=bag.find(id=>electronic[id]&&usable(id));
-        if(preferred)return preferred;
-      }
       return bag.find(usable);
     }
     function remember(group,id){
-      last[group]=id;
+      lastWork=work(id);
       if(bags[group])bags[group]=bags[group].filter(cue=>cue!==id);
-      if(!tracks&&group==='reveal'){
+      if(group==='reveal'){
+        lastOpening=id;
         try{storage?.setItem(key,JSON.stringify({last:id,bag:bags.reveal}));}catch(_){}
       }
       tracks++;
@@ -98,6 +90,7 @@
     }
     function silence(){
       cancel();
+      breathUntil=0;
       if(tail){retire(tail,0);disconnect(tail);tail=null;}
       if(current?.source){
         retire(current,.06);
@@ -106,13 +99,10 @@
       }
       muted=true;
     }
-    function begin(fleets){
+    function begin(){
       silence();
       current=null;
       started=true;
-      // Give stranger fleets first claim on the electronic suite, without
-      // allowing any piece to bypass its place in the no-repeat rotation.
-      otherworldly=!!fleets?.some(id=>[1,2,4,8,12,15,17,18].includes(id));
       heat=tracks=consecutive=misses=retryAt=dipUntil=breathUntil=0;
       mood='rest';phase=ending=null;
       bad.clear();
@@ -135,15 +125,16 @@
       if(elapsed>=v.duration){current=null;return;}
       const source=ctx.createBufferSource(),fade=ctx.createGain();
       Object.assign(v,{source,fade,since:t-elapsed,until:t+v.duration-elapsed});
-      const volume=ensemble[v.id]||1,attack=Math.min((v.until-t)*.3,resume ? .12 : current ? 1.6 : .4);
+      const attack=Math.min((v.until-t)*.3,resume ? .12 : .06);
       try{
         source.buffer=v.buffer;
         source.connect(fade);fade.connect(bus);
         fade.gain.setValueAtTime(0,t);
-        fade.gain.linearRampToValueAtTime(volume,t+attack);
-        // The ensemble excerpts can finish mid-note, even if the next
-        // download fails. Give each a self-contained release.
-        fade.gain.setValueAtTime(volume,Math.max(t+attack,v.until-1.8));
+        // Attacks and releases are mastered into each excerpt. Avoid adding
+        // a long ramp that swallows the first note or clips the final chord.
+        const level=v.release?Math.min(1,(v.until-t)/v.release):1;
+        fade.gain.linearRampToValueAtTime(level,t+attack);
+        if(!v.release)fade.gain.setValueAtTime(1,Math.max(t+attack,v.until-.045));
         fade.gain.linearRampToValueAtTime(0,v.until);
         source.onended=()=>{
           disconnect(v);
@@ -153,8 +144,9 @@
         source.start(t,v.offset+elapsed,v.duration-elapsed);
       }catch(error){disconnect(v);throw error;}
       if(!resume){
-        if(current){tail=current;retire(tail,Math.min(2.4,Math.max(.02,tail.until-t)));}
-        remember(v.group,v.id);
+        if(current){tail=current;retire(tail,Math.min(.28,Math.max(.02,tail.until-t)));}
+        if(v.group==='ending')phase='ending';
+        else remember(v.group,v.id);
       }
       current=v;
       misses=0;
@@ -175,7 +167,7 @@
       const {id}=job;
       try{
         if(root.AbortController)job.controller=new root.AbortController();
-        const path=ensemble[id]?'audio/score-'+id+'-1.mp3':'assets/tribute/music/'+id+'.mp3';
+        const path='assets/tribute/music/'+id+'.mp3';
         const response=await root.fetch(path,{signal:job.controller?.signal});
         if(!response.ok)throw Error('Missing cue');
         const data=await response.arrayBuffer();
@@ -192,35 +184,45 @@
         try{buffer=await work;}
         finally{if(decoding===work)decoding=null;}
         if(job!==pending)return;
-        if(!(buffer?.duration>1))throw Error('Empty cue');
+        if(!(buffer?.duration>cadence+guard+1))throw Error('Empty cue');
         job.buffer=buffer;
-        // Take whole four-bar sections from the 75-second ensemble take.
-        job.offset=id==='battle'&&buffer.duration>=70?10*Math.floor(Math.random()*5):0;
-        job.duration=Math.min(buffer.duration-job.offset,id==='battle'?32:Infinity);
+        job.offset=0;
+        job.duration=buffer.duration-cadence-guard;
         launch(job);
       }catch(_){failed(job);}
     }
 
-    function nextMood(){
-      if(!tracks)return 'reveal';
-      if(mood!==phase)return mood;
-      // Let the orchestra breathe between two sustained peaks. Revisit
-      // the reveal themes during long quiet passages, in a different order.
-      if(phase==='rest')return 'reprise';
-      if(consecutive>=2)return phase==='peak'?'pursuit':heat>.42?'peak':'rest';
-      return mood;
-    }
-    function handoff(){
+    function finish(result){
+      ending=result;
+      cancel();
       const v=current;
-      if(!v||ending)return now();
-      const period=phrase[v.id]||10,natural=v.until-(electronic[v.id]||(phrase[v.id]?3.5:2));
-      const shift=mood==='peak'&&(phase==='rest'||phase==='reveal'||phase==='reprise')||mood==='rest'&&phase==='peak';
-      if(!shift||v.full)return natural;
-      // A sustained reversal can change the music on a phrase boundary.
-      // Always hear at least two phrases before making that cut.
-      const first=v.since+(electronic[v.id] ? .102 : phrase[v.id] ? .15 : 0);
-      const n=Math.max(2,Math.ceil((now()+.5-first)/period));
-      return Math.min(natural,first+n*period);
+      if(!v){phase='ending';return;}
+      // The result card freezes the mixer after 4.5 s. Use the already
+      // decoded closing chord, without a network round trip. Let a loss
+      // trail away in place instead of striking a triumphant chord.
+      if(result==='defeat'||v.until-now()<4){
+        phase='ending';
+        v.release=Math.min(3.6,v.until-now());
+        v.duration=now()-v.since+v.release;
+        retire(v,v.release);
+        return;
+      }
+      if(tail){retire(tail,0);disconnect(tail);tail=null;}
+      play({id:v.id,group:'ending',buffer:v.buffer,offset:v.buffer.duration-cadence,duration:cadence});
+    }
+    function request(group,at,manual=false){
+      const id=choose(group);
+      if(!id)return false;
+      pending={id,group,at,manual,requested:now()};
+      load(pending);
+      return true;
+    }
+    function canSkip(){return started&&!muted&&!ending&&!tail&&!pending?.manual&&!!running();}
+    function next(){
+      if(!canSkip())return false;
+      cancel();
+      retryAt=breathUntil=0;
+      return request('reveal',now(),true);
     }
     function update({combat=0,momentum=0,panorama,cockpit,slow,ended,paused,master=1,level=.5}={}){
       if(!started||!ctx?.decodeAudioData||!destination||!root.fetch)return;
@@ -235,7 +237,9 @@
           volume.connect(dip);dip.connect(destination);
           bus=volume;
         }
-        const target=.7*unit(level)*(cockpit ? .76 : panorama ? 1.06 : 1);
+        // Leave headroom for engines and transients at the middle of the
+        // slider while retaining the player's full-volume setting.
+        const target=.7*unit(level)**1.8*(cockpit ? .68 : panorama ? 1.08 : 1);
         if(muted||target!==gain)bus.gain.setTargetAtTime(target,t,muted ? .015 : .18);
         gain=target;
         const dt=muted?0:t-lastTime;
@@ -247,9 +251,7 @@
         heat+=(action-heat)*(1-Math.exp(-dt/(action>heat?2:4)));
         const peak=mood==='peak' ? .5 : .69,rest=mood==='rest' ? .25 : .14;
         mood=heat>peak?'peak':heat<rest?'rest':'pursuit';
-        if(ended&&!ending){
-          ending=ended;cancel();retryAt=0;
-        }
+        if(ended&&!ending)finish(ended);
         if(phase==='ending'||tail||t<retryAt)return;
         if(pending){
           if(!pending.buffer&&t>pending.requested+15){
@@ -259,32 +261,29 @@
           }else launch(pending);
           return;
         }
-        // In a long battle, let a finished phrase give the field a few
-        // seconds alone. A new result can cut directly to the coda.
-        if(!ending&&current&&tracks>=2&&!current.breathe&&
-           (cockpit||mood==='rest'||consecutive>=2)&&t>=current.until-7){
-          current.breathe=true;
-          breathUntil=current.until+4+Math.random()*5;
+        // Let each performance develop. Only pick a successor near its
+        // natural resolution, then leave a beat of battle sound between
+        // distinct tempi. Longer rests follow a sustained crescendo.
+        if(current&&t<current.until-6)return;
+        if(current&&!breathUntil){
+          const rest=cockpit||mood==='rest'||consecutive>=2;
+          breathUntil=current.until+(rest?4+Math.random()*4:.45);
         }
-        if(!ending&&t<breathUntil)return;
-        const at=handoff();
-        if(t<at-3)return;
-        let group=ending?'ending':nextMood();
-        let id=choose(group);
-        if(!id&&!ending){
-          group=group==='pursuit'?'rest':'pursuit';
-          id=choose(group);
-        }
-        if(!id){retryAt=t+5;return;}
-        pending={id,group,at,requested:t,full:Math.random()<.35};
-        load(pending);
+        if(t<breathUntil-5)return;
+        let group=!tracks?'reveal':mood;
+        if(consecutive>=2&&phase===group)group=phase==='peak'?'pursuit':heat>.42?'peak':'rest';
+        const at=Math.max(t,breathUntil);
+        if(request(group,at)||request(group==='pursuit'?'rest':'pursuit',at))breathUntil=0;
+        else retryAt=t+5;
       }catch(_){silence();}
     }
     function stats(){
-      return {cue:current?.id||null,phase,loading:pending?.id||null,playing:!!current?.source,
+      const id=current?.id,theme=work(id);
+      return {cue:id||null,title:titles[theme]||'',artist:!theme?'':theme==='mars'?'Holst · TMO Orchestra':'Scott Buckley',
+        phase,loading:pending?.id||null,playing:!!current?.source,canSkip:canSkip(),
         tracks,failures,gain:muted?0:gain};
     }
-    return {begin,update,duck,stats};
+    return {begin,update,duck,stats,next};
   }
 
   if(typeof module!=='undefined'&&module.exports)module.exports={create};

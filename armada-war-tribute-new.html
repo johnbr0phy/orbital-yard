@@ -509,6 +509,12 @@ body:not(.menu-start) #brand{display:none}
 #bar .bcSetting,#bar #camCtl{grid-column:auto;min-height:36px;font:13px system-ui;letter-spacing:0;color:var(--text);opacity:1;display:flex;align-items:center;justify-content:space-between;gap:14px}
 #bar .bcSetting input,#bar #camCtl input{width:140px;min-height:24px;accent-color:#b8d9ff}
 #bar .bcSetting input[type=checkbox]{width:20px;height:20px;min-height:0;cursor:pointer}
+#bar .scoreLine{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0 12px}
+#bar .scoreLine a{color:#b8d9ff;line-height:1.4;font-size:12px;text-decoration:none;min-width:0}
+#bar .scoreLine strong{display:block;font-size:14px;color:var(--text)}
+#bar .scoreLine span{text-decoration:underline;text-underline-offset:3px}
+#bar #nextTrack{flex:none;min-height:44px;padding:0 12px}
+#bar #nextTrack:disabled{opacity:.55;cursor:default}
 #bar .optionActions{display:grid;grid-template-columns:1fr 1fr;gap:6px;border-top:1px solid var(--line);padding-top:14px}
 #bar .optionActions button,#bar .optionActions #bRand{grid-column:auto;min-height:40px}
 body.menu-start #quickBar,body.piloting #quickBar{display:none}
@@ -687,6 +693,10 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
     <label class="bcSetting" for="qualitySel">Quality<select id="qualitySel"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
     <label class="bcSetting" for="vol_master">Volume<input id="vol_master" type="range" min="0" max="100" value="80"></label>
     <label class="bcSetting" for="vol_music">Music<input id="vol_music" type="range" min="0" max="100" value="50"></label>
+    <div class="scoreLine">
+      <a href="assets/tribute/music/credits.html" target="_blank" rel="noopener" title="Open music credits"><strong id="scoreTitle">Orchestral score</strong><span id="scoreArtist">Music credits</span></a>
+      <button id="nextTrack" type="button" disabled>Next track</button>
+    </div>
     <label class="bcSetting" for="vol_sfx">Weapons &amp; impacts<input id="vol_sfx" type="range" min="0" max="100" value="80"></label>
     <label class="bcSetting" for="vol_engines">Engines &amp; ambience<input id="vol_engines" type="range" min="0" max="100" value="80"></label>
     <label class="bcSetting" for="audioSpace">Sound mix<select id="audioSpace"><option value="phone">Phone speaker</option><option value="headphones">Headphones</option><option value="speakers">Speakers</option></select></label>
@@ -832,8 +842,8 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="armada-post-new.js?v=drive-heat-1"></script>
 <script src="armada-broadcast-new.js?v=phone-pace-1"></script>
 <script src="armada-replay-new.js?v=inertial-replay-1"></script>
-<script src="assets/tribute/score.js?v=meridian-1"></script>
-<script src="armada-audio-new.js?v=meridian-1"></script>
+<script src="assets/tribute/score.js?v=orchestra-1"></script>
+<script src="armada-audio-new.js?v=orchestra-1"></script>
 <script src="armada-cosmos-new.js?v=orbit-2"></script>
 <script>
 "use strict";
@@ -31232,6 +31242,19 @@ function toggleSound(){
   lastSoundVolume=v;confirmAudio=false;A.setVolume("master",0);
   playbackSession(false);syncAudioSliders();
 }
+function syncTrack(){
+  const state=bc.audio?.scoreState,button=document.getElementById("nextTrack");
+  const title=document.getElementById("scoreTitle"),artist=document.getElementById("scoreArtist");
+  const label=state?.title||(state?.loading?"Loading music…":"Orchestral score");
+  const credit=state?.artist||"Music credits";
+  if(title.textContent!==label)title.textContent=label;
+  if(artist.textContent!==credit)artist.textContent=credit;
+  if(button.disabled!==!state?.canSkip)button.disabled=!state?.canSkip;
+}
+document.getElementById("nextTrack").addEventListener("click",()=>{
+  bc.audio?.nextTrack?.();
+  syncTrack();
+});
 function syncAudioSliders(){
   const A=audio();if(!A)return;
   refreshSound();
@@ -31248,6 +31271,7 @@ function afterFrame(wall,dt){
   if(winner!=null&&bc.log&&!bc.summary&&!replayState)captureBattleResult();
   if(recorder&&recorder.frame)recorder.frame();
   if(!Number.isFinite(warT0))return;
+  if(document.getElementById("battleOptions").open)syncTrack();
   updateHud(wall,replayState?replayState.t:battleTime);
   updateTags(battleTime);
   if(winner!=null&&bc.endShownAt==null){bc.endShownAt=wall+4.5;}

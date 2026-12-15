@@ -677,11 +677,11 @@
   function direct(kind,pos,key,priority=0){
    const t=clock(),q=DIRECT[kind],near=pos.d<Math.min(pos.R*.24,700)||priority>=2;
    if(!q)return true;
-   const window=kind==='flyby'?.7:kind==='explosions'?.12:kind==='details'?.2:.09;
+   const window=kind==='flyby'?.7:kind==='explosions'?.12:kind==='details'?.2:kind==='impacts'?.145:.09;
    while(q.length&&t-q[0].t>window)q.shift();
-   const cap=kind==='flyby'?2:kind==='details'?2:kind==='explosions'?5:near?5:2;
+   const cap=kind==='flyby'?2:kind==='details'?2:kind==='explosions'?5:kind==='impacts'?(near?4:1):near?5:2;
    const relevant=q.filter(e=>near||!e.near).length;
-   const last=key!=null?BURST.get(key):null,spacing=kind==='weapons'?.027:kind==='impacts'?.042:.08;
+   const last=key!=null?BURST.get(key):null,spacing=key==='fragments'?.36:kind==='weapons'?.027:kind==='impacts'?.055:.08;
    if(relevant>=cap||last!=null&&t-last<spacing){stats.directed++;stats.dropped++;return false;}
    q.push({t,near});if(key!=null){BURST.set(key,t);if(BURST.size>512){for(const [id,at] of BURST)if(t-at>2)BURST.delete(id);if(BURST.size>512)BURST.delete(BURST.keys().next().value);}}
    return true;
@@ -1329,13 +1329,13 @@
   // Every contact is a single mono source on the struck surface. Timings
   // are seconds for a frigate. Larger structures ring longer and lower.
   const CONTACT={
-   hull:           {len:.23,modes:[394,667,937,1352,1411,1924,2681,3770],decay:.031,echo:[.014,.048,.087]},
-   heavy:          {len:.46,modes:[172,285,365,397,588,895,1341,2097,3271],decay:.058,echo:[.008,.036,.093,.128,.219]},
-   'shield-ring':  {len:.49,modes:[492,825,1555],decay:.096,echo:[.024]},
+   hull:           {len:.19,modes:[226,678,1320],decay:.027},
+   heavy:          {len:.39,modes:[142,402,920],decay:.055},
+   'shield-ring':  {len:.32,modes:[332,576,974],decay:.052,echo:[.018]},
    'shield-hum':   {len:.37,modes:[239,272,508],decay:.079,echo:[.048,.095]},
    'shield-crackle':{len:.25,modes:[451,1088,2185],decay:.019,echo:[.009,.037,.043,.089,.14,.145]},
-   sparks:         {len:.16,modes:[977,1771,2875],decay:.009,echo:[.029,.039,.083]},
-   debris:         {len:.52,modes:[321,947,2047],decay:.035,echo:[.067,.163,.293]},
+   sparks:         {len:.12,modes:[688,1150,1920],decay:.008,echo:[.014]},
+   debris:         {len:.34,modes:[174,413,950],decay:.024,echo:[.052]},
    groan:          {len:1.05,modes:[205,286,470],decay:.14,echo:[.135,.222,.38]}
   };
   const CONTACT_CACHE=new Map();
@@ -1347,25 +1347,23 @@
    let x=0,y=0;
    for(let i=0;i<d.length;i++){const z=a*x-a2*y+k*force[i];y=x;x=z;d[i]+=z;}
   }
-  // A glancing strike scatters quick little chips. On heavy hits the plate
-  // folds, then individual fasteners shear under load after a short gap.
-  // The point of contact changes which bending modes take the force.
-  function strikePlate(d,force,sr,spec,heavy,rand){
-   const powers=heavy?[1,.56,.71,.87,.44,.26]:[1,.61,.32,.16];
-   for(let n=0;n<powers.length;n++){
-    const at=n?spec.echo[n-1]*(.86+.26*rand()):.0007;
-    const amp=powers[n]*(n%2?-1:1);
-    force[Math.round(sr*at)]+=amp;
-    let t=at;
-    for(let j=0;j<(heavy?19:7);j++){
-     t+=.00018+rand()*(.00048+j*.000096);
-     force[Math.round(sr*t)]+=amp*(rand()-.5)*(.73-.025*j);
-    }
-   }
-   for(let j=0;j<spec.modes.length;j++){
-    const hz=spec.modes[j]*(.964+.072*rand()),decay=spec.decay*(.79+.45*rand())/(1+.29*j);
-    const level=(rand()>.5?1:-1)*(.087+.108*rand())/(1+.126*j);
-    ringMode(d,force,sr,hz,decay,level);
+  // One broad pressure pulse per contact. Band-limited air falls in
+  // pitch under the initial crack. A large hull carries a single, soft
+  // low-frequency swell, without retriggering the attack.
+  function hullPulse(d,force,sr,spec,heavy,rand){
+   const [low,mid,top]=spec.modes;
+   const core=motorBand(sr,low,2.8),body=motorBand(sr,mid,1.65),edge=motorBand(sr,top,1.5);
+   const fall=Math.exp(-1/(sr*spec.decay)),drop=Math.exp(-1/(sr*.023));
+   let level=1,bend=1,phase=0;
+   for(let i=0;i<d.length;i++){
+    const t=i/sr,x=rand()*2-1,k=t/.116;
+    const roll=heavy?.57*k*k*Math.exp(2-2*k):0;
+    const tone=level+roll;
+    phase+=2*Math.PI*low*(.81+.81*bend)/sr;
+    force[i]=x*level*bend*.22;
+    d[i]=tone*(core(x,.87+.72*bend)+.058*Math.sin(phase))+
+      body(x,.83+.52*bend)*(level*.88+roll*.52)+edge(x,.84+.34*bend)*bend*(heavy?.24:.61);
+    bend*=drop;level*=fall;
    }
   }
   // Keep the surface response in the same cached voice as the impact. A
@@ -1385,12 +1383,12 @@
     return;
    }
    const ring=kind==='shield-ring',step=2*Math.PI/sr;
-   const relax=Math.exp(-1/(sr*(ring?.024:.051))),fade=Math.exp(-1/(sr*(ring?.14:.095)));
-   let phase=0,bend=ring?630:125,level=1;
+   const relax=Math.exp(-1/(sr*(ring?.032:.051))),fade=Math.exp(-1/(sr*(ring?.086:.095)));
+   let phase=0,bend=ring?732:125,level=1;
    for(let i=0;i<d.length;i++){
-    phase+=step*((ring?792:210)+bend);
+    phase+=step*((ring?557:210)+bend);
     const wave=Math.sin(phase);
-    const field=ring?.13*(wave+Math.sin(phase+step*i*11)):.39*wave/(.46+Math.abs(wave))*(.76+.24*Math.sin(step*i*18));
+    const field=ring?.145*(wave+.31*Math.sin(phase+step*i*17)):.39*wave/(.46+Math.abs(wave))*(.76+.24*Math.sin(step*i*18));
     d[i]+=level*field;bend*=relax;level*=fade;
    }
   }
@@ -1404,7 +1402,7 @@
    const d=b.getChannelData(0),impulse=new Float32Array(len),decay=spec.decay*weight;
    let seed=5371+spec.modes[1]*73+scale*971+takeKey(body)*7919+takeKey(detail)*163;
    const rand=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
-   if(metal)strikePlate(d,impulse,sr*weight,spec,kind==='heavy',rand);
+   if(metal)hullPulse(d,impulse,sr*weight,spec,kind==='heavy',rand);
    else{
     const fall=Math.exp(-1/(sr*decay*(groan?.7:.28)));
     let level=1,at=0,next=spec.echo[0]*weight*sr;
@@ -1433,22 +1431,24 @@
      d[i]+=(lp-.9*sub)*gain*(1-i/len)*Math.min(1,(end-i)/80);
     }
    };
-   imprint(body,groan?1:shield?.28:metal?.67:.53,weight*1.08);
-   imprint(detail,shield?.11:metal?.32:.4,weight);
+   imprint(body,groan?1:shield?.23:metal?.26:.31,weight*1.08);
+   imprint(detail,shield?.06:metal?.12:.16,weight);
    if(shield)shieldResponse(kind,d,impulse,sr*weight);
-   let pk=0,low=0,mid=0,bass=0;
+   let pk=0,low=0,mid=0,bass=0,soft=0;
+   const dull=1-Math.exp(-2*Math.PI*(kind==='heavy'?1150:kind==='hull'?1810:shield?2500:1680)/sr);
    const k1=1-Math.exp(-2*Math.PI*(shield?2380:3110)/sr),k2=1-Math.exp(-2*Math.PI*125/sr),hp=1-Math.exp(-2*Math.PI*57/sr);
    for(let i=0;i<len;i++){
     mid+=k1*(impulse[i]-mid);low+=k2*(mid-low);
     const x=d[i]+(mid-low)*(metal?.21:groan||shield?.08:.32)+low*.48;
     bass+=hp*(x-bass);
-    d[i]=(x-bass)*Math.min(1,i/(sr*(groan?.07:.001)),(len-1-i)/(sr*.024));
+    soft+=dull*(x-bass-soft);
+    d[i]=soft*Math.min(1,i/(sr*(groan?.07:.001)),(len-1-i)/(sr*.024));
     pk=Math.max(pk,Math.abs(d[i]));
    }
    if(pk>0)for(let i=0;i<len;i++)d[i]*=.78/pk;
    return rememberBuffer(CONTACT_CACHE,key,b);
   }
-  // A stream of hits on one capital can span many frames. The 90 ms
+  // A stream of hits on one capital can span many frames. The short
   // burst cap alone repeatedly resets the first hit to full level.
   // Let the first two contacts through, then ease off until a real gap.
   let contacts=0,lastContact=-Infinity;
@@ -1460,7 +1460,7 @@
    const detail=kind==='sparks'||kind==='debris'||kind==='groan';
    // A simultaneous volley against one patch of hull reads as a single
    // strike. Reserve independent attacks for heavier fire and other ships.
-   const patch=detail?null:'hit:'+kind+':'+Math.round(x/72)+':'+Math.round(y/72)+':'+Math.round(z/72);
+   const patch=detail?'fragments':'hit:'+kind+':'+Math.round(x/72)+':'+Math.round(y/72)+':'+Math.round(z/72);
    if(!direct(detail?'details':'impacts',{d,R},patch,heavy?1:0))return false;
    const freshRole=kind==='debris'?'combat-debris':'combat-impact';
    const physical=kind!=='groan'&&kind!=='sparks'&&has(freshRole)?pick(SMP[freshRole]):null;
@@ -1471,9 +1471,9 @@
    if(!detail){
     const t=now();
     contacts=1+contacts*Math.exp(-Math.max(0,t-lastContact)/.30);lastContact=t;
-    g*=1-(heavy?.16:.40)*smooth(2,5.6,contacts);
+    g*=1-(heavy?.48:.76)*smooth(1.2,4.4,contacts);
    }
-   const level=detail?.3:heavy?.76:kind==='shield-ring'?.36:kind==='shield-hum'?.42:.52;
+   const level=detail?(kind==='groan'?.20:.103):heavy?.59:kind==='shield-ring'?.245:kind==='shield-hum'?.31:.32;
    const rate=jit(1,detail?.12:.07),gain=clamp(num(g,1),0,2)*level/cluster;
    emitter('i'+(++seq),{bus:'impacts',role,freshRole:physical?freshRole:null,buf,x,y,z,vx:0,vy:0,vz:0,R,ref:36+.18*mass,level:detail?.48:heavy?1.6:1.1,prio:detail?0:heavy?.8:.35,gain:gain*jit(1,.07),rate,dur:(buf.duration||.4)/rate,release:.024});
    stats.hits++;if(/^shield/.test(kind))stats.shields++;
@@ -1902,7 +1902,7 @@
      if(magazine){
       rupture(.18,.32,jit(1.22,.07));hit(.42,.48,jit(.89,.08),1);rupture(jit(.75,.048),.34,jit(1.06,.08));
      }else if(crystal){
-      rupture(.13,.36,1.32);layer('xdebris',.25,.35,.64,jit(1.28,.1))||hit(.25,.33,1.52);
+      rupture(.13,.36,1.32);layer('xdebris',.25,.16,.53,jit(1.08,.1))||hit(.25,.17,1.24);
      }else if(organic){
       layer('vent',.09,.24,.95,.68);rupture(.33,.4,.74);
      }else{
@@ -1917,8 +1917,8 @@
       }
      }
     }
-    if(tier>=1&&close&&clear&&room>.72&&src.length<10){
-     const debris=layer(has('combat-debris')?'combat-debris':'xdebris',jit(big?.64:.29,.13),.28,Math.min(.84,dur),jit(crystal?1.33:.91,.12));
+    if(tier>=2&&close&&clear&&room>.72&&src.length<10){
+     const debris=layer(has('combat-debris')?'combat-debris':'xdebris',jit(big?.64:.29,.13),.135,Math.min(.65,dur),jit(crystal?1.1:.82,.08));
      if(!debris&&!big)hit(.29,.27,jit(.95,.12),0);
     }
     return{src,dur:delay+end+.01};
@@ -2464,6 +2464,7 @@
    get state(){return audioState();},
    onStateChange(listener){stateListeners.add(listener);return ()=>stateListeners.delete(listener);},
    get scoreState(){return score?.stats()||null;},
+   nextTrack(){return score?.next?.()||false;},
    get hasSamples(){return Object.keys(SMP).length>0;},
    set quality(q){budget=BUDGETS[q]||BUDGETS.High;},
    resetListenerMotion(){L.px=null;L.vx=L.vy=L.vz=0;},

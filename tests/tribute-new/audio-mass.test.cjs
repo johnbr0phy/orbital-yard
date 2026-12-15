@@ -334,3 +334,26 @@ test('a continuous barrage eases off and the next isolated hit regains its attac
  assert.ok(hit(.06)<first*.72);
  assert.ok(hit(1.8)>first*.83);
 });
+
+test('a crowded arrival leaves space between impacts and fragments',()=>{
+ const {a,context}=scene();
+ let accepted=0;
+ for(let i=0;i<60;i++){
+  context.currentTime=i/60;
+  if(a.impact('hull',(i%5-2)*100,0,-90,260))accepted++;
+ }
+ assert.ok(accepted>5&&accepted<=28,'light contacts per second '+accepted);
+ context.currentTime+=1;
+ assert.ok(a.impact('sparks',0,0,-20,50));
+ context.currentTime+=.16;
+ assert.equal(a.impact('debris',0,0,-20,50),false);
+ assert.ok(a.impact('heavy',0,0,-20,180));
+ context.currentTime+=.24;
+ assert.ok(a.impact('debris',0,0,-20,50));
+});
+
+test('the deflector releases promptly and loose debris does not rattle through the next strike',()=>{
+ const s=scene();
+ assert.ok(material(contact(s,'debris',600)).late<.08);
+ assert.ok(material(contact(s,'shield-ring',600)).late<.20);
+});

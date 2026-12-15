@@ -1,6 +1,18 @@
 # Tribute War audio: current release and historical measurements
 
-## Tribute New, 14 December 2026
+## Tribute New, 15 December 2026
+
+The current soundtrack uses twelve edits from six orchestral pieces.
+See the [recording credits](assets/tribute/music/credits.html) and the
+[playback and impact notes](SOUND-DESIGN-NEW.md). Open Options to switch
+the track or set the music level independently of the effects.
+
+A 32-second WebKit capture of the 184-ship battle with *The Fury* and the
+revised contact sounds measured −17.7 LUFS integrated and −1.5 dBTP at the
+default levels. This measures the digital phone mix after the limiter.
+It does not measure the speaker on a physical phone.
+
+## Previous Tribute New release, 14 December 2026
 
 [Two wars, one minute of gameplay audio](assets/tribute/two-wars.mp3) captures
 two openings in the same Imperial and Rebel matchup. The second excerpt starts

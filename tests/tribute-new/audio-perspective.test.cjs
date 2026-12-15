@@ -33,16 +33,30 @@ for(const kind of ['arrival','formation'])test('portrait '+kind+' shots put the 
     const flagship=ships.reduce((a,s)=>s.slen>a.slen?s:a);
     cinemaStart(actionCamera,{kind:'${kind}',subject:flagship.id,partner:null},ships,battleTime);
     updateWatchCamera(battleTime,1/30);
-    const s=audioSubject(),f=battleAI.bodyDirection(s,[1,0,0]),ear=listen();
+    const s=audioSubject(),f=battleAI.bodyDirection(s,[1,0,0]);
     const drive=[s.x,s.y,s.z].map((v,i)=>v-f[i]*s.slen*.45);
-    return {kind:actionCamera.kind, length:s.slen,
-      camera:Math.hypot(cam.ex-s.x,cam.ey-s.y,cam.ez-s.z),
-      distance:Math.hypot(...drive.map((v,i)=>v-ear[i])),
-      present:calls.ships.some(q=>q.id===s.id)};
+    function measure(){
+      const ear=listen();
+      return {kind:actionCamera.kind,length:s.slen,
+        camera:Math.hypot(cam.ex-s.x,cam.ey-s.y,cam.ez-s.z),
+        distance:Math.hypot(...drive.map((v,i)=>v-ear[i])),
+        present:calls.ships.some(q=>q.id===s.id)};
+    }
+    const framed=measure();
+    // The portrait orbit changes the framing distance. Also test the same
+    // sightline from 50 km so a tighter shot never skips the far-field case.
+    const scale=50000/framed.camera;
+    cam.ex=s.x+(cam.ex-s.x)*scale;
+    cam.ey=s.y+(cam.ey-s.y)*scale;
+    cam.ez=s.z+(cam.ez-s.z)*scale;
+    return [framed,measure()];
   })()`);
-  assert.equal(result.kind,kind);
-  assert.ok(result.length>10000 && result.camera>40000,JSON.stringify(result));
-  assert.ok(result.present && result.distance<450,JSON.stringify(result));
+  assert.ok(result[0].camera>result[0].length*1.5,JSON.stringify(result));
+  assert.ok(result[1].camera>40000,JSON.stringify(result));
+  for(const shot of result){
+    assert.equal(shot.kind,kind);
+    assert.ok(shot.length>10000 && shot.present && shot.distance<450,JSON.stringify(shot));
+  }
 });
 
 test('close perspectives stay with the camera and increasing distance compresses smoothly', () => {

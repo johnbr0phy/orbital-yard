@@ -5,7 +5,42 @@ design and asset-generation record. Current and historical measurements are
 labelled separately in [AUDIO.md](AUDIO.md). The complete release is described in
 [CURATED-WAR.md](CURATED-WAR.md).
 
-## Adaptive score and battle mix, 14 December 2026
+## Orchestral performances and impact mix, 15 December 2026
+
+[Music credits and source recordings](assets/tribute/music/credits.html)
+cover the six pieces used in the native game. The Options panel shows the
+piece and artist as a link to those credits. **Next track** changes the
+performance without resetting the battle. Music at zero persists across
+reloads and stops music downloads.
+
+| Work | Opening | Alternate passage |
+|---|---|---|
+| Mars, the Bringer of War | mars | mars-charge |
+| Titan | titan | titan-flight |
+| The Fury | fury | fury-trial |
+| In Dreams | dreams | dreams-home |
+| Omega | omega | omega-return |
+| Juggernaut | juggernaut | juggernaut-siege |
+
+The [score director](assets/tribute/score.js) cycles through six openings
+before reusing one. Each edit plays a continuous 64–75 second passage.
+Combat intensity and momentum guide the next selection. Different tempos
+stay separated by a short break, longer after sustained action or in a
+cockpit. Only the current selection and one successor need decoded buffers.
+The game fetches each stereo MP3 locally, about 1.1–1.3 MB per selection.
+
+Each file ends with 400 ms of silence followed by 3.8 seconds of closing
+music from the same performance. Normal playback stops before that section.
+An early victory can jump to the closing music in the decoded buffer.
+A defeat or a piece already winding down fades in place.
+
+The music slider now gives about 4.8 dB more room to the effects at its
+midpoint while retaining its maximum level. Each hull impact creates one
+falling pressure pulse. Large hulls carry a lower swell. Repeated contacts
+recede faster and fragments share a 360 ms interval. Only the larger nearby
+explosions add a separate debris layer.
+
+## Previous score and battle mix, 14 December 2026
 
 [Listen to two wars](assets/tribute/two-wars.mp3). The first excerpt opens
 with **Meridian**. The second starts at 18 seconds with **Eclipse** and moves
