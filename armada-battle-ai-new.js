@@ -210,15 +210,22 @@
       }
       return false;
     }
-    // The far side of the nearest rock or moon from the threat, if one is close.
-    coverFor(s,c){
+    // A real shadow in all three axes. Discount rocks that would send the
+    // pilot towards the pursuer, and score the berth, not the near surface.
+    coverFor(s,c,reach=2200){
       const f=this.field;if(!f||!f.solids.length)return null;
       const foe=c||(this.story&&this.story.sides[1-s.side].center);if(!foe)return null;
-      let best=null,bd=2200;
-      for(const o of f.solids){if(o.r<90)continue;const d=length(o.x-s.x,o.y-s.y,o.z-s.z)-o.r;if(d<bd){bd=d;best=o;}}
-      if(!best)return null;
-      const dx=best.x-foe.x,dy=best.y-foe.y,dz=best.z-foe.z,n=length(dx,dy,dz)||1,k=best.r+radius(s)+60;
-      return [best.x+dx/n*k,best.y+dy/n*k*.3,best.z+dz/n*k];
+      let best=null,bd=reach;
+      const gap=distance(s,foe);
+      for(const o of f.solids){
+        if(o.r<90||distance(s,o)>reach+o.r)continue;
+        const n=distance(foe,o),stand=o.r+radius(s)+115;
+        if(n<o.r||n+stand<gap)continue;
+        const k=stand/n,x=o.x+(o.x-foe.x)*k,y=o.y+(o.y-foe.y)*k,z=o.z+(o.z-foe.z)*k;
+        const cost=length(x-s.x,y-s.y,z-s.z)+Math.max(0,gap-n)*1.5;
+        if(cost<bd){bd=cost;best=[x,y,z];}
+      }
+      return best;
     }
     fogged(p){const n=this.field&&this.field.nebula;return !!n&&length(p.x-n.x,p.y-n.y,p.z-n.z)<n.r;}
     // Extra quiet range a target gets from terrain: nebula and lurking.
@@ -519,6 +526,10 @@
         }
       }
       const route=st&&sq?.recovery;
+      if(!capital&&(a.withdrawal||a.screen)){
+        const move=this.coverPlan(s,now,warning);
+        if(move)return a.plan=move;
+      }
       if(route&&!warning&&!order&&!s.routing&&!a.response&&!s.vendetta&&
         mode!=='EVADE'&&!(mode==='RETREAT'&&(s.hp<s.hpMax*.45||a.fear>.7))&&
         !(c&&now-c.seen<3&&surface(s,c)<Math.max(1000,s.artilleryRange||0))){
@@ -838,12 +849,14 @@
         const ox=o.x-s.x,oy=o.y-s.y,oz=o.z-s.z,u=ox*ux+oy*uy+oz*uz;
         if(u<-o.r||u>reach+o.r)continue;
         const clear=o.r+r0+70,px=ox-ux*u,py=oy-uy*u,pz=oz-uz*u,miss=length(px,py,pz);
+        // Ignore a near miss on the imaginary extension of a clear leg.
+        if(u>len&&miss*miss+(u-len)*(u-len)>=clear*clear)continue;
         if(miss>=clear||u>=bu)continue;
         bu=u;best={o,px,py,pz,miss,clear};
       }
       if(!best)return goal;
       const {o,clear}=best;let {px,py,pz,miss}=best;
-      if(miss<1){px=-uz;py=0;pz=ux;miss=1;} // dead centre: pass on a fixed side
+      if(miss<1){px=-uz;py=0;pz=ux;miss=Math.hypot(px,pz);if(miss<.01){px=1;pz=0;miss=1;}}
       // (px,py,pz) runs from the path's closest point to the centre: pass on the path's own side.
       const k=(clear+40)/miss;
       return [o.x-px*k,o.y-py*k,o.z-pz*k];
@@ -2192,6 +2205,152 @@
       const log=a.goalLog||(a.goalLog=[]);log.push({t:+now.toFixed(2),from,to,why});if(log.length>16)log.shift();
     },
     /* ----- living formations ----- */
+    // Split off one damaged pilot and, when possible, one healthy escort.
+    // This runs on the existing staggered muster, never once per render frame.
+    freePilot(s,now){
+      const a=s.ai;
+      return a&&!capital(s)&&!s.gunboat&&s.slen<120&&!s.routing&&!s.abandoned&&!s.deckRun&&
+        !s.strafe&&!s.wreckRun&&!s.breakaway&&!s.reliefGoal&&!s.vendetta&&!s.convoy&&
+        !a.response&&!(a.order?.until>now)&&!(a.turnOnArrival?.until>now)&&
+        !this.story.host?.atHelm?.(s)&&!this.threat(s,now);
+    },
+    coverFlight(sq,members,now){
+      let runner=null;
+      for(const m of members){
+        const a=m.ai;
+        if(!a)continue;
+        if(a.screen){
+          const ally=this.byId.get(a.screen.anchor);
+          if(!ally||!alive(ally)||!ally.ai?.withdrawal||a.screen.until<=now)a.screen=null;
+        }
+        if(a.withdrawal&&now>=a.withdrawal.until)a.withdrawal=null;
+        if(a.withdrawal)runner=m;
+      }
+      if(sq.state==='routing'||sq.rescue||sq.recovery)return;
+      if(!runner){
+        for(const m of members){
+          if(m.hp>m.hpMax*.62||m.lastHit==null||now-(m.hurtT??-Infinity)>2.5||
+             now<m.ai?.coverAfter||!this.freePilot(m,now)||!this.story.doctrine(m).retreat)continue;
+          const c=m.ai.contacts.get(m.lastHit);
+          if(!c||c.casualtyReport||now-c.seen>2||c.side===m.side)continue;
+          if(!runner||m.hp/m.hpMax<runner.hp/runner.hpMax)runner=m;
+        }
+        if(!runner)return;
+        const a=runner.ai,c=a.contacts.get(runner.lastHit);
+        const dx=runner.x-c.x,dz=runner.z-c.z,n=Math.hypot(dx,dz);
+        const ux=n>1?dx/n:(runner.side?1:-1),uz=n>1?dz/n:0;
+        const reach=clamp((runner.spd||40)*5.5,320,1050),lane=a.orbit*reach*.4;
+        const shelter=this.coverFor(runner,c,reach);
+        // Commit to a fixed exit even after sight is lost. A hidden pursuer
+        // cannot drag the pilot around by moving behind the rock.
+        a.withdrawal={target:c.id,since:now,until:now+8,terrain:!!shelter,
+          goal:shelter||[runner.x+ux*reach-uz*lane,runner.y+a.vertical*reach*.35,runner.z+uz*reach+ux*lane]};
+        a.coverAfter=now+16;
+      }
+      const trip=runner.ai.withdrawal;
+      const old=this.byId.get(trip.guard);
+      if(old&&alive(old)&&old.ai?.screen?.anchor===runner.id)return;
+      trip.guard=undefined;
+      if(trip.returning||trip.until-now<2)return;
+      const target=this.byId.get(trip.target);
+      if(!target||!alive(target)||target.cloaked)return;
+      let escort=null,best=Infinity;
+      for(const m of members){
+        if(m===runner||m.hp<m.hpMax*.65||!this.freePilot(m,now)||m.ai.fear>.65||
+          m.ai.screen||this.story.doctrine(m).rescue<=0)continue;
+        const c=m.ai.contacts.get(trip.target);
+        if(!c?.direct||c.casualtyReport||now-c.seen>1.3)continue;
+        const d=distance(m,runner);
+        if(d>1250)continue;
+        const cost=d+surface(m,c)*.4-250*m.ai.traits.cooperation;
+        if(cost<best){escort=m;best=cost;}
+      }
+      if(escort){
+        trip.guard=escort.id;
+        escort.ai.screen={anchor:runner.id,target:trip.target,until:trip.until};
+      }
+    },
+    coverPlan(s,now,warning){
+      const a=s.ai,trip=a.withdrawal,guard=a.screen;
+      if(warning||!this.freePilot(s,now)||this.squads[s.squad]?.state==='routing'){
+        a.withdrawal=a.screen=null;return null;
+      }
+      if(guard){
+        const ally=this.byId.get(guard.anchor),mark=a.contacts.get(guard.target),t=this.byId.get(guard.target);
+        if(!ally||!alive(ally)||!ally.ai?.withdrawal||ally.ai.withdrawal.returning||
+          !t||!alive(t)||t.cloaked||!mark?.direct||now-mark.seen>1.3||now>=guard.until||
+          s.hp<s.hpMax*.5||a.fear>.72){a.screen=null;return null;}
+        // Cross in front of the withdrawing pilot first, then pursue. If
+        // already between them keep going instead of doubling back.
+        const d=distance(ally,mark)||1,k=clamp(.48+distance(s,ally)/d*.45,.48,.92);
+        const wide=surface(s,mark)>520&&distance(s,mark)>d*.58;
+        const goal=[ally.x+(mark.x-ally.x)*k,ally.y+(mark.y-ally.y)*k+a.vertical*55,ally.z+(mark.z-ally.z)*k];
+        return {goal:this.avoidField(s,goal),mode:'ATTACK',target:mark.id,anchor:ally.id,boost:1.28,
+          manoeuvre:'screen',wide,reason:'Cutting off pursuit to cover a wounded wingmate'};
+      }
+      if(!trip||now>=trip.until){a.withdrawal=null;return null;}
+      const c=a.contacts.get(a.target),t=this.byId.get(a.target);
+      // A clear interval and an opening are both necessary. No repairs,
+      // refreshed contacts or new ability to see through cover.
+      if(now-trip.since>=3.6&&now-(s.hurtT??-Infinity)>3&&s.hp>s.hpMax*.25&&a.fear<.65&&
+         c?.direct&&!c.casualtyReport&&now-c.seen<1.3&&t&&alive(t)&&!t.cloaked&&
+         (a.pressure<=1.1||c.hp<c.hpMax*.4&&a.pressure<1.7)){
+        if(!trip.returning){trip.returning=true;trip.until=now+3;}
+        const lead=Math.min(1.8,surface(s,c)/Math.max(s.spd||40,40)*.35);
+        const goal=[c.x+(c.vx||0)*lead,c.y+(c.vy||0)*lead,c.z+(c.vz||0)*lead];
+        return {goal:this.avoidField(s,goal),mode:'ATTACK',target:c.id,anchor:trip.guard,boost:1.22,
+          manoeuvre:'return',reason:'Turning back in while the squadron has the advantage'};
+      }
+      if(trip.returning){a.withdrawal=null;return null;}
+      const pursuer=this.byId.get(trip.target),seen=a.contacts.get(trip.target);
+      const target=pursuer&&alive(pursuer)&&!pursuer.cloaked&&seen&&now-seen.seen<1.3?trip.target:-1;
+      return {goal:this.avoidField(s,trip.goal),mode:'RETREAT',target,anchor:trip.guard,boost:1.3,
+        manoeuvre:'withdraw',station:trip.terrain,reason:trip.terrain?'Breaking contact behind cover':
+          trip.guard!=null?'Breaking away under a wingmate’s cover':'Breaking away from pursuit'};
+    },
+    // A regular attack run needs confirmed sight in at least two cockpits.
+    // Keep at most two pairs on the call so the rest can engage other marks.
+    convergence(sq,lead,now,old,closest){
+      const fm=sq.fm,a=lead.ai;
+      if(!fm.n||!(sq.tgt>=0)||!this.freePilot(lead,now))return;
+      const held=old?.kind==='converge'&&old.lead===lead.id;
+      if(!held&&fm.nextRun>now)return;
+      let mark=a.contacts.get(held?old.target:sq.tgt);
+      if(!held&&(!mark?.direct||now-mark.seen>1.25||surface(lead,mark)>1900))mark=closest;
+      if(!mark?.direct||mark.casualtyReport||now-mark.seen>1.25)return;
+      const t=this.byId.get(mark.id),gap=surface(lead,mark);
+      // Leave station runs along a capital's surface to the hull pilot.
+      if(!t||!alive(t)||t.cloaked||t.stations||gap>2100)return;
+      if(held){
+        if(now-old.since<8&&gap>50){
+          for(const id of old.lanes.keys()){
+            const f=this.byId.get(id),c=f?.ai?.contacts.get(mark.id);
+            if(id!==lead.id&&fm.rank.has(id)&&f&&alive(f)&&c?.direct&&now-c.seen<1.25&&this.freePilot(f,now)){
+              fm.call=old;break;
+            }
+          }
+        }
+        return;
+      }
+      if(gap<680||gap>1900||lead.hp<lead.hpMax*.5||a.fear>.65)return;
+      const dx=mark.x-lead.x,dz=mark.z-lead.z,n=Math.hypot(dx,dz);
+      const ux=n>1?dx/n:Math.cos(lead.yaw),uz=n>1?dz/n:Math.sin(lead.yaw);
+      const lanes=new Map([[lead.id,0]]),h=this.hand(lead);
+      let first;
+      for(const id of fm.rank.keys()){
+        const f=this.byId.get(id),c=f?.ai?.contacts.get(mark.id);
+        if(!c?.direct||c.casualtyReport||now-c.seen>1.25||!this.freePilot(f,now)||
+          f.hp<f.hpMax*.5||f.ai.fear>.65||distance(f,lead)>950||surface(f,c)<560)continue;
+        first??=f;
+        lanes.set(id,lanes.size);
+        if(lanes.size===4)break;
+      }
+      if(!first)return;
+      const hand=Math.sign((first.x-lead.x)*uz-(first.z-lead.z)*ux)||a.orbit;
+      fm.call={kind:'converge',target:mark.id,lead:lead.id,since:now,lanes,hand,ux,uz,
+        width:clamp(fm.cruise*2.4,170,410),rise:h.geometry==='dive'?.9:.48};
+      fm.nextRun=now+13;
+    },
     // Read the leader's local picture at the existing half-second muster.
     // Keep a bearing for the whole pass: a crossing target must not flip the
     // wings from port to starboard, or reset the second element's departure.
@@ -2225,7 +2384,7 @@
       const battered=sq.lost>0||now-(lead.hurtT??-Infinity)<4||a.pressure>1.5;
       const stand=(remnant&&best<1500)||(surrounded&&battered);
       const kind=stand?'stand':anchor?'intercept':null;
-      if(!kind)return;
+      if(!kind)return this.convergence(sq,lead,now,old,closest);
       if(stand){mark=closest;anchor=null;}
       // Finish a committed turn if another ship briefly edges closer or
       // several attackers trade hits on the same capital in quick succession.
@@ -2256,6 +2415,22 @@
       const gap=surface(s,mark);
       // Do not abandon a live pass for a distant call.
       if(current&&current.id!==mark.id&&now-current.seen<1.5&&surface(s,current)<650&&gap>850)return null;
+      if(call.kind==='converge'){
+        const index=call.lanes.get(s.id);
+        if(index==null||!mark.direct||target.cloaked||now-mark.seen>1.25||!this.freePilot(s,now)||
+          now<(s.passUntil||0)||a.action==='RETREAT'||a.fear>.72)return null;
+        // Opposed bearings close smoothly into the normal final pass.
+        // The second pair takes a higher arc instead of stacking behind it.
+        const side=index%2?-call.hand:call.hand,wave=index>>1;
+        const spread=clamp((gap-470)/610),width=call.width*spread*(wave?1.25:1);
+        const age=now-mark.seen+Math.min(1.8,gap/Math.max(40,s.spdMax||s.spd)*.3);
+        const goal=[mark.x+(mark.vx||0)*age-call.uz*width*side,
+          mark.y+(mark.vy||0)*age+width*call.rise*(wave?1:-.55),
+          mark.z+(mark.vz||0)*age+call.ux*width*side];
+        return {goal:this.avoidField(s,goal),mode:spread?'FLANK':'ATTACK',target:mark.id,boost:wave?1.1:1.22,
+          manoeuvre:'converge',wave,wide:spread,breakSide:side,
+          reason:wave?'Banking high to join the first pair':'Closing on the same target from opposite sides'};
+      }
       const stand=call.kind==='stand',wave=stand?0:rank>>1;
       const delay=wave*call.interval-(now-call.since);
       const wide=clamp(delay)*clamp((gap-850)/400);
@@ -2282,7 +2457,8 @@
         const members=[];for(const id of sq.mem){const m=this.byId.get(id);if(m&&alive(m)&&m.arr)members.push(m);}
         const fm=sq.fm||(sq.fm={phase:'FORM',since:now,calm:now,lead:-1,hdg:null});
         if(!members.length){fm.lead=-1;fm.call=null;continue;}
-        const busy=m=>m.reliefGoal||m.ai?.turnOnArrival?.until>now||m.ai?.order&&now<m.ai.order.until&&SOLO_ORDERS.has(m.ai.order.kind);
+        this.coverFlight(sq,members,now);
+        const busy=m=>m.reliefGoal||m.ai?.withdrawal||m.ai?.screen||m.ai?.turnOnArrival?.until>now||m.ai?.order&&now<m.ai.order.until&&SOLO_ORDERS.has(m.ai.order.kind);
         const available=members.filter(m=>!busy(m));
         if(!available.length){
           const phase=sq.state==='routing'?'BREAK':'REFORM';

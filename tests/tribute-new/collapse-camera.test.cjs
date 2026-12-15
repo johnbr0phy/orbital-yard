@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {loadBattle}=require('./headless-battle.cjs');
 
-function loss(width,height,manual=false){
+function loss(width,height,manual=false,clearance=330){
   const b=loadBattle({modules:true,width,height});b.start(24,1,77,14);
   b.run(`endIntro();battleTime=10;warT0=0;intro=null;watchMode='action';fieldBodies=[];worldBodies=[];sel=pilotId=null;
     for(const s of ships)Object.assign(s,{arr:true,grace:false,delay:0,x:20000+3000*s.id,y:0,z:0});
@@ -9,7 +9,7 @@ function loss(width,height,manual=false){
         near=ships.find(s=>s.slen<60&&!s.hulls&&!s.convoy),
         attacker=ships.find(s=>s.side!==cap.side&&s!==near);
     Object.assign(cap,{x:0,y:0,z:0,yaw:0,bodyQ:null,roll:0,pitch:0,vx:52,vy:7,vz:-19});
-    Object.assign(near,{x:0,y:0,z:330,yaw:Math.PI/2,bodyQ:null,v:178,vx:0,vy:0,vz:178});
+    Object.assign(near,{x:0,y:0,z:${clearance},yaw:Math.PI/2,bodyQ:null,v:178,vx:0,vy:0,vz:178});
     updateActionCamera(10,0);cinemaStart(actionCamera,{kind:'chase',subject:near.id,partner:cap.id},ships.filter(cinemaReady),10);
     if(${manual})sel=near.id;
     cap.lastImpact={at:10,local:[cap.exL,0,0]};
@@ -44,4 +44,15 @@ test('a manual lock is respected and a lost pilot is never filmed escaping',()=>
   assert.ok(loss(390,844,true).run('!actionCamera.loss&&sel===near.id'));
   const b=loss(390,844);b.run('advanceLoss(58);near.dead=true;advanceLoss(67)');
   assert.ok(b.run('!actionCamera.collapseShot&&actionCamera.subject!==near.id'));
+});
+
+test('a low chase holds through the flash, leaves room for the last flare and returns to that pilot',()=>{
+  const b=loss(390,844,false,515);
+  b.run(`actionCamera.battleShot={ride:true,kind:'strafe',look:[0,0,1],outAt:0};
+    advanceLoss(9)`);
+  assert.ok(b.run('actionCamera.subject===near.id&&actionCamera.loss?.following'));
+  b.run('advanceLoss(90)');
+  assert.equal(b.run('actionCamera.collapseShot?.stage'),'break');
+  b.run('advanceLoss(9)');
+  assert.ok(b.run("actionCamera.collapseShot?.stage==='escape'&&actionCamera.subject===near.id"));
 });
