@@ -83,7 +83,12 @@ test('one button hides all UI; U toggles it and Esc brings it back',()=>{
   assert.match(page,/body\.noui>:not\(#gl\):not\(#uiBack\)\{visibility:hidden!important;pointer-events:none!important\}/);
   assert.match(page,/if\(k==="u"&&!e\.repeat\)setNoUi\(!document\.body\.classList\.contains\("noui"\)\)/);
   assert.match(page,/if\(document\.body\.classList\.contains\("noui"\)\)\{setNoUi\(false\);return;\}/,'Esc shows the UI first');
-  assert.match(page,/function openPicker\(\)\{setNoUi\(false\);/,'menus never open invisible');
+  const b=loadBattle({modules:true,interactive:true,userAgent:'A real browser'});
+  b.elements.get('uiHide').dispatch('click');
+  assert.ok(b.elements.get('body').classList.contains('noui'));
+  b.run('openPicker()');
+  assert.ok(b.elements.get('pick').classList.contains('on'));
+  assert.ok(!b.elements.get('body').classList.contains('noui'),'menus never open invisible');
 });
 
 test('the swarm has guns: hive ships hunt instead of holding, and spit seeking volleys',()=>{
