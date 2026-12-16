@@ -2805,7 +2805,7 @@
         hy.lim=lim;hy.dir=dir;hy.until=until;
       }else hy.lim=null;
       // In a knife fight (lining up, or on a live mark close by) the pilot's hands are quicker.
-      const tau=(.32+.5*h.smooth)*(1+Math.min(2.2,L/200))*(o.formed?1.1:1)*(o.lining||o.free?.55:1);
+      const tau=(.32+.5*h.smooth)*(1+Math.min(2.2,L/200))*(o.formed?1.1:1)*(o.cutting ? .40 : o.lining||o.free ? .55 : 1);
       const zeta=1.05-.35*h.overshoot,kp=1/(4*zeta*zeta*tau);
       let mx=Math.min(o.max,w*(o.boost||1));
       // A turning circle no tighter than the hull allows at any speed: a slow ship turns slowly
@@ -2881,7 +2881,7 @@
       const h=this.hand(s),L=s.slen||20,w=this.turnLimit(s);
       const size=L>=80?.45:1;
       const target=clamp(-h.bank*.8*size*(s.yawV||0)/Math.max(.15,w)+(o.extra||0),-.95,.95);
-      const wn=(L>=80?.55:1)/(.26+.4*h.smooth);
+      const wn=(o.cutting?1.65:L>=80?.55:1)/(.26+.4*h.smooth);
       s.rollV=(s.rollV||0)+(wn*wn*(target-(s.roll||0))-2*wn*(s.rollV||0))*dt;
       s.roll=(s.roll||0)+s.rollV*dt;
     },
@@ -2935,9 +2935,9 @@
     // How long a fixed-gun pilot extends past the target after a pass, by attack geometry.
     extendK(s){return (GEOMETRY[this.hand(s).geometry]||GEOMETRY.slash).extend;},
     // Avoidance blends in and out over time instead of switching each step.
-    avoidBlend(s,active,brake,dt){
-      // In over 0.35 s; out slowly (4 s), so a ship that climbed over traffic eases back, never hops.
-      const w=s.avW||0,target=active?1:0,rate=active?1/.35:1/4;
+    avoidBlend(s,active,brake,dt,light=false){
+      // Blend in over 0.35 s. Light fighters rejoin after a crossing in 1.15 s, larger hulls in 4 s.
+      const w=s.avW||0,target=active?1:0,rate=active?1/.35:light?1/1.15:1/4;
       s.avW=w+clamp(target-w,-rate*dt,rate*dt);
       const bt=active?brake:1;s.avBrake=(s.avBrake??1)+(bt-(s.avBrake??1))*Math.min(1,dt/.3);
       return s.avW;

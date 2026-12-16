@@ -909,7 +909,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="assets/tribute/orbital-strike.js?v=4"></script>
 <script src="assets/tribute/orbital-light.js?v=2"></script>
 <script src="assets/tribute/flightdeck.js?v=ride-1"></script>
-<script src="armada-battle-ai-new.js?v=doctrines-1"></script>
+<script src="armada-battle-ai-new.js?v=close-passes-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
 <script src="armada-post-new.js?v=drive-heat-1"></script>
 <script src="armada-broadcast-new.js?v=phone-pace-1"></script>
@@ -16792,7 +16792,7 @@ function trafficContact(a,b,da=[0,0,0],db=[0,0,0],margin=0){
   for(let i=0;i<3;i++)for(let j=0;j<3;j++){const x=a.axes[i],y=b.axes[j];if(!axis(x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]))return null;}
   // Keep the minimum-translation correction, but distinguish a ship
   // which entered this tick from a pre-existing overlap.
-  if(overlap&&depth>0)return {normal,depth,enter:0,crossed:enter>0};
+  if(overlap&&depth>0)return {normal,depth,enter:0,crossed:enter>0,entryFraction:enter};
   if(entryNormal&&enter>=0&&enter<=1&&exit>=0)return {normal:entryNormal,depth:Math.max(0,-(mx*entryNormal[0]+my*entryNormal[1]+mz*entryNormal[2])*(1-enter)),enter};
   return null;
 }
@@ -17041,7 +17041,7 @@ function wreckOffset(box,p,v,t){
   const a=box.o,d=[p[0]-a.x,p[1]-a.y,p[2]-a.z],result=[0,0,0];
   for(let i=0;i<3;i++)d[i]+=(v[i]-box.velocity[i])*t;
   for(let i=0;i<3;i++){
-    const axis=box.axes[i],u=V.dot(axis,d),r=u-Math.max(-box.e[i],Math.min(box.e[i],u));
+    const axis=box.axes[i],u=V.dot(axis,d)-(i===0?box.keelOffset||0:0),r=u-Math.max(-box.e[i],Math.min(box.e[i],u));
     for(let j=0;j<3;j++)result[j]+=axis[j]*r;
   }
   return result;
@@ -17168,28 +17168,148 @@ function wreckPass(s,plan,goal,now){
   if(s.wreckRun&&s.ai)s.ai.reason=s.wreckRun.reason;
   return s.wreckRun;
 }
+// Cut across the oncoming flight's path in three dimensions. Choose one
+// shoulder for the whole encounter, even when a new wingman crosses behind it.
+function crossingDodge(s,c,now){
+  const {t,time,px,py,pz,vx,vy,vz}=c;
+  let away=[px,py,pz];
+  if(V.len(away)<12){
+    // Near zero miss distance the cross product gives the two pilots
+    // opposite escape directions. Head-on pairs split above and below.
+    away=V.cross(trafficVelocity(s),trafficVelocity(t));
+    if(V.len(away)<.1*Math.sqrt(vx*vx+vy*vy+vz*vz)*Math.max(1,s.v)){
+      const side=s.id<t.id?1:-1;
+      away=Math.abs(vy)>Math.hypot(vx,vz)?[side,0,0]:[0,side,0];
+    }
+  }
+  const normal=V.norm(away),along=V.norm(trafficVelocity(s));
+  // Reject the component along our track so a near miss never orders a stop.
+  const axis=V.sub(normal,V.mul(along,V.dot(normal,along)));
+  if(V.len(axis)<.2)return;
+  const cut=s.id%2?1:-1;
+  const bank=V.cross(along,V.norm(axis));
+  s.dodge={target:t.id,axis:V.norm(V.add(axis,V.mul(bank,cut*.42))),until:now+Math.min(1.3,time+.24)};
+  s.dodgeAfter=s.dodge.until+.6;
+}
+
+// Round a moving capital's edge in its own frame. The two chosen axes
+// define a cross-section of the live collision box. The third lets pilots
+// fan out along the deck. Guidance requests velocity, never a position edit.
+function capitalPass(s,t,now){
+  const box=trafficBodies.get(t.id);
+  if(!box||box.o!==t||now<(s.flybyAfter||0))return null;
+  const {axes,e,velocity}=box;
+  const rel=[s.x-t.x,s.y-t.y,s.z-t.z],p=axes.map(n=>V.dot(rel,n));
+  p[0]-=box.keelOffset||0;
+  const outside=p.map((v,i)=>Math.abs(v)-e[i]);
+  let r=s.flyby;
+  if(r?.target!==t.id){
+    const distance=Math.hypot(Math.max(0,outside[0]),Math.max(0,outside[1]),Math.max(0,outside[2]));
+    if(distance>840||distance<1)return null;
+    const face=outside.indexOf(Math.max(...outside)),sign=Math.sign(p[face]);
+    const a=(face+1)%3,b=(face+2)%3,dv=V.sub(trafficVelocity(s),velocity);
+    // Run down a flank when arriving abeam. At the bow, take the upper
+    // or lower face closest to the incoming line instead of aiming inside.
+    const cost=i=>e[i]-Math.abs(p[i])-.85*Math.abs(V.dot(dv,axes[i]));
+    const along=face!==0&&e[0]>e[3-face]*.7?0:cost(a)<cost(b)?a:b;
+    const cross=3-face-along,v=V.dot(dv,axes[along]);
+    const side=s.ai?.plan?.breakSide||((s.seed&1)?1:-1);
+    const dir=outside[along]>0?-Math.sign(p[along]):Math.abs(v)>55?Math.sign(v):
+      Math.abs(p[along])>e[along]*.4?(face===0?1:-1)*Math.sign(p[along]):side;
+    const lane=Math.min(e[cross]*.74,155);
+    r=s.flyby={target:t.id,face,sign,along,cross,dir,
+      lane:Math.max(-lane,Math.min(lane,p[cross]*.55+side*lane*.6)),
+      height:52+(s.id%5)*16+s.slen*.85,until:now+6.5+Math.min(4,e[along]/380)};
+  }
+  const {face,sign,along,cross,dir}=r;
+  // The nearest point on the rectangle supplies a continuous normal around
+  // each corner. Capture the deck, carry speed tangent to it, then peel off.
+  const u=sign*p[face],v=dir*p[along];
+  let x=Math.sign(u)*Math.max(0,Math.abs(u)-e[face]),y=Math.sign(v)*Math.max(0,Math.abs(v)-e[along]);
+  const gap=Math.hypot(x,y);
+  if(gap<1||gap>1080||now>=r.clearAt){
+    s.flyby=null;s.flybyAfter=now+2;return null;
+  }
+  x/=gap;y/=gap;
+  if(now>=r.until||x<-.1||y>.94)r.clearAt??=now+1.25;
+  const outward=r.clearAt ? .82 : Math.max(-1.9,Math.min(1.45,(r.height-gap)/140));
+  const slide=Math.max(-1.5,Math.min(1.5,(r.lane-p[cross])/260));
+  const alongDeck=V.add(V.mul(axes[face],sign*(x*outward-y)),V.mul(axes[along],dir*(y*outward+x)));
+  const heading=V.norm(V.add(alongDeck,V.mul(axes[cross],slide)));
+  const pace=Math.min(325,s.spdMax*(r.clearAt ? .96 : .80));
+  const world=V.add(velocity,V.mul(heading,pace));
+  r.velocity=V.mul(world,Math.min(1,s.spdMax/Math.max(1,V.len(world))));
+  r.gap=gap;
+  return r;
+}
+
+// A chase or a last-second dodge can point through a nearby deck, even
+// when the fighter's mark is another interceptor. Reserve the thrust needed
+// to arrest inward motion. Keep the rest of the burn along the surface.
+function skimClearance(s,box,want,course){
+  const vel=trafficVelocity(s),offset=wreckOffset(box,[s.x,s.y,s.z],vel,0),gap=V.len(offset);
+  if(gap<.01||gap>410)return course;
+  const normal=V.mul(offset,1/gap);
+  const closing=-V.dot(V.sub(vel,box.velocity),normal);
+  const safe=34+s.slen;
+  const outward=Math.min(want*.86,(safe-gap)*1.35+Math.max(0,closing)*.63);
+  const relative=V.sub(course||[Math.cos(s.yaw)*want,s.navVy||0,Math.sin(s.yaw)*want],box.velocity);
+  const inward=-V.dot(relative,normal);
+  if(-inward>=outward)return course;
+  let tangent=V.add(relative,V.mul(normal,inward));
+  if(V.len(tangent)<15){
+    const drift=V.sub(vel,box.velocity);
+    tangent=V.add(drift,V.mul(normal,closing));
+    if(V.len(tangent)<10)tangent=V.mul(basis(normal)[0],s.id%2?1:-1);
+  }
+  const pace=Math.sqrt(Math.max(0,want*want-outward*outward));
+  const slide=V.add(V.mul(normal,outward),V.mul(V.norm(tangent),pace));
+  const world=V.add(slide,box.velocity);
+  // An overtaking squadmate can be faster than the assigned slot.
+  const paceLimit=s.form&&s.squad>=0&&s.squad===box.o.squad&&V.dot(box.velocity,normal)>0
+    ?Math.max(want,s.spdMax||0):want;
+  return V.mul(world,Math.min(1,paceLimit/Math.max(1,V.len(world))));
+}
+
 function trafficPilot(s,now){
   if(s.ramming!=null){s.trafficGoal=null;return;}
   if(!trafficIndex||now<(s.trafficScan||0))return;s.trafficScan=now+.2+(s.trafficScan==null?(s.id%6)/30:0);
   const vel=trafficVelocity(s),horizon=fightsAsCrown(s)?16:5,start=[s.x,s.y,s.z],end=V.add(start,V.mul(vel,horizon));
-  const own=trafficBodies.get(s.id)||trafficBox(s,now),reach=own.radius+10;let threat=null,soon=Infinity;
+  const fighter=s.slen<60&&!s.gunboat&&!s.hulls;
+  const canDodge=fighter&&!s.deckRun&&!s.breakaway&&!s.strafe&&s.id!==pilotId&&now>=(s.dodgeAfter||0);
+  const own=trafficBodies.get(s.id)||trafficBox(s,now),reach=own.radius+(canDodge?75:10);
+  let threat=null,soon=Infinity,crossing=null;
+  let deck=null,nearest=410;
   const lo=[Math.min(start[0],end[0])-reach,Math.min(start[1],end[1])-reach,Math.min(start[2],end[2])-reach],hi=[Math.max(start[0],end[0])+reach,Math.max(start[1],end[1])+reach,Math.max(start[2],end[2])+reach];
   for(const t of sweptCandidates(horizon,now,lo,hi)){
     if(t===s||t.id===s.id||t.dead||t.grace||t.debris?.shatter)continue;
     if(isStarDestroyer(s)&&t.debris&&shieldCanClear(s,t.debris))continue;
-    /* two squadmates in formation: the junior gives way, the senior holds the line (both yielding locked pairs into a crawl) */
-    if(s.form&&t.form&&s.squad>=0&&t.squad===s.squad&&s.id<t.id)continue;
     const other=trafficBodies.get(t.id)||trafficBox(t,now),ov=other.velocity||trafficVelocity(other.o);
     const vx=vel[0]-ov[0],vy=vel[1]-ov[1],vz=vel[2]-ov[2];
     const dx=start[0]-other.o.x,dy=start[1]-other.o.y,dz=start[2]-other.o.z;
+    if(fighter&&!t.debris&&t.slen>=240&&dx*dx+dy*dy+dz*dz<(nearest+other.radius)**2){
+      const gap=V.len(wreckOffset(other,start,vel,0));
+      if(gap<nearest){nearest=gap;deck=t.id;}
+    }
+    /* two squadmates in formation: the junior gives way, the senior holds the line (both yielding locked pairs into a crawl) */
+    if(s.form&&t.form&&s.squad>=0&&t.squad===s.squad&&s.id<t.id)continue;
     const vv=vx*vx+vy*vy+vz*vz;
     const time=vv?Math.max(0,Math.min(horizon,-(dx*vx+dy*vy+dz*vz)/vv)):0;
     const px=dx+vx*time,py=dy+vy*time,pz=dz+vz*time,clearance=own.radius+other.radius+20;
-    if(px*px+py*py+pz*pz>clearance*clearance)continue;
+    const miss2=px*px+py*py+pz*pz;
+    if(canDodge&&!t.debris&&t.slen<95&&vv>145*145&&time>.18&&time<1.55&&
+       miss2<(clearance+52)**2&&(!crossing||time<crossing.time))
+      crossing={t,time,px,py,pz,vx,vy,vz};
+    if(miss2>clearance*clearance)continue;
     const future={...other,o:{x:other.o.x+ov[0]*horizon,y:other.o.y+ov[1]*horizon,z:other.o.z+ov[2]*horizon}};
     const projected={...own,o:{x:end[0],y:end[1],z:end[2]}},hit=trafficContact(projected,future,V.mul(vel,horizon),V.mul(ov,horizon),20);
-    if(hit&&hit.enter<soon){soon=hit.enter;threat=other;}
+    // A sweep ending inside a hull has enter=0 for depenetration. For
+    // prediction use the actual instant of first contact along that sweep.
+    const entry=hit?.entryFraction??hit?.enter;
+    if(hit&&entry<soon){soon=entry;threat=other;}
   }
+  s.nearDeck=deck;
+  if(crossing&&(!threat||threat.o===crossing.t||soon*horizon>crossing.time+1))crossingDodge(s,crossing,now);
   s.trafficHitAt=threat?now+soon*horizon:null;
   if(!threat){if(now>(s.trafficUntil||0))s.trafficGoal=null;return;}
   // Clearance follows both hulls' actual vertical support. Treating a wide,
@@ -17198,13 +17318,16 @@ function trafficPilot(s,now){
   const key=other.uid!=null?'w'+other.uid:'s'+other.id;
   /* a pilot who has chosen to pass over keeps passing over for a few seconds, even when the
      next threat is a different hull: flipping sides per threat made hulls porpoise */
-  const direction=now<(s.trafficHandUntil||0)&&s.trafficHand?s.trafficHand:s.y>other.y+5?1:s.y<other.y-5?-1:s.id<(other.id??other.uid)?1:-1;
-  const holdingLane=now<(s.trafficUntil||0);
+  // Don't carry the side chosen for a different crossing through the
+  // middle of a cruiser when already clear above or below it.
+  const switchDeck=fighter&&other.slen>=240&&s.trafficKey!==key&&Math.abs(s.y-other.y)>clear-55;
+  const direction=!switchDeck&&now<(s.trafficHandUntil||0)&&s.trafficHand?s.trafficHand:s.y>other.y+5?1:s.y<other.y-5?-1:s.id<(other.id??other.uid)?1:-1;
+  const holdingLane=!switchDeck&&now<(s.trafficUntil||0);
   s.trafficHand=direction;s.trafficKey=key;s.trafficUntil=now+1.2;s.trafficHandUntil=now+4;
   const ahead=Math.max((s.slen||20)*1.5,Math.abs(s.v||0)*4,200);
   /* small craft pass in a band, not on one plane: without the stagger a whole
      screen ducking a crown's keel flattened into a single sheet at her belly */
-  const stagger=(s.slen||20)<120?(((s.seed||s.id)>>>4)%9)*28:0;
+  const stagger=(s.slen||20)<120?(((s.seed||s.id)>>>4)%9)*(fighter?9:28):0;
   const altitude=other.y+direction*(clear+stagger);
   // Hold the passing lane through a manoeuvre, even when the nearest threat changes.
   const lane=holdingLane&&s.trafficGoal?(direction>0?Math.max(s.trafficGoal[1],altitude):Math.min(s.trafficGoal[1],altitude)):altitude;
@@ -18273,8 +18396,11 @@ function setShipPace(s){
   // now cross a battlefield under their own engines instead of barely moving.
   const fast=!s.hulls&&!s.steadyCapital&&(L<=95||(s.hero&&L<=300));
   const sprint=s.steadyCapital?(L>5000?10:4):s.hulls?(s.hulls>=50?8:2.8):fast?(L<=42?1.7:1.4):L<300?2.4:3.2;
-  s.spd=cruise*PACE*sprint;
-  s.spdMax=Math.max(dash,cruise*1.15)*PACE*sprint*(fast?1.25:1);
+  // Higher cruise lets formations move faster without the same percentage
+  // increase in interceptor dash. Capital drives still take time to spool up.
+  const drive=fast?1.34:s.hulls||s.steadyCapital||L>=300?1.24:1.28;
+  s.spd=cruise*PACE*sprint*drive;
+  s.spdMax=Math.max(dash,cruise*1.15)*PACE*sprint*(fast?1.46:drive);
   s.bodyTurn=Math.max(.025,Math.min(1.7,1.9/(1+L/100)));
 }
 function craftWant(s,now,sq,mood,dist,boost){
@@ -18298,7 +18424,7 @@ function craftWant(s,now,sq,mood,dist,boost){
    - each pilot's hand drifts the throttle a few percent, slowly.
    All inputs are simulation state: deterministic, no randomness. */
 const THROTTLE_MOODS={ATTACK:1,FLANK:1,STRIKE:1,SEARCH:1};
-function throttle(s,now,want,prefer,mood,slotted,fullBurn=0){
+function throttle(s,now,want,prefer,mood,slotted,fullBurn=0,attackRun=false){
   const cruise=s.spd||20,dash=Math.max(s.spdMax||cruise*1.3,fullBurn),t=prefer>=0?ships[prefer]:null;
   // A wingman holding station takes its pace from the formation, not from a target it is not chasing.
   if(!slotted&&t&&!t.dead&&THROTTLE_MOODS[mood]&&!(s.ai&&s.ai.order&&['ROUT','PANIC','RAM','TOW','RESCUE'].includes(s.ai.order.kind))){
@@ -18307,9 +18433,12 @@ function throttle(s,now,want,prefer,mood,slotted,fullBurn=0){
     const chase=tv+(gap-pocket)*.35;
     want=gap>pocket*6?Math.max(want,Math.min(dash,chase)):Math.max(cruise*.45,Math.min(dash,chase));
   }
+  // A fighter crossing a mark needs enough speed to clear the merge.
+  // Leave a chase, escort or station-keeping order on the normal throttle.
+  if(attackRun)want=Math.max(want,dash*(now<s.passUntil ? .96 : .76));
   const hp=Math.max(0,Math.min(1,(s.hp||1)/Math.max(1,s.hpMax||1)));
   const turnUse=Math.min(1,Math.abs(s.yawV||0)/Math.max(.05,s.turn||1));
-  want*=1-.28*turnUse;
+  want*=1-(attackRun ? .17 : .28)*turnUse;
   // Holding station in a squadron: a wingman who has fallen behind the squadron's
   // centre (along his heading) opens up, one who has run ahead eases off.
   const sq=s.squad>=0?squads[s.squad]:null;
@@ -23167,14 +23296,18 @@ function fighterPassGoal(s,t,now){
   const gap=gapTo(s,t),key=t.id;
   if(s.passTarget!==key){s.passTarget=key;s.passUntil=0;}
   if(now<(s.passUntil||0))return s.passGoal;
-  if(gap<55){
+  const relative=V.sub(trafficVelocity(s),trafficVelocity(t));
+  const line=V.norm([t.x-s.x,t.y-s.y,t.z-s.z]);
+  const closing=Math.max(0,V.dot(relative,line));
+  if(gap<Math.max(55,Math.min(175,closing*.45))){
     /* break past her to the pilot's own side, so the next run comes in on a new line
        instead of back down the one just flown */
     /* a hard break (66-80 degrees, by the pilot's overshoot) and a short extension (by their commitment):
        the next run comes in across the last one, never back down it, and just as soon */
     const hd=battleAI.hand(s),ext=1.2+.6*hd.commit;
     const distance=Math.max(160,(s.v||s.spd)*ext),brk=s.yaw+(s.ai?.plan?.breakSide||s.brkS||1)*(1.15+.25*hd.overshoot);
-    s.passGoal=[s.x+Math.cos(brk)*distance,s.y+(s.vy||0)*ext,s.z+Math.sin(brk)*distance];
+    const lift=(s.y>t.y+15?1:s.y<t.y-15?-1:(s.id<t.id?1:-1))*(.36+.38*hd.weave);
+    s.passGoal=[s.x+Math.cos(brk)*distance,s.y+lift*distance,s.z+Math.sin(brk)*distance];
     s.passUntil=now+ext*battleAI.extendK(s);
     return s.passGoal;
   }
@@ -26565,8 +26698,8 @@ function simStep(now,dt){
       continue;
     }
     orbitalControl(s,now);
-    if(s.id===pilotId){s.strafe=null;pilotStep(s,now,dt);continue;}
-    if(s.deckRun){s.strafe=null;leakHullDust(s,now);continue;}
+    if(s.id===pilotId){s.strafe=s.flyby=s.dodge=null;pilotStep(s,now,dt);continue;}
+    if(s.deckRun){s.strafe=s.flyby=s.dodge=null;leakHullDust(s,now);continue;}
     s.cool-=dt/0.7;   /* denser fire, with energy damage scaled by the same factor */
     if(s.err){
       s.err[0]=Math.max(-10,Math.min(10,s.err[0]+Math.sin(now*0.11+(s.wf||0))*dt*1.6));
@@ -26591,15 +26724,24 @@ function simStep(now,dt){
     if(strafe)plan={goal:strafe.goal,target:strafe.group.target,boost:1.22,mode:'ATTACK'};
     if(s.breakaway&&s.ai)s.ai.reason="Breaking clear of the blast";
     let goal=plan.goal;const boost=plan.boost;
-    let liningUp=false,passing=weaponProfile(s).fixed&&['ATTACK','FLANK'].includes(plan.mode)&&!plan.slot;
-    if(strafe)liningUp=true;
-    else if(passing){
-      const target=ships[plan.target];
-      if(!plan.wide&&target&&!target.dead&&battleAI.fireable(s,target,now)&&gapTo(s,target)<1250){
+    const light=s.slen<60&&!s.hulls&&!s.gunboat;
+    const passing=weaponProfile(s).fixed&&['ATTACK','FLANK','STRIKE'].includes(plan.mode)&&!plan.slot;
+    const target=ships[plan.target];
+    let liningUp=!!strafe,flyby=null,attackRun=false;
+    if(!strafe&&passing&&!plan.wide&&target&&!target.dead&&battleAI.fireable(s,target,now)&&gapTo(s,target)<1250){
+      attackRun=light&&!plan.manoeuvre&&!s.deckRun&&!s.breakaway&&!s.routing&&!s.reliefGoal&&s.ramming==null;
+      if(attackRun&&target.slen>=240&&!s.wreckRun&&now>=(s.stunT||0)&&now>=(s.rockUntil||0)&&
+         now>=(s.trafficBrakeUntil||0)&&s.ai.contacts.get(target.id)?.direct&&!battleAI.threat(s,now))
+        flyby=capitalPass(s,target,now);
+      if(flyby){
+        goal=V.add([s.x,s.y,s.z],flyby.velocity);liningUp=true;
+        s.passUntil=0;
+      }else{
         goal=fighterPassGoal(s,target,now);liningUp=now>=(s.passUntil||0);
       }
     }
-    const run=strafe?null:wreckPass(s,plan,goal,now);
+    if(!flyby)s.flyby=null;
+    const run=strafe||flyby?null:wreckPass(s,plan,goal,now);
     if(run){goal=V.add(run.exit,V.mul(run.velocity,.8));liningUp=true;}
     const mood=craftMood(s,now,plan.mode);s.mood=mood;
     let prefer=plan.target;
@@ -26617,9 +26759,15 @@ function simStep(now,dt){
       if(!liningUp&&!passing&&!urgent&&!plan.slot&&(plan.station||plan.orbit))loiter=battleAI.helmStation(s,goal,{orbit:plan.orbit,axis:enemyAxis(s)});
       else s.helmLoiter=null;
       if(loiter)goal=loiter.p;
-      const avoiding=!!(s.trafficGoal&&now<s.trafficUntil);
+      // A deck run already steers clear of its own moving hull. Other
+      // crossing traffic, terrain and debris retain priority.
+      const stunned=!!(s.stunT&&now<s.stunT);
+      const deck=light&&s.nearDeck!=null&&!run&&!strafe&&!s.deckRun&&s.ramming==null&&!stunned&&
+        now>=(s.rockUntil||0)&&trafficBodies.get(s.nearDeck);
+      const ownPass=(flyby&&s.trafficKey==='s'+flyby.target)||(deck&&s.trafficKey==='s'+s.nearDeck);
+      const avoiding=!!(s.trafficGoal&&now<s.trafficUntil&&!ownPass);
       if(avoiding)s.avY=s.trafficGoal[1];
-      const aw=battleAI.avoidBlend(s,avoiding,avoiding?s.trafficBrake:1,dt);
+      const aw=battleAI.avoidBlend(s,avoiding,avoiding?s.trafficBrake:1,dt,light);
       const debris=!!(!run&&!avoiding&&s.debrisGoal&&now<s.debrisUntil);
       if(debris)goal=s.debrisGoal;
       /* the pilot does not chase every altitude twitch of the mark: the height it steers for is
@@ -26645,15 +26793,18 @@ function simStep(now,dt){
       if(!boat&&!formed&&!liningUp&&!loiter)dyaw+=(s.crab||0)*Math.min(1,rail/420)*0.35;
       dyaw=((dyaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
       if(wk&&wk[0])dyaw+=wk[0]*.4;
-      const stunned=!!(s.stunT&&now<s.stunT);
       const jink=!boat&&hurt?Math.sin(now*2.2+s.wf*2.0)*battleAI.turnLimit(s)*0.35:0;
       /* gunboats keep a clean track: the weave is what made the frigates nod */
       /* in a dogfight (a small craft on a live mark within 1.6 km) the pilot is free to haul round onto it:
          commitment is for flying a line, not for a knife fight */
-      const mk=plan.target>=0?ships[plan.target]:null;
-      const knife=!boat&&!s.hulls&&(s.slen||20)<80&&mk&&!mk.dead&&['ATTACK','FLANK','STRIKE','EVADE'].includes(plan.mode)&&gapTo(s,mk)<1600;
-      battleAI.helmTurn(s,dyaw,dt,now,{max:s.turn*(1+0.5*(boost-1))*(stunned?.4:1),boost:1+0.5*(boost-1),formed,lining:liningUp,free:knife,escape,clean:boat,jink});
-      battleAI.helmBank(s,dt,now,{});
+      const knife=!boat&&!s.hulls&&(s.slen||20)<80&&target&&!target.dead&&['ATTACK','FLANK','STRIKE','EVADE'].includes(plan.mode)&&gapTo(s,target)<1600;
+      const dodge=light&&s.dodge&&now<s.dodge.until&&!run&&!strafe&&!debris&&!escape&&!stunned&&
+        !s.deckRun&&!s.routing&&s.ramming==null&&!plan.recovering?s.dodge:null;
+      const cutting=light&&(attackRun||!!dodge||plan.mode==='EVADE');
+      battleAI.helmTurn(s,dyaw,dt,now,{cutting,max:s.turn*(1+0.5*(boost-1))*(stunned?.4:1),boost:1+0.5*(boost-1),formed,lining:liningUp,free:knife,escape,clean:boat,jink});
+      // Roll into the lateral thrust actually bending the flight path.
+      const a=s.thrustA,sideForce=cutting&&a&&s.v>30&&s.vx!=null?(s.vx*a[2]-s.vz*a[0])/s.v:0;
+      battleAI.helmBank(s,dt,now,{cutting,extra:-.68*Math.max(-1,Math.min(1,sideForce/155))});
       // Body manoeuvres are integrated independently of this navigation turn.
       const hd=battleAI.hand(s);
       const climb=(aw>.05||wakeY!=null||s.breakaway)?.65:liningUp?.75:boat||formed?.10:plan.tactic==='envelop'?.45:.22;
@@ -26684,20 +26835,29 @@ function simStep(now,dt){
       }
       if(hurt)want=Math.min(s.spdMax||s.spd*1.3,want*1.22+5);
       if(s.breakaway)want=dash;
-      if(debris)want*=s.debrisBrake;
-      want*=s.avBrake??1;
-      if(now<(s.trafficBrakeUntil||0))want*=.65;
-      if(stunned)want*=0.36;
-      want=throttle(s,now,want,prefer,mood,!!plan.slot||!!(loiter&&plan.orbit),burn);
+      // Chase control must never cancel emergency braking. Use the final
+      // throttle to scale the velocity requests for new fighter manoeuvres.
+      const brake=(debris?s.debrisBrake:1)*(ownPass?1:s.avBrake??1)*
+        (now<(s.trafficBrakeUntil||0) ? .65 : 1)*(stunned ? .36 : 1);
+      want=throttle(s,now,want,prefer,mood,!!plan.slot||!!(loiter&&plan.orbit),burn,attackRun)*brake;
       // The chase throttle can demand dash. Keep a flight leader inside the pace
       // its wingmen can actually fly even when it first sees a distant target.
       want=Math.min(want,transit?approachPace:Infinity,battleAI.leadCap(s,now));
       s.throttleWant=want;
       const spool=s.slen<60?1.5:s.slen<180?4:Math.min(30,8+s.slen/200),settling=(s.fullBurn||0)>dash&&Math.hypot(...(s.thrustA||[]))>dash/spool*.8;
       s.fullBurn=transit||settling||s.v>dash*1.02?Math.max(burn,s.fullBurn||dash):dash;
-      const lane=strafe&&!avoiding&&!debris&&wakeY==null&&!escape?strafe.velocity:run?.velocity;
-      battleAI.moveShip(s,dt,{speed:want,velocity:lane,power:s.fullBurn,accel:s.hero?1.5:1});
-      battleAI.helmAttitude(s,now,dt,{mode:plan.mode,target:strafe?.phase==='escape'?-1:prefer,formed:!!plan.slot,aim:strafe?.bodyAim});
+      const clear=!avoiding&&!debris&&wakeY==null&&!escape;
+      let lane=clear&&strafe?strafe.velocity:run?.velocity;
+      if(clear&&flyby)lane=V.mul(flyby.velocity,Math.min(1,want/Math.max(1,V.len(flyby.velocity))));
+      if(dodge&&(!avoiding||s.trafficKey==='s'+dodge.target)&&wakeY==null){
+        const base=lane||[Math.cos(s.yaw)*want,s.navVy||0,Math.sin(s.yaw)*want];
+        const cut=V.add(base,V.mul(dodge.axis,Math.min(165,want*.82)*Math.min(1,(dodge.until-now)*3)));
+        lane=V.mul(cut,Math.min(1,want/Math.max(1,V.len(cut))));
+      }
+      if(deck)lane=skimClearance(s,deck,want,lane);
+      battleAI.moveShip(s,dt,{speed:want,velocity:lane,power:s.fullBurn,accel:s.hero?1.5:1,spool:cutting||deck?1.04:spool});
+      const clearing=strafe?.phase==='escape'||flyby?.clearAt||(attackRun&&!liningUp);
+      battleAI.helmAttitude(s,now,dt,{mode:plan.mode,target:clearing?-1:prefer,formed:!!plan.slot,aim:strafe?.bodyAim});
     }
     leakHullDust(s,now);
     s.mark=prefer>=0?prefer:-1;
@@ -28138,21 +28298,25 @@ function cinemaPickFlight(a,now){
   let choice=null,best=-Infinity;
   for(const s of ships){
     if(!cinemaReady(s)||!s.arr||s.grace||s.hulls||s.slen>=65||!s.ai||s.wreckRun||s.routing)continue;
-    const t=ships[s.strafe?.group.target??s.ai.target];
+    // A high-speed deck crossing can be over before the cockpit pulls
+    // back. Start just behind the fighter while both hulls are in view.
+    const pass=s.flyby&&!s.flyby.clearAt&&s.flyby.gap>105&&s.flyby.until>now+1.2;
+    const t=ships[s.strafe?.group.target??(pass?s.flyby.target:s.ai.target)];
     if(!cinemaReady(t)||!t.arr||t.grace||t.side===s.side)continue;
     const linked=a.subject===s.id||a.subject===t.id||a.partner===t.id||a.partner===s.id;
     if(!linked&&held<4.2&&a.until-a.clock>.3)continue;
-    if(!s.strafe&&now-(s.lastFire??-100)>1.15)continue;
+    if(!s.strafe&&!pass&&now-(s.lastFire??-100)>1.15)continue;
     const target=s.strafe?.point||cinemaPosition(t,now),d=V.sub(target,cinemaPosition(s,now));
     const range=V.len(d),axis=battleAI.bodyDirection(s,[1,0,0]),alignment=V.dot(V.norm(d),axis);
     if(range<Math.max(140,5*s.slen)||range>1950||alignment<.96||Math.abs(axis[1])>.88)continue;
     const size=t.slen/range;
     if(size<.055&&!s.strafe)continue;
     // Prefer a committed pass on a failing capital while there is still time to see the run.
-    const breach=s.strafe&&t.slen>=300&&t.hpMax>0&&t.hp/t.hpMax<.34;
-    const score=(linked?3:0)+(s.id===a.subject?2:0)+(s.strafe?3:0)+(breach?2:0)+Math.min(.9,size)+alignment*5;
+    const breach=(s.strafe||pass)&&t.slen>=300&&t.hpMax>0&&t.hp/t.hpMax<.34;
+    const score=(linked?3:0)+(s.id===a.subject?2:0)+(s.strafe?3:pass?2.5:0)+(breach?2:0)+Math.min(.9,size)+alignment*5;
     if(score<=best||cinemaBlocked([s.x,s.y,s.z],target,s.id,t.id,ships.filter(cinemaReady)))continue;
     best=score;choice={kind:s.strafe?'strafe':'flight',id:s.id,other:t.id,ride:true};
+    if(pass){choice.outAt=0;choice.look=axis;}
   }
   return choice;
 }
