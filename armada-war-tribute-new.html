@@ -2718,7 +2718,11 @@ function shipMeshQ(ship,q){
     if(p.k==="box")return Math.max(V.len(p.u),V.len(p.v),V.len(p.w));
     return 1e9; /* lathes and panels always draw */
   };
-  const profAt=prof=>prof;
+  // Three-sided cross sections at fleet range can lose the entire
+  // spine of a Shoal flyer. Broaden those sections *after* culling and
+  // facet selection, preserving tapered tips and the triangle budget.
+  const relief=ship.relief||0;
+  const skin=r=>r+Math.min(1.45*r,relief);
 
   for(const p of ship.parts){
     if(tiny&&!p.structural&&!keepOutlet(p,q)&&psize(p)<tiny)continue;
@@ -2731,20 +2735,20 @@ function shipMeshQ(ship,q){
                         Math.sin(th)*p.r,[0,1,0],n));}
       for(let i=0;i<m;i++)band(rg[i],rg[i+1]);
     }else if(p.k==="capsule"){
-      const ax=V.norm(V.sub(p.b,p.a)),n=SG(p.r),m=Math.max(2,n>>2);
-      const A=ringPts(p.a,p.r,ax,n),B=ringPts(p.b,p.r,ax,n);
+      const ax=V.norm(V.sub(p.b,p.a)),n=SG(p.r),m=Math.max(2,n>>2),r=skin(p.r);
+      const A=ringPts(p.a,r,ax,n),B=ringPts(p.b,r,ax,n);
       band(A,B);
       let pv=A;
       for(let i=1;i<=m;i++){const th=i/m*Math.PI/2;
-        const rg=ringPts(V.add(p.a,V.mul(ax,-Math.sin(th)*p.r)),Math.cos(th)*p.r,ax,n);
+        const rg=ringPts(V.add(p.a,V.mul(ax,-Math.sin(th)*r)),Math.cos(th)*r,ax,n);
         band(pv,rg);pv=rg;}
       pv=B;
       for(let i=1;i<=m;i++){const th=i/m*Math.PI/2;
-        const rg=ringPts(V.add(p.b,V.mul(ax,Math.sin(th)*p.r)),Math.cos(th)*p.r,ax,n);
+        const rg=ringPts(V.add(p.b,V.mul(ax,Math.sin(th)*r)),Math.cos(th)*r,ax,n);
         band(pv,rg);pv=rg;}
     }else if(p.k==="tube"){
       const ax=V.norm(V.sub(p.b,p.a)),n=SG(Math.max(p.r1,p.r2));
-      const A=ringPts(p.a,p.r1,ax,n),B=ringPts(p.b,p.r2,ax,n);
+      const A=ringPts(p.a,skin(p.r1),ax,n),B=ringPts(p.b,skin(p.r2),ax,n);
       band(A,B);fan(A);fan(B);
     }else if(p.k==="box"){
       const c=[];
@@ -2762,10 +2766,11 @@ function shipMeshQ(ship,q){
         band(iB,iA);band(oA,iA);band(iB,oB);
       }else{fan(oA);fan(oB);}
     }else if(p.k==="lathe"){
-      const prof=profAt(p.prof);
+      const prof=p.prof;
       const mr=prof.reduce((m,q2)=>Math.max(m,q2[1]),0),n=SG(mr);
       const [bu,bv]=basis(p.axis),ea=p.ell?p.ell[0]:1,eb=p.ell?p.ell[1]:1;
-      const rg=prof.map(([tt,r])=>{
+      const rg=prof.map(([tt,radius])=>{
+        const r=skin(radius);
         const c=V.add(p.c,V.mul(p.axis,tt)),o=[];
         for(let j=0;j<n;j++){const a=j/n*Math.PI*2;
           o.push(V.add(c,V.add(V.mul(bu,r*ea*Math.cos(a)),V.mul(bv,r*eb*Math.sin(a)))));}
@@ -2774,7 +2779,7 @@ function shipMeshQ(ship,q){
       if(prof[0][1]>1e-6)fan(rg[0]);
       if(prof[prof.length-1][1]>1e-6)fan(rg[rg.length-1]);
     }else if(p.k==="panel"){
-      const nn=V.norm(p.n),h=V.mul(nn,p.th*0.5),lo=p.pts2||p.pts;
+      const nn=V.norm(p.n),h=V.mul(nn,skin(p.th*0.5)),lo=p.pts2||p.pts;
       const up=p.pts.map(q2=>V.add(q2,h)),dn=lo.map(q2=>V.sub(q2,h));
       fan(up);fan(dn);band(up,dn);
     }else if(p.k==="loft"){
@@ -14438,7 +14443,7 @@ const hullVertex=`#version 300 es
 layout(location=0) in vec3 aP;
 layout(location=1) in float aEdge;
 layout(location=2) in float aBio;flat out float vBio;
-uniform mat4 uVP;uniform vec3 uPos;uniform vec2 uYaw;uniform vec4 uRot;
+uniform mat4 uVP;uniform vec3 uPos;uniform float uHullLift;uniform vec2 uYaw;uniform vec4 uRot;
 uniform vec4 uAnim;uniform float uT;uniform float uCloak;
 uniform mat3 uSunAxes;uniform vec4 uShadowTile;
 uniform vec4 uGatePlane;out float vGate;
@@ -14515,7 +14520,8 @@ void main(){
   vShadow=uSunAxes*relative*uShadowTile.z;
   vW=w;
   vGrain=fract(sin(dot(aP,vec3(12.9898,78.233,37.719)))*43758.5453);
-  gl_Position=uVP*vec4(w,1.0);
+  // Keep lighting, gate clipping and the shadow pass in physical space.
+  gl_Position=uVP*vec4(w+relative*uHullLift,1.0);
 }`;
 // One stable slot per breach, shared by the hull shader and its fire.
 const MAX_HULL_SCARS=16;
@@ -15108,10 +15114,10 @@ void main(){
   }
   o=vec4(hullDepth(col,uFogCol,length(uEye-vW)*uFog),a);
 }`);
-const SU={deck:0,plasma:0,shock:0,shadow:0,shadowTile:0,sunAxes:0,plates:0,trim:0,accent:0,paint:0,paintOffset:0,material:0,vp:0,pos:0,yaw:0,rot:0,anim:0,t:0,eye:0,ink:0,bg:0,fog:0,inz:0,hurt:0,tone:0,cloak:0,
+const SU={hullLift:0,deck:0,plasma:0,shock:0,shadow:0,shadowTile:0,sunAxes:0,plates:0,trim:0,accent:0,paint:0,paintOffset:0,material:0,vp:0,pos:0,yaw:0,rot:0,anim:0,t:0,eye:0,ink:0,bg:0,fog:0,inz:0,hurt:0,tone:0,cloak:0,
   sunDir:0,sunCol:0,fillDir:0,fillCol:0,fogCol:0,occ:0,occN:0,pt:0,ptCol:0,heat:0,scars:0,embers:0,field:0,fieldInk:0};
 for(const k of Object.keys(SU))SU[k]=gl.getUniformLocation(shipProg,
-  {deck:"uDeck",plasma:"uPlasma",shock:"uShock",shadow:"uShadow",shadowTile:"uShadowTile",sunAxes:"uSunAxes",plates:"uPlates",trim:"uTrim",accent:"uAccent",paint:"uPaint",paintOffset:"uPaintOffset",material:"uMaterial",vp:"uVP",pos:"uPos",yaw:"uYaw",rot:"uRot",anim:"uAnim",t:"uT",eye:"uEye",ink:"uInk",
+  {hullLift:"uHullLift",deck:"uDeck",plasma:"uPlasma",shock:"uShock",shadow:"uShadow",shadowTile:"uShadowTile",sunAxes:"uSunAxes",plates:"uPlates",trim:"uTrim",accent:"uAccent",paint:"uPaint",paintOffset:"uPaintOffset",material:"uMaterial",vp:"uVP",pos:"uPos",yaw:"uYaw",rot:"uRot",anim:"uAnim",t:"uT",eye:"uEye",ink:"uInk",
    bg:"uBg",fog:"uFog",inz:"uIn",hurt:"uHurt",tone:"uTone",cloak:"uCloak",sunDir:"uSunDir",sunCol:"uSunCol",fillDir:"uFillDir",fillCol:"uFillCol",fogCol:"uFogCol",occ:"uOcc",occN:"uOccN",pt:"uPt",ptCol:"uPtCol",heat:"uHeat",scars:"uScars[0]",embers:"uEmbers[0]",field:"uField[0]",fieldInk:"uFieldInk"}[k]);
 function rayUniforms(program,u){
   u.ray=gl.getUniformLocation(program,"uRay[0]");
@@ -15147,7 +15153,11 @@ void main(){
     // Leave a full, continuous core on sustained beams.
     float line=step(.98,uRibbon);
     float edge=smoothstep(0.,.16,t)*(1.-smoothstep(.96,1.,t));
-    float pulse=mix(edge*(.38+.74*t),1.,line);
+    // End-on and distant rounds cover less of a pixel. Let their caps
+    // carry the tip without adding the full brightness of a long streak.
+    float span=1./max(.001,length(vec2(dFdx(t),dFdy(t))));
+    float exposure=smoothstep(.1,2.8,span)*mix(.42,1.,smoothstep(2.,17.,span));
+    float pulse=mix(edge*(.38+.74*t)*exposure,1.,line);
     vec3 light=uCol.rgb*corona+mix(uCol.rgb,vec3(1.),.46+.21*max(t,line))*core*1.95;
     o=vec4(light*uGain,uCol.a*pulse);return;
   }
@@ -15199,7 +15209,7 @@ void main(){
     float size=aS.x*uPx/max(gl_Position.w,1.);
     // Let the ribbon carry distant shots. Only a soft cap remains.
     vA=smoothstep(.045,.52,size)*mix(.17,1.,smoothstep(.7,5.,size));
-    gl_PointSize=clamp(size,10.,84.);
+    gl_PointSize=clamp(max(size,3.+7.*smoothstep(1.,8.,size)),3.,84.);
   }
   if(kind==40.){
     float size=aS.x*uPx/max(gl_Position.w,1.);
@@ -16202,7 +16212,8 @@ onmessage=e=>{
     const readyFrags=fractureMesh(frags,ship.meta.length>=180?32:6,exhaust);
     if(ship.meta.length>=180)lineBreaks(readyFrags);
     for(const f of readyFrags){tr.push(f.v.buffer,f.i.buffer);if(f.e)tr.push(f.e.buffer);}
-    const low=packMesh({parts:coreParts,bb:ship.bb,triK:ship.triK,triCull:ship.triCull,cutList:m.bio?[]:null},c,lowQ);
+    const relief=j.f===1?.026*ship.meta.length:0;
+    const low=packMesh({parts:coreParts,relief,bb:ship.bb,triK:ship.triK,triCull:ship.triCull,cutList:m.bio?[]:null},c,lowQ);
     tr.push(low.v.buffer,low.i.buffer);if(low.bio)tr.push(low.bio.buffer);
     const fireHull=ship.meta.length>=55?forgeFireHull(m):null;
     out.push({id:j.id,seed:seed,mesh:m,low,fireHull,nose:ship.bb[1][0]-c[0],frags:readyFrags,fragReady:true,guns,exhaust,wakePort,damagePods,mountSites,panels,
@@ -20905,6 +20916,13 @@ function writeDrivePoint(out,i,pose,port){
   out[i+1]=pose.y+a[0][1]*p[0]+a[1][1]*p[1]+a[2][1]*p[2];
   out[i+2]=pose.z+a[0][2]*p[0]+a[1][2]*p[1]+a[2][2]*p[2];
 }
+// Move only the rendered attachment. Recorded paths, collision geometry
+// and the flight model always use physical metres.
+function liftDrivePoint(out,i,pose){
+  const k=(pose.s.hullScale||1)-1;
+  if(!k)return;
+  out[i]+=(out[i]-pose.x)*k;out[i+1]+=(out[i+1]-pose.y)*k;out[i+2]+=(out[i+2]-pose.z)*k;
+}
 // Project the actual rim and a point down each jet. The plume shortens
 // naturally when the camera looks down its axis. Keep the depth test on
 // the far side of the emitting hull so its plates stay sharp even in chase.
@@ -20917,7 +20935,7 @@ function heatFootprint(s,center,now,m,w,h,limit){
   for(const port of s.exhaust){
     const power=outletPower(s,port,now);
     if(power<.16)continue;
-    writeDrivePoint(heatPoint,0,pose,port);
+    writeDrivePoint(heatPoint,0,pose,port);liftDrivePoint(heatPoint,0,pose);
     const x=heatPoint[0],y=heatPoint[1],z=heatPoint[2],d=m[3]*x+m[7]*y+m[11]*z+m[15];
     if(d<2)continue;
     const radius=port[3]*1.062*h/d*power;
@@ -21099,7 +21117,7 @@ function appendHullFires(now,planes,offset){
         mark.radius*s.slen*(critical?1.33:damaged?1.04:.68);
       if(size<.001)continue;
       const i=offset*7;
-      writeDrivePoint(flPool,i,pose,local);
+      writeDrivePoint(flPool,i,pose,local);liftDrivePoint(flPool,i,pose);
       const x=engine?-1:local[0]*.12,y=engine?0:local[1],z=engine?0:local[2];
       const scale=size/(Math.hypot(x,y,z)||1);
       const a=pose.axes;
@@ -21239,7 +21257,7 @@ function appendEngineBurns(now,planes,offset){
       const step=port[3]*(fighter?.6+1.68*throttle:.28+1.32*throttle)*power;
       const size=port[3]*pulse*(fighter?.85+.56*throttle:.66+.46*throttle)*power;
       const origin=(offset+count)*7;
-      writeDrivePoint(flPool,origin,pose,port);
+      writeDrivePoint(flPool,origin,pose,port);liftDrivePoint(flPool,origin,pose);
       for(let j=0;j<3;j++){
         const i=(offset+count++)*7;
         if(j)for(let k=0;k<3;k++)flPool[i+k]=flPool[origin+k]-pose.axes[0][k]*j*step;
@@ -23450,7 +23468,7 @@ function capitalJets(out,at,now,planes,pixelScale){
       if(age<=0||age>3.6)continue;
       const pressure=Math.min(1,age*3)*Math.exp(-age*.72)*(reducedMotion?.5:1);
       const port=V.lerp(q.lip,q.center,.14+.31*j);
-      writeDrivePoint(portPos,0,pose,port);
+      writeDrivePoint(portPos,0,pose,port);liftDrivePoint(portPos,0,pose);
       const length=Math.min(1400,s.slen*.21)*Math.sqrt(pressure);
       for(let k=0;k<3;k++)tail[k]=portPos[k]+length*(q.sign*nose[k]+.32*(j-1)*up[k]+.15*(j===1?-1:1)*side[k]);
       at=lightStreak(out,at,tail,portPos,0,1,length*.13,[.23,.48,.8],[.84,.95,1],pressure*1.3);
@@ -23479,7 +23497,7 @@ function capitalJets(out,at,now,planes,pixelScale){
       if(at+48>limit)break;
       if(port[3]<pixel)continue;
       pose??=drivePose(s,now,center);
-      writeDrivePoint(portPos,0,pose,port);
+      writeDrivePoint(portPos,0,pose,port);liftDrivePoint(portPos,0,pose);
       const power=outletPower(s,port,now);
       if(power<.09)continue;
       const length=port[3]*(3.1+5.5*drive)*(s.race===25?.62:1)*power;
@@ -23535,6 +23553,14 @@ function buildWakePath(t,j,now,p,f,neck,intensity,escort,compact=false){
   }
   return n;
 }
+// Translate the completed strip as one piece. Feeding an enlarged outlet
+// into the history would incorrectly trigger the reversal filter on turns.
+function liftWakePath(pose,p,count){
+  if(!(pose.s.hullScale>1))return;
+  liftDrivePoint(p,0,pose);
+  const dx=p[0]-wakePath[0],dy=p[1]-wakePath[1],dz=p[2]-wakePath[2];
+  for(let i=0;i<count;i+=5){wakePath[i]+=dx;wakePath[i+1]+=dy;wakePath[i+2]+=dz;}
+}
 // One crosswise strip between each pair of centre samples. Both ends of
 // each join use the same rotated rim so even sharp banks leave no cracks.
 const driveRim=new Float64Array(9*3);
@@ -23542,8 +23568,9 @@ function freighterWake(out,at,t,pose,p,intensity,fade){
   const f=pose.axes[0],length=pose.s.slen*(.32+.46*intensity),path=wakePath;
   writeDrivePoint(p,0,pose,t.ports[0]);
   const count=buildWakePath(t,0,pose.now,p,f,length*.26,intensity,false);
+  liftWakePath(pose,p,count);
   for(let j=0;j<9;j++){
-    writeDrivePoint(driveRim,j*3,pose,t.arc[j]);
+    writeDrivePoint(driveRim,j*3,pose,t.arc[j]);liftDrivePoint(driveRim,j*3,pose);
     for(let k=0;k<3;k++)driveRim[j*3+k]-=p[k];
   }
   const stripSize=(9+1)*16; // Nine outlet pairs plus a degenerate join.
@@ -23763,6 +23790,7 @@ function drawDistantWakes(out,at,now,pixelScale){
     writeDrivePoint(head,0,pose,port);
     const neck=Math.max(s.slen*.1,port[3]*3)*(1+.4*intensity);
     const end=buildWakePath(t,0,now,head,pose.axes[0],neck,intensity,escort,true)-5;
+    liftWakePath(pose,head,end+5);
     for(let k=0;k<3;k++)tail[k]=wakePath[end+k];
     const u=(wakeRange-d)/(wakeRange-wakeDetailRange);
     const light=.21*u*u*Math.min(1.2,intensity)*wakeGain(s,escort)*outletPower(s,port,now);
@@ -23772,7 +23800,7 @@ function drawDistantWakes(out,at,now,pixelScale){
   return at;
 }
 function wakeGain(s,escort){
-  return (escort?.53:s.exhaust?.length?1:.8)*(reducedMotion?.42:1)*(s.race===21?.18:1);
+  return (escort?.53:s.exhaust?.length?1:.8)*(reducedMotion?.42:1)*(s.race===21?.18:1)/Math.sqrt(s.hullScale||1);
 }
 function wakeColor(s){
   return s.race===21||s.race===13||s.race>=23?RACE_DEFS[s.race].beam:s.race===6&&!s.hero?wakeRed:s.race===9?wakeGold:wakeBlue;
@@ -23804,6 +23832,7 @@ function drawTrails(now,planes){
       const gain=fade*outletPower(s,port,now)*(j?Math.min(1,port[3]/pixel*(j===1?1.1:.55)):.9);
       const neck=Math.max(s.slen*.1,port[3]*3)*(1+.4*intensity);
       const path=wakePath,count=buildWakePath(t,j,now,p,pose.axes[0],neck,intensity,escort);
+      liftWakePath(pose,p,count);
       let sx=0,sy=0,sz=0;
       for(let i=0;i<count;i+=5){
         const x=path[i],y=path[i+1],z=path[i+2],age=path[i+3],power=path[i+4],end=i+5===count;
@@ -23892,32 +23921,46 @@ function luminousTail(tr,now,pixelScale){
 // At fleet scale a short flash can collapse to the same dot as a star.
 // Retain a little fading ionisation behind distant rounds. Measure angular
 // speed so a crossing salvo remains readable and a head-on shot stays a point.
-function boltWakeTime(tr,now,pixelScale){
-  const tail=luminousTail(tr,now,pixelScale);
-  if(reducedMotion||tail<=0||tail>=now-tr.t0)return tail;
+function crossingTime(tr,pixelScale,pixels){
   const x=tr.x-cam.ex,y=tr.y-cam.ey,z=tr.z-cam.ez;
   const d2=Math.max(1,x*x+y*y+z*z);
   const ax=tr.vy*z-tr.vz*y,ay=tr.vz*x-tr.vx*z,az=tr.vx*y-tr.vy*x;
   const pixelsPerSecond=Math.sqrt(ax*ax+ay*ay+az*az)/(pixelScale*d2);
-  const goal=(tr.battery?10:15)/Math.max(1,pixelsPerSecond);
+  return pixels/Math.max(1,pixelsPerSecond);
+}
+function boltWakeTime(tr,now,pixelScale){
+  const tail=luminousTail(tr,now,pixelScale);
+  if(reducedMotion||tail<=0||tail>=now-tr.t0)return tail;
+  const goal=crossingTime(tr,pixelScale,tr.battery?10:15);
   return Math.min(now-tr.t0,tail+Math.min(tr.battery?.044:.082,Math.max(0,goal-tail)));
 }
 function packedGlow(c){
   const q=v=>Math.max(0,Math.min(15,Math.round(v*15)));
   return q(c[0])*256+q(c[1])*16+q(c[2]);
 }
-// A ribbon vanishes when its trajectory points into the lens. Cap each
-// visible head with a soft pool of light, using only spare flash slots.
+// A ribbon vanishes when its trajectory points into the lens. Give each
+// visible head a soft cap in world metres, using only spare flash slots.
 function appendBoltHeads(now,planes,offset){
   now=flightRenderTime(now);
   const limit=Math.min(flPool.length/7,offset+320);
+  function cap(p,size,c){
+    const i=offset++*7;
+    flPool[i]=p.x;flPool[i+1]=p.y;flPool[i+2]=p.z;flPool[i+3]=now;
+    flPool[i+4]=size;flPool[i+5]=38;flPool[i+6]=packedGlow(c);
+  }
   for(const tr of tracers){
     if(offset>=limit)break;
     if(!tr.energy||tr.pending||tr.dead||now<tr.t0||!sphereVis(planes,tr.x,tr.y,tr.z,tr.width||1))continue;
-    const c=tr.col||RACE_DEFS[tr.race].beam,i=offset++*7;
-    flPool[i]=tr.x;flPool[i+1]=tr.y;flPool[i+2]=tr.z;flPool[i+3]=now;
-    flPool[i+4]=(tr.width||1)*6.8;flPool[i+5]=38;
-    flPool[i+6]=packedGlow(c);
+    cap(tr,(tr.width||1)*6.8,tr.col||RACE_DEFS[tr.race].beam);
+  }
+  // Leave space for the navigation beacons that follow this batch.
+  const payloadLimit=flPool.length/7-mines.length;
+  for(const pool of [missiles,plasmas])for(const p of pool){
+    if(offset>=payloadLimit)return offset;
+    if(p.pending||p.dead||now<p.t0||!sphereVis(planes,p.x,p.y,p.z,p.width||3))continue;
+    const size=pool===missiles?(p.artillery?7.5:p.payload==='torpedo'?5.6:3.6):
+      (p.battery?3:p.artillery?18:p.kind==='spore'?p.big?13:9.5:6.5)*(reducedMotion?1:1+.17*Math.sin(now*9+(p.ph||0)));
+    cap(p,size,RACE_DEFS[p.race].beam);
   }
   return offset;
 }
@@ -24208,16 +24251,32 @@ function drawCoherentWeapons(now){
   // The shader resolves the core and soft corona in a single pass.
   // The leading vertex stays exactly on the simulated head.
   now=flightRenderTime(now);
-  function wake(p,seconds,width,taper){
-    const dt=Math.min(now-p.t0,seconds);
-    if(p.pending||p.dead||dt<=0)return;
-    add([p.x-p.vx*dt,p.y-p.vy*dt,p.z-p.vz*dt],[p.x,p.y,p.z],
-        width,RACE_DEFS[p.race].beam,true,taper);
+  const tailPoint=[0,0,0],headPoint=[0,0,0];
+  function wake(p,seconds,width,taper,linger=0,col){
+    const age=now-p.t0;
+    if(p.pending||p.dead||age<=0)return;
+    // The slowest crossing shots need a longer luminous path at fleet
+    // range. Bound the tangent of a turning shot and never precede launch.
+    if(linger&&!reducedMotion){
+      const goal=crossingTime(p,pixelScale,p.battery?6:9);
+      seconds=Math.max(seconds,Math.min(linger,goal));
+    }
+    const dt=Math.min(age,seconds);
+    tailPoint[0]=p.x-p.vx*dt;tailPoint[1]=p.y-p.vy*dt;tailPoint[2]=p.z-p.vz*dt;
+    headPoint[0]=p.x;headPoint[1]=p.y;headPoint[2]=p.z;
+    add(tailPoint,headPoint,width,col||RACE_DEFS[p.race].beam,true,taper);
   }
-  for(const p of missiles)if(p.style)wake(p,p.style==='salvo'?.065:.11,p.artillery?3.8:1.35,.08);
-  for(const p of plasmas)if(p.style){
+  for(const p of missiles){
+    const torpedo=p.payload==='torpedo'&&!p.style;
+    const seconds=(p.style==='salvo'||torpedo) ? .065 : p.style ? .11 : .12;
+    wake(p,seconds,p.artillery?3.8:torpedo?1.7:1.35,.08,.2);
+  }
+  for(const p of plasmas){
     const flame=p.style==='sweep',pulse=reducedMotion?1:1+.14*Math.sin(now*18+(p.ph||0));
-    wake(p,flame?.16:.085,(p.artillery?7:flame?4:2.6)*pulse,flame?.04:.36);
+    const organic=p.kind==='spore'||p.artillery;
+    const seconds=p.style ? (flame ? .16 : .085) : p.battery ? .07 : p.big ? .3 : organic ? .2 : .055;
+    const width=p.artillery ? 7 : flame ? 4 : p.style ? 2.6 : p.battery ? .8 : p.big ? 2.2 : 1.35;
+    wake(p,seconds,width*pulse,flame ? .04 : .36,p.battery ? .14 : p.seek!=null ? .23 : .32);
   }
   for(const tr of tracers){
     if(tr.style&&tr.artillery&&!tr.energy){
@@ -24226,7 +24285,7 @@ function drawCoherentWeapons(now){
     }
     if(!tr.energy||tr.pending||tr.dead||now<=tr.t0)continue;
     const tail=boltWakeTime(tr,now,pixelScale);
-    add([tr.x-tr.vx*tail,tr.y-tr.vy*tail,tr.z-tr.vz*tail],[tr.x,tr.y,tr.z],tr.width,tr.col,true,tr.style==='ion'?.78:boltTaper);
+    wake(tr,tail,tr.width,tr.style==='ion'?.78:boltTaper,0,tr.col);
   }
   for(const g of coherentGroups.values())if(g.count){
     gl.bindBuffer(gl.ARRAY_BUFFER,beamVbo);gl.bufferData(gl.ARRAY_BUFFER,g.outer.subarray(0,g.count),gl.STREAM_DRAW);
@@ -31959,10 +32018,20 @@ const PAINT_GAIN=[1,.72,1,.72,.68];
 // Natural hull finishes in the default slate view. Other palettes remain
 // deliberate ink studies. Mixed fleets choose by class, not just allegiance.
 // Ported from tribute-2: shared coarse hull geometry and one instance upload.
-// Keep an unresolved drive visible through the same depth buffer as its
-// ship. One instance per hull, anchored to an actual surviving outlet. The
-// emitting cone is projected along the hull's axis, never along world speed.
-// Pixel filtering only affects the light. The hull keeps its true dimensions.
+// Preserve a few samples across a fighter's wings as it recedes. Use CSS
+// pixels so a resolution change under load cannot make the fleet pulse.
+// Apparent size still decreases to zero with distance. The lift and its
+// derivative vanish well before a close pass.
+function fleetHullScale(s,depth,height){
+  const span=Math.max(s.slen,s.meta?.beam||0,s.meta?.height||0);
+  const px=span*height/Math.max(1,depth*.942);
+  const shoal=s.race===1,threshold=shoal?27:20;
+  if(!(px>0&&px<threshold))return 1;
+  const fade=1-px/threshold;
+  return 1+(shoal?11.6:8.6)*fade*fade*(-Math.expm1(-px))/px;
+}
+// One instance per hull, anchored to a surviving outlet. The emitting cone
+// is projected along the hull's axis, never along world speed.
 const fleetBurns=new Float32Array(4096*12);
 let burnPass=null,burnCount=0;
 function queueFleetBurn(s,center,distance,now){
@@ -31982,12 +32051,13 @@ function queueFleetBurn(s,center,distance,now){
   const load=Math.min(1.2,drive)*power;
   if(load<.035)return;
   const pose=drivePose(s,now,center),axis=pose.axes[0],d=fleetBurns,i=burnCount++*12;
-  writeDrivePoint(d,i,pose,port);
+  writeDrivePoint(d,i,pose,port);liftDrivePoint(d,i,pose);
   const tint=wakeColor(s);
   const stern=((center.x-cam.ex)*axis[0]+(center.y-cam.ey)*axis[1]+(center.z-cam.ez)*axis[2])/Math.max(1,distance);
-  // Keep the hot core distinct from navigation lights seen head-on. Low
-  // render scales need energy conservation across fractional pixel centres.
-  const angular=Math.min(1,size*.68),gain=load*(.42+.58*angular)*(.79+.32*stern);
+  // A pinprick at the stern, subordinate to the painted wing. The hull
+  // itself now carries the formation through the very distant shots.
+  const resolved=Math.min(1,size/16);
+  const gain=load*(.23+.77*resolved)*(.72+.28*stern)*Math.min(1,size);
   // Let the back ranks recede. The residual floor keeps the formation
   // legible while reducing additive overlap across a distant cluster.
   const depth=.42+.58/(1+(distance/21000)**2);
@@ -31995,7 +32065,7 @@ function queueFleetBurn(s,center,distance,now){
   d[i+4]=axis[0];d[i+5]=axis[1];d[i+6]=axis[2];
   d[i+7]=Math.min(6*mpp,Math.max(3*port[3],Math.min(52,s.slen*.39)))*load;
   d[i+8]=tint[0];d[i+9]=tint[1];d[i+10]=tint[2];
-  d[i+11]=.93+.27*Math.min(1,aperture)+.17*Math.min(1,size*.17);
+  d[i+11]=.53+.27*Math.min(1,aperture)+.57*resolved;
 }
 function makeBurnPass(){
   const program=compile(`#version 300 es
@@ -32127,11 +32197,14 @@ function drawDistantShips(m,now=flightRenderTime(battleTime)){
   const k=PAINT_GAIN[palI],D=r.data;
   let offset=0;for(const g of r.groups.values()){g.offset=offset;for(const s of g.members){const p=xPose(s,now),c=(s.finish||(s.finish=hullFinish(s))).color,i=offset++*16;
     const center=driveCenter(s,now);
-    D[i]=center.x;D[i+1]=center.y;D[i+2]=center.z;D[i+3]=s.slen/g.length;D[i+4]=Math.cos(s.yaw);D[i+5]=Math.sin(s.yaw);D[i+6]=p.ax[0];D[i+7]=p.ax[1];D[i+8]=p.ax[2];D[i+9]=p.ang;D[i+10]=c[0]*k;D[i+11]=c[1]*k;D[i+12]=c[2]*k;
+    // The outline and its sunlit facets must survive the last downsample.
+    // Bring up the paint on these meshes without washing out the shadows.
+    const scale=s.hullScale||1,paint=k*(1+(s.race===1?1.24:.5)*(1-1/scale));
+    D[i]=center.x;D[i+1]=center.y;D[i+2]=center.z;D[i+3]=scale*s.slen/g.length;D[i+4]=Math.cos(s.yaw);D[i+5]=Math.sin(s.yaw);D[i+6]=p.ax[0];D[i+7]=p.ax[1];D[i+8]=p.ax[2];D[i+9]=p.ang;D[i+10]=c[0]*paint;D[i+11]=c[1]*paint;D[i+12]=c[2]*paint;
     // Reuse padding in each 64-byte instance. Zero length means a rigid hull.
     if(s.race===21){
       const length=Math.max(4,s.slen);
-      D[i+13]=now*hiveTempo(length)+(s.wf||0);D[i+14]=length;D[i+15]=hiveStrike(s,now);
+      D[i+13]=now*hiveTempo(length)+(s.wf||0);D[i+14]=length*scale;D[i+15]=hiveStrike(s,now);
     }else D[i+13]=D[i+14]=D[i+15]=0;
   }}
   gl.useProgram(r.program);gl.uniformMatrix4fv(r.vp,false,m);
@@ -32397,6 +32470,8 @@ function frame(nowMs){
       if(s.id===pilotId)continue;
       if(!sphereVis(FRP,center.x,center.y,center.z,hullBerth(s)))continue;
       const distance=Math.hypot(center.x-cam.ex,center.y-cam.ey,center.z-cam.ez),pixels=hullBerth(s)*cvs.height/Math.max(1,distance*.942);
+      const depth=m[3]*center.x+m[7]*center.y+m[11]*center.z+m[15];
+      s.hullScale=fleetHullScale(s,depth,innerHeight);
       queueFleetBurn(s,center,distance,renderNow);
       // Low-detail geometry, never point substitutes. Selected/hero/damaged or
       // cloaked hulls keep their individual mesh and its visual state.
@@ -32416,6 +32491,7 @@ function frame(nowMs){
     }else s.lodDither=1;
     const finish=s.finish||(s.finish=hullFinish(s));
     const paintGain=PAINT_GAIN[palI],fc=finish.color,ft=finish.trim;
+    gl.uniform1f(SU.hullLift,s.dead?0:s.hullScale-1);
     gl.uniform3f(SU.ink,fc[0]*paintGain,fc[1]*paintGain,fc[2]*paintGain);
     gl.uniform3f(SU.trim,ft[0]*paintGain,ft[1]*paintGain,ft[2]*paintGain);gl.uniform3fv(SU.accent,finish.accent);
     gl.uniform4f(SU.paint,finish.gloss,finish.seed,(s.meta.beam||s.exZ*2||s.slen*.3)/s.slen,(s.meta.height||s.exY*2||s.slen*.2)/s.slen);
@@ -32492,6 +32568,7 @@ function frame(nowMs){
     if(ck>0.04){gl.depthMask(true);gl.disable(gl.BLEND);}
   }
   gl.uniform3fv(SU.ink,inkc);gl.uniform4f(SU.material,0,1,-1,0);gl.uniform4f(SU.paint,0,0,0,0);
+  gl.uniform1f(SU.hullLift,0);
   drawDistantShips(m,renderNow);
   drawBarrels(renderNow,m,FRP);
   drawFlightDecks(renderNow,m,FRP);
@@ -32760,40 +32837,9 @@ function frame(nowMs){
         gl.uniform4f(BU.col,(c[0]+1)/2,(c[1]+1)/2,(c[2]+1)/2,0.95);
         gl.drawArrays(gl.LINES,0,trr.length/3);
       }
-      /* seeker trails ride the same colour as their fleet's fire */
-      const tarr=scratchArray("tarr");
-      for(const ms of missiles)if(!ms.style&&ms.race===rc&&now>=ms.t0){
-        const tail=ms.payload==='torpedo'?.065:.12,a=[ms.x,ms.y,ms.z],b=[ms.x-ms.vx*tail,ms.y-ms.vy*tail,ms.z-ms.vz*tail];
-        if(ms.payload==='torpedo')boltSkin(a,b,ms.artillery?3.4:1.7,4,tarr);
-        else tarr.push(...a,...b);
-      }
-      // Bio spores leave a streak of acid, so a volley reads as a spray, not dots.
-      for(const pl of plasmas)if(!pl.style&&pl.race===rc&&now>=pl.t0&&(pl.kind==="spore"||pl.artillery)){const k=pl.battery?.07:pl.big?.3:.2;
-        tarr.push(pl.x,pl.y,pl.z,pl.x-pl.vx*k,pl.y-pl.vy*k,pl.z-pl.vz*k);}
-      if(tarr.length){
-        gl.bindBuffer(gl.ARRAY_BUFFER,beamVbo);
-        streamUpload(tarr);
-        const c=RACE_DEFS[rc].beam;
-        gl.uniform4f(BU.col,c[0],c[1],c[2],0.7);
-        gl.drawArrays(gl.LINES,0,tarr.length/3);
-      }
     }
-    /* Seeker heads. */
     gl.useProgram(starProg);
     gl.uniformMatrix4fv(USvp,false,m);
-    for(const rc of warRaces){
-      const pa=scratchArray("pa");
-      for(const ms of missiles)if(ms.race===rc&&now>=ms.t0)pa.push(ms.x,ms.y,ms.z,ms.artillery?7.5:ms.payload==='torpedo'?5.6:3.6);
-      for(const pl of plasmas)if(pl.race===rc&&now>=pl.t0)
-        pa.push(pl.x,pl.y,pl.z,(pl.battery?3:pl.artillery?18:pl.kind==="spore"?pl.big?13:9.5:6.5)+Math.sin(now*9+pl.ph)*1.8);
-      if(pa.length){
-        gl.bindVertexArray(mmVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER,mmVbo);
-        streamUpload(pa);
-        gl.uniform3fv(USink,RACE_DEFS[rc].beam);
-        gl.drawArrays(gl.POINTS,0,pa.length/4);
-      }
-    }
     /* the dust of the dead: faint motes drifting off with the momentum */
     let nd2=0;
     for(let i=0;i<dusts.length&&nd2<8192;i++){
