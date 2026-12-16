@@ -131,7 +131,9 @@
       if(capital(s)&&!s.steadyCapital){
         const scale=clamp(Math.pow(900/Math.max(150,s.slen),.15),.66,1.4);
         const mobility=['pounce','flank','ambush'].includes(a.profile.style)?1.15:1;
-        const base=s.hulls>=50?28:38;
+        // Reserve the long spool for mass. Even a flagship needs enough
+        // cruise to complete a crossing while the engagement is still live.
+        const base=s.hulls>=50?63:69;
         s.spd=base*scale*(.70+e)*mobility;
         s.spdMax=s.spd*(1.30+.35*e);
         s.turn=clamp(75/Math.max(300,s.slen),.035,.22)*(.8+.6*e);
@@ -504,6 +506,68 @@
       this.stats.decisions++;this.stats.actions[action]=(this.stats.actions[action]||0)+1;
       return a;
     }
+    // The bridge plots a pass against a ship of the line. The turrets keep
+    // their own mark, so a fighter crossing the bow cannot wheel the fleet.
+    capitalLeg(s,now,pursue){
+      const a=s.ai,prior=a.leg;
+      if(prior&&now<prior.review)return prior;
+      const bow=this.bodyDirection(s,[1,0,0]);
+      let peer=null,best=Infinity,x=0,y=0,z=0,count=0;
+      for(const c of a.contacts.values()){
+        if(c.casualtyReport||now-c.seen>4||c.hp<=0)continue;
+        x+=c.x;y+=c.y;z+=c.z;count++;
+        if(!capital(c))continue;
+        // Prefer a ship ahead. Keep a crossing engagement through the turn.
+        const dx=c.x-s.x,dz=c.z-s.z;
+        const cost=Math.max(0,distance(s,c)-radius(c))-.38*(dx*bow[0]+dz*bow[2])
+          -(prior?.target===c.id?(now<prior.until?6000:650):0);
+        if(cost<best){best=cost;peer=c;}
+      }
+      const id=peer?.id??-1,gun=s.weaponRole==='artillery'&&s.artilleryRange;
+      if(peer){
+        const lead=now-peer.seen+Math.min(4,distance(s,peer)/550);
+        x=peer.x+(peer.vx||0)*lead;y=peer.y+(peer.vy||0)*lead;z=peer.z+(peer.vz||0)*lead;
+      }else if(count){
+        // Against a fighter screen, sweep the group instead of chasing its members.
+        x/=count;y/=count;z/=count;
+      }else return a.leg=null;
+      const dx=x-s.x,dz=z-s.z,d=Math.hypot(dx,dz)||1;
+      const same=prior&&prior.target===id&&now-prior.review<3;
+      const cross=dx*bow[2]-dz*bow[0];
+      const side=same?prior.side:Math.abs(cross)>.1*d?Math.sign(cross):a.orbit;
+      const wide=a.profile.tactic==='battery'||a.profile.tactic==='raid';
+      // A short carrier's escorts and main battery need it much closer
+      // than a siege flagship. A screen alone cannot hold either at range.
+      const station=gun?Math.min(gun*(.5+.13*a.preferredRange),780+.68*s.slen):0;
+      // The heavy rear line can press into a screen without overtaking
+      // its own frigates. Light carriers stay close to their air wing.
+      const reach=pursue?280:gun&&(peer||s.slen>=900)?station*(peer?1:.55):(wide?820:530)*a.preferredRange;
+      const beam=Math.max(s.exZ||0,radius(s)*.32);
+      const berth=beam+(peer?radius(peer):0)+reach;
+      // Steer down the tangent from outside. At the beam, carry on past the
+      // opponent before rounding the stern. Inside the lane open out gently.
+      const radial=d>berth?Math.sqrt(1-(berth/d)**2):Math.max(-.5,(d-berth)/berth);
+      const across=side*Math.sqrt(1-radial*radial);
+      const passing=d<berth*1.22;
+      const run=Math.max(520,Math.min(2200,(s.spd||0)*18));
+      const goal=[s.x+(dx*radial-dz*across)/d*run,y+a.vertical*Math.min(380,beam+155),
+                  s.z+(dz*radial+dx*across)/d*run];
+      return a.leg={target:id,side,goal,review:now+.6,until:same?prior.until:now+14,
+        closing:Math.max(0,d-berth),boost:passing?1.13:1.32,
+        reason:passing?(side>0?'Carrying the port broadside past the line':'Carrying the starboard broadside past the line'):
+          gun?'Closing to a running bombardment':'Cutting across the enemy line'};
+    }
+    // A guard covers one shoulder of the protected ship. Project its
+    // motion forward so the escort sails alongside once it reaches station.
+    screenStation(s,ally,threat){
+      const a=s.ai,dx=threat?threat.x-ally.x:(s.side?-1:1),dz=threat?threat.z-ally.z:0;
+      const n=Math.hypot(dx,dz)||1,berth=radius(ally)+radius(s)+260;
+      const x=ally.x+berth*(.8*dx-.6*dz*a.orbit)/n,z=ally.z+berth*(.8*dz+.6*dx*a.orbit)/n;
+      const vx=ally.vx??Math.cos(ally.yaw)*(ally.v||0),vz=ally.vz??Math.sin(ally.yaw)*(ally.v||0);
+      const off=Math.hypot(x-s.x,z-s.z);
+      return {goal:[x+vx*8,ally.y+a.vertical*160+(ally.vy||0)*5,z+vz*8],
+        boost:clamp((Math.hypot(vx,vz)+off/12)/Math.max(1,s.spd),.35,1.35)};
+    }
     destination(s,now,capital=false) {
       const a=this.think(s,now),c=a.contacts.get(a.target),warning=this.threat(s,now);
       const sq=this.squads[s.squad];
@@ -511,6 +575,10 @@
       let goal,boost=1,mode=a.action,orbit=null;
       let order=a.order&&now<a.order.until?a.order:null;
       const st=this.story&&this.story.ready?this.story:null;
+      // A stationary platform can still track a mark. It has no drive
+      // with which to run a pass or attempt a transit burn.
+      if(capital&&s.spd===0&&s.spdMax===0)
+        return a.plan={goal:[s.x,s.y,s.z],boost:0,mode:'HOLD',target:a.target,reason:a.reason,station:true};
       // Relief has a job before it has a formation: reach the fight. The old
       // fleet's HOLD order and a slow squadron leader must not park new arrivals.
       if(s.reliefGoal&&!warning&&!s.routing&&!(order&&SOLO_ORDERS.has(order.kind))){
@@ -580,15 +648,18 @@
         else if(kind==='RAM'){const t=this.byId.get(order.target);if(t&&alive(t)){const lead=Math.min(8,distance(s,t)/Math.max(20,speed*1.3));goal=[t.x+(t.vx??Math.cos(t.yaw)*(t.v||0))*lead,t.y+(t.vy||0)*lead,t.z+(t.vz??Math.sin(t.yaw)*(t.v||0))*lead];}else goal=[s.x+Math.cos(s.yaw)*500,s.y,s.z+Math.sin(s.yaw)*500];boost=1.6;mode='RAM';}
         else if(kind==='RESCUE'||kind==='GUARD'){
           const cap=this.byId.get(order.anchor);
-          if(cap&&alive(cap)){
+          if(capital&&cap&&alive(cap)){
+            ({goal,boost}=this.screenStation(s,cap,c||this.searchPoint(s)));
+          }else if(cap&&alive(cap)){
             const foe=st&&st.sides[1-s.side].center,threat=cap.lastHit!=null&&this.byId.get(cap.lastHit)&&alive(this.byId.get(cap.lastHit))?this.byId.get(cap.lastHit):foe;
             let ux=threat?threat.x-cap.x:dir,uz=threat?threat.z-cap.z:0;const n=Math.hypot(ux,uz)||1;ux/=n;uz/=n;
-            const theta=(s.seed%628)/100+now*.25*a.orbit,berth=radius(cap)+(capital?330:170);
+            const theta=(s.seed%628)/100+now*.25*a.orbit,berth=radius(cap)+170;
             goal=[cap.x+ux*berth+Math.cos(theta)*120,cap.y+a.vertical*berth*.25,cap.z+uz*berth+Math.sin(theta)*120];
             // The screen circles its capital just outside the hull, never inside it.
             orbit={x:cap.x,y:cap.y+a.vertical*berth*.25,z:cap.z,r:berth};
           }else goal=[s.x,s.y,s.z];
-          boost=1.1;mode='ESCORT';
+          if(!capital)boost=1.1;
+          mode='ESCORT';
         }else if(order.point){goal=order.point.slice();if(order.spread){goal[0]+=a.lane*order.spread;goal[1]+=a.vertical*order.spread*.45;goal[2]+=a.depth*order.spread;}
           // A tug with a hull on the line crawls: a capital does not tow like a fighter.
           boost=kind==='HIDE'?.9:kind==='HOLD'?.8:kind==='CONVOY'?1:kind==='TOW'&&order.slow?.3:1.15;mode=kind==='CONVOY'?'SEARCH':kind;}
@@ -598,7 +669,7 @@
         // A squadron keeps its shape on a posture order: the leader takes the point, the wingmen their slots.
         let slot=null;
         if(goal&&(!capital||sq)&&FORMATION_ORDERS.has(kind)&&this.formed(s,now)){slot=this.slotFor(s,sq,now);if(slot)goal=slot.goal;}
-        if(goal){a.plan={goal:slot?this.slotAround(s,slot,goal):this.avoidField(s,goal),boost,mode,target:a.target,reason:a.reason,slot,orbit:slot?null:orbit,station:!slot&&kind!=='COVER'&&kind!=='ROUT'&&kind!=='PANIC'&&kind!=='RAM'&&kind!=='STRIKE'&&kind!=='BERSERK'};return a.plan;}
+        if(goal){a.plan={course:capital,goal:slot?this.slotAround(s,slot,goal):this.avoidField(s,goal),boost,mode,target:a.target,reason:a.reason,slot,orbit:slot?null:orbit,station:!slot&&kind!=='COVER'&&kind!=='ROUT'&&kind!=='PANIC'&&kind!=='RAM'&&kind!=='STRIKE'&&kind!=='BERSERK'};return a.plan;}
       }
       // After a long gap without a hostile hit, uncommitted pilots close
       // the occupied sector. Orders, emergency responses, and firing locks still apply normally.
@@ -607,6 +678,8 @@
       if(pursue&&['ESCORT','REGROUP'].includes(mode)){
         mode=c?'ATTACK':'SEARCH';a.reason='Rejoining the fight after a lull';
       }
+      const leg=capital&&!warning&&!order&&!a.response&&!s.routing&&!s.vendetta&&
+        (mode==='ATTACK'||mode==='FLANK'||mode==='SEARCH')?this.capitalLeg(s,now,pursue):null;
       if(warning){
         let dx=s.x-warning.point[0],dy=s.y-warning.point[1],dz=s.z-warning.point[2];
         if(length(dx,dy,dz)<5){dx=-Math.sin(s.yaw)*a.orbit;dy=a.vertical*.5;dz=Math.cos(s.yaw)*a.orbit;}
@@ -622,15 +695,19 @@
         // Terrain is cover: a pilot falling back puts a rock or the moon between itself and them.
         const cover=mode!=='ESCORT'&&!capital&&st&&!this.formed(s,now)?this.coverFor(s,c):null;
         if(cover){goal=cover;a.anchor=-2;boost=mode==='RETREAT'?1.2:.95;a.plan={goal:this.avoidField(s,goal),boost,mode,target:a.target,reason:a.reason='Falling back behind cover',station:true};return a.plan;}
-        if(friend){
+        boost=mode==='RETREAT'?1.25:.95;
+        if(friend&&capital&&mode==='ESCORT'){
+          ({goal,boost}=this.screenStation(s,friend,c||this.searchPoint(s)));
+        }else if(friend){
           const theta=(s.seed%628)/100+now*(capital?.022:.085)*a.orbit;
           const berth=radius(friend)+radius(s)+(capital?330:150);
           goal=[friend.x+Math.cos(theta)*berth,friend.y+a.vertical*berth*.4,friend.z+Math.sin(theta)*berth];
           orbit={x:friend.x,y:friend.y+a.vertical*berth*.4,z:friend.z,r:berth};
         }else if(c){const n=distance(s,c)||1;goal=[s.x+(s.x-c.x)/n*700,s.y+a.vertical*220,s.z+(s.z-c.z)/n*700];}
         else goal=[s.x+(s.side?1:-1)*500,s.y+a.vertical*160,s.z+a.orbit*250];
-        boost=mode==='RETREAT'?1.25:.95;
-      }else if(c){
+      }else if(leg){
+        goal=leg.goal;boost=leg.boost;a.reason=leg.reason;
+      }else if(c&&!(capital&&mode==='SEARCH')){
         const age=Math.min(3,now-c.seen),tx=c.x+(c.vx??Math.cos(c.yaw)*c.v)*age,ty=c.y+c.vy*age,tz=c.z+(c.vz??Math.sin(c.yaw)*c.v)*age;
         const dx=s.x-tx,dz=s.z-tz,n=Math.hypot(dx,dz)||1;
         let range=capital?(this.definitions[s.race].hold||500)*a.preferredRange:55+a.preferredRange*75;
@@ -685,6 +762,7 @@
       let pass=null;
       if(!slot&&!order&&!warning&&!a.response&&!s.vendetta&&!s.routing&&!s.reliefGoal&&
          (mode==='ATTACK'||mode==='FLANK')&&c?.direct&&now-c.seen<1.3&&!c.casualtyReport&&
+         (!leg||(leg.target===c.id&&leg.closing>450)||a.profile.tactic==='shield')&&
          s.weaponRole!=='artillery'&&now>=(s.passUntil||0)){
         pass=this.combatPass(s,c,now,capital);
         if(pass){goal=pass.goal;boost=pass.boost;orbit=null;}
@@ -698,6 +776,7 @@
         }
       }
       a.plan={goal:slot?this.slotAround(s,slot,goal):this.avoidField(s,goal),boost,mode,target:a.target,reason:pass?.reason||a.reason,slot,orbit,
+        course:capital,leg:slot||pass?null:leg,
         tactic:pass?.tactic,wide:!!pass,breakSide:pass?.side,
         station:!slot&&!orbit&&(mode==='REGROUP'||mode==='ESCORT'||mode==='SEARCH')};
       return a.plan;
@@ -908,16 +987,20 @@
       const holding=!escape&&p.station&&(p.mode==='HOLD'||p.mode==='HIDE'||p.mode==='GUARD'||p.mode==='MANEUVER');
       const close=holding&&dist<Math.max(250,(s.slen||300)*.6);
       const err=close?0:angle(Math.atan2(dz,dx)-s.yaw);
-      this.helmTurn(s,err,dt,now,{max:turn,clean:true,capital:true,escape});
+      const vectoring=(p.course||p.mode==='SEARCH')&&!close&&p.mode!=='DRIFT';
+      const bowRate=vectoring?this.bodyLimits(s).rate:0;
+      this.helmTurn(s,err,dt,now,{max:turn,clean:true,capital:true,escape,bowRate});
       const dash=s.spdMax||s.spd*1.3;
-      let velocity=clamp(s.spd*p.boost,s.spd*.65,dash);
+      let velocity=clamp(s.spd*p.boost,s.spd*(p.mode==='ESCORT'?.35:.65),dash);
       // The muster parks a 19 km ship well behind its screen. A sustained transit burn
-      // gets it into the fight; it builds over the spool like any burn, and sheds on contact.
-      const transit=p.mode==='SEARCH'&&dist>1600&&!p.slot;
-      // Combat cruise is deliberately slow for large hulls. Multiplying it alone
-      // still left a distant destroyer minutes away; size belongs in the spool.
-      const transitV=Math.max(dash,Math.min(180,Math.max(s.spd*(2.4+a.budget[2]/40),(dist-1600)/25)));
-      if(transit){velocity=transitV;a.reason='Transit burn. Closing to sensor contact';}
+      // builds over the spool and tapers as the ship reaches its pass.
+      const approach=p.leg?p.leg.closing:dist;
+      const transit=(p.leg||p.mode==='SEARCH')&&approach>1600&&!p.slot&&!debris&&!escape;
+      const transitV=Math.max(dash,Math.min(180,Math.max(s.spd*(2.4+a.budget[2]/40),(approach-1600)/25)));
+      if(transit){
+        velocity+=Math.max(0,transitV-velocity)*clamp((approach-1600)/1500);
+        if(!p.leg)a.reason='Transit burn. Closing to sensor contact';
+      }
       // An emergency burn: a doomed hull spends everything it has left on the ram.
       if(p.mode==='RAM'&&s.v!==0){velocity=Math.max(dash*1.25,Math.min(90,Math.max(40,(s.slen||300)*.06)));}
       if(p.mode==='DRIFT')velocity=0;
@@ -943,15 +1026,28 @@
       const burn=onTransit?Math.max(transitV,dash,s.fullBurn||0):p.mode==='RAM'?Math.max(velocity,dash):Math.max(dash,s.spd);
       const dec=burn/spool*1.5;
       if(holding)velocity=Math.min(velocity,Math.sqrt(2*dec*.55*Math.max(0,dist-(s.slen||300)*.2)));
-      s.fullBurn=burn;s.throttleWant=velocity;
-      // Thrusters can translate a capital vertically without turning its bow
-      // into its travel direction. The body answers its firing solution below.
+      s.fullBurn=burn;
+      // A long hull can put its bow into the turn before the main engines
+      // spool up. Bound lateral thrust by the actual bow, and lead the wake
+      // less at cruising speed. Never rotate existing momentum.
+      let course,thrust;
+      if(vectoring){
+        const bow=this.bodyDirection(s,[1,0,0]),heading=Math.atan2(bow[2],bow[0]);
+        const desired=Math.atan2(dz,dx),error=angle(desired-heading);
+        const track=s.v>8?Math.atan2(s.vz??bow[2],s.vx??bow[0]):heading;
+        const lead=.33+.65*clamp(1-(s.v||0)/55);
+        course=track+clamp(angle(desired-track),-lead,lead);
+        thrust=heading+clamp(error,-.42,.42);
+        velocity*=.37+.63*Math.max(0,Math.cos(error));
+      }
       const climbLim=Math.min(s.spd*.65,Math.max(6,Math.abs(s.v||0)*.8));
       s.navVy=clamp(dy*.15,-climbLim,climbLim);
-      this.moveShip(s,dt,{speed:velocity,vertical:s.navVy,power:burn,spool});
+      s.throttleWant=velocity;
+      const vector=thrust==null?null:[Math.cos(thrust)*velocity,s.navVy,Math.sin(thrust)*velocity];
+      this.moveShip(s,dt,{speed:velocity,vertical:s.navVy,velocity:vector,power:burn,spool});
       this.helmBank(s,dt,now,{});
       const pitch=Math.atan2(s.vy,Math.max(12,s.v));s.pitch=(s.pitch||0)+(pitch-(s.pitch||0))*Math.min(1,dt*.6);
-      this.helmAttitude(s,now,dt,{mode:p.mode,target:p.target,formed:!!p.slot});
+      this.helmAttitude(s,now,dt,{mode:p.mode,target:p.target,formed:!!p.slot,course});
       s.mark=p.target;s.mood=MOODS[p.mode]||'ATTACK';
     }
     command(squads,now) {
@@ -2126,7 +2222,8 @@
       let yaw=s.yaw,pitch=s.pitch||0,roll=s.roll||0;
       // A hull may point its guns at a contact while its engines carry it past.
       // Only a fresh sensor observation can steer the body toward an opponent.
-      if(combat&&contact&&now-contact.seen<1.6){
+      if(o.course!=null)yaw=o.course;
+      else if(combat&&contact&&now-contact.seen<1.6){
         const dx=(o.aim?.[0]??contact.x)-s.x,dy=(o.aim?.[1]??contact.y)-s.y,dz=(o.aim?.[2]??contact.z)-s.z;
         yaw=Math.atan2(dz,dx);pitch=Math.atan2(dy,Math.hypot(dx,dz));
       }
@@ -2814,8 +2911,9 @@
       if(!o.capital&&L>=40)mx=Math.min(mx,Math.max(Math.abs(s.v||0),3)/((s.gunboat?1.4:s.midcraft?.9:.8)*L));
       // ...but even a fighter at a crawl circles no tighter than 30 m: tighter, and a furball pirouette crosses its own path every half-turn.
       else if(!o.capital)mx=Math.min(mx,Math.max(Math.abs(s.v||0),3)/30);
-      // A capital's turning circle is at least 0.6 of its length: a U-turn tighter than that is a pivot.
-      else if(o.capital)mx=Math.min(mx,Math.max(Math.abs(s.v||0),1)/(.6*L));
+      // With independent attitude jets the helm points the bow while the
+      // drive bends the wake. A conventional helm needs .6 lengths to turn.
+      else if(o.capital)mx=Math.min(mx,o.bowRate||Math.max(Math.abs(s.v||0),1)/(.6*L));
       // A formation leader turns the squadron as one wide arc.
       {const lf=this.leadsFormation(s);if(lf)mx=Math.min(mx,lf.turnCap);}
       // Clawing off a rock, a hull may turn at up to 0.09 rad/s whatever its speed (a slow pivot, never a spin).

@@ -909,7 +909,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="assets/tribute/orbital-strike.js?v=4"></script>
 <script src="assets/tribute/orbital-light.js?v=2"></script>
 <script src="assets/tribute/flightdeck.js?v=ride-1"></script>
-<script src="armada-battle-ai-new.js?v=close-passes-1"></script>
+<script src="armada-battle-ai-new.js?v=capital-courses-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
 <script src="armada-post-new.js?v=drive-heat-1"></script>
 <script src="armada-broadcast-new.js?v=phone-pace-1"></script>
@@ -17274,7 +17274,7 @@ function skimClearance(s,box,want,course){
 function trafficPilot(s,now){
   if(s.ramming!=null){s.trafficGoal=null;return;}
   if(!trafficIndex||now<(s.trafficScan||0))return;s.trafficScan=now+.2+(s.trafficScan==null?(s.id%6)/30:0);
-  const vel=trafficVelocity(s),horizon=fightsAsCrown(s)?16:5,start=[s.x,s.y,s.z],end=V.add(start,V.mul(vel,horizon));
+  const crown=fightsAsCrown(s),vel=trafficVelocity(s),horizon=crown?16:5,start=[s.x,s.y,s.z],end=V.add(start,V.mul(vel,horizon));
   const fighter=s.slen<60&&!s.gunboat&&!s.hulls;
   const canDodge=fighter&&!s.deckRun&&!s.breakaway&&!s.strafe&&s.id!==pilotId&&now>=(s.dodgeAfter||0);
   const own=trafficBodies.get(s.id)||trafficBox(s,now),reach=own.radius+(canDodge?75:10);
@@ -17283,6 +17283,11 @@ function trafficPilot(s,now){
   const lo=[Math.min(start[0],end[0])-reach,Math.min(start[1],end[1])-reach,Math.min(start[2],end[2])-reach],hi=[Math.max(start[0],end[0])+reach,Math.max(start[1],end[1])+reach,Math.max(start[2],end[2])+reach];
   for(const t of sweptCandidates(horizon,now,lo,hi)){
     if(t===s||t.id===s.id||t.dead||t.grace||t.debris?.shatter)continue;
+    // Fighters already steer clear of decks. A crossing by a single
+    // scout must not put a whole capital into a 16-second avoidance turn.
+    // Piloted ships, disabled craft, wrecks and peer hulls still get room.
+    if(crown&&!t.debris&&t.slen<60&&!t.hulls&&!t.gunboat&&t.id!==pilotId&&
+       !t.orbitalLoss&&!(now<t.stunT)&&t.ramming==null)continue;
     if(isStarDestroyer(s)&&t.debris&&shieldCanClear(s,t.debris))continue;
     const other=trafficBodies.get(t.id)||trafficBox(t,now),ov=other.velocity||trafficVelocity(other.o);
     const vx=vel[0]-ov[0],vy=vel[1]-ov[1],vz=vel[2]-ov[2];
@@ -17321,8 +17326,14 @@ function trafficPilot(s,now){
   // Don't carry the side chosen for a different crossing through the
   // middle of a cruiser when already clear above or below it.
   const switchDeck=fighter&&other.slen>=240&&s.trafficKey!==key&&Math.abs(s.y-other.y)>clear-55;
-  const direction=!switchDeck&&now<(s.trafficHandUntil||0)&&s.trafficHand?s.trafficHand:s.y>other.y+5?1:s.y<other.y-5?-1:s.id<(other.id??other.uid)?1:-1;
-  const holdingLane=!switchDeck&&now<(s.trafficUntil||0);
+  // Two capitals may each have been passing under a different ship.
+  // Agree on opposite lanes when they meet, then hold them for the pass.
+  const peer=crown&&other.uid==null&&fightsAsCrown(other);
+  const paired=peer&&other.trafficKey==='s'+s.id&&now<other.trafficHandUntil;
+  const keep=!switchDeck&&(!peer||s.trafficKey===key)&&now<s.trafficHandUntil&&s.trafficHand;
+  const direction=paired?-other.trafficHand:keep?s.trafficHand:
+    s.y>other.y+5?1:s.y<other.y-5?-1:s.id<(other.id??other.uid)?1:-1;
+  const holdingLane=!switchDeck&&direction===s.trafficHand&&now<(s.trafficUntil||0);
   s.trafficHand=direction;s.trafficKey=key;s.trafficUntil=now+1.2;s.trafficHandUntil=now+4;
   const ahead=Math.max((s.slen||20)*1.5,Math.abs(s.v||0)*4,200);
   /* small craft pass in a band, not on one plane: without the stagger a whole
@@ -17332,7 +17343,10 @@ function trafficPilot(s,now){
   // Hold the passing lane through a manoeuvre, even when the nearest threat changes.
   const lane=holdingLane&&s.trafficGoal?(direction>0?Math.max(s.trafficGoal[1],altitude):Math.min(s.trafficGoal[1],altitude)):altitude;
   s.trafficGoal=[s.x+Math.cos(s.yaw)*ahead,lane,s.z+Math.sin(s.yaw)*ahead];
-  s.trafficBrake=soon<.15?.4:soon<.4?.65:.9;
+  // Opposing drives close the gap faster than the ships can climb.
+  // Start the counter-burn early on an imminent head-on approach.
+  const headOn=peer&&soon<.45&&V.dot(vel,threat.velocity)<-.65*V.len(vel)*V.len(threat.velocity);
+  s.trafficBrake=soon<.15?.4:headOn?.48:soon<.4?.65:.9;
   // Giving way to a squadmate in formation is a step up or down in the stack, not a brake.
   if(s.form&&other.form&&s.squad>=0&&other.squad===s.squad&&soon>=.15)s.trafficBrake=1;
   if(other.uid!=null){s.debrisTarget=other.uid;s.debrisAction='Clearing collision course';}
