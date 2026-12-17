@@ -909,7 +909,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="assets/tribute/orbital-strike.js?v=4"></script>
 <script src="assets/tribute/orbital-light.js?v=2"></script>
 <script src="assets/tribute/flightdeck.js?v=novel-fleets-1"></script>
-<script src="armada-battle-ai-new.js?v=novel-fleets-1"></script>
+<script src="armada-battle-ai-new.js?v=marine-pass-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
 <script src="armada-post-new.js?v=drive-heat-1"></script>
 <script src="armada-broadcast-new.js?v=phone-pace-1"></script>
@@ -17735,10 +17735,11 @@ function trafficPilot(s,now){
   const crown=fightsAsCrown(s),vel=trafficVelocity(s),horizon=crown?16:5,start=[s.x,s.y,s.z],end=V.add(start,V.mul(vel,horizon));
   const fighter=s.slen<60&&!s.gunboat&&!s.hulls;
   const canDodge=fighter&&!s.deckRun&&!s.breakaway&&!s.strafe&&s.id!==pilotId&&now>=(s.dodgeAfter||0);
-  // Starfleet's independent cruisers share search and escort destinations.
+  // Independent cruisers and Marine barges share search and escort destinations.
   // Look one turning response ahead for overlapping tracks, using the same
   // indexed sweep as hard collision avoidance. Squadron slots stay intact.
-  const buffer=s.race===10&&s.squad<0&&s.slen>=80?160:0;
+  const buffer=s.race===10&&s.squad<0&&s.slen>=80?160:
+    s.race===20&&crown?Math.min(360,120+s.slen*.18):0;
   const own=trafficBodies.get(s.id)||trafficBox(s,now),reach=own.radius+(canDodge?75:10+buffer);
   let roomX=0,roomY=0,roomZ=0;
   let threat=null,soon=Infinity,crossing=null;
@@ -17765,7 +17766,7 @@ function trafficPilot(s,now){
     const time=vv?Math.max(0,Math.min(horizon,-(dx*vx+dy*vy+dz*vz)/vv)):0;
     const px=dx+vx*time,py=dy+vy*time,pz=dz+vz*time,clearance=own.radius+other.radius+20;
     const miss2=px*px+py*py+pz*pz;
-    if(buffer&&t.side===s.side&&t.race===10&&t.slen>=80&&!t.debris&&miss2<(clearance+buffer)**2){
+    if(buffer&&t.side===s.side&&t.race===s.race&&t.slen>=80&&!t.debris&&miss2<(clearance+buffer)**2){
       // Weight the gap three seconds from now, but steer away on the side
       // we're already on. An opening gap releases both helms naturally.
       const gap=Math.hypot(dx+vx*3,dy+vy*3,dz+vz*3);
@@ -18837,7 +18838,12 @@ function setShipPace(s){
   const cap=RD.spdCap||70;
   const pace=s.pace||1,hot=s.hot||1;
   let cruise,dash;
-  if(s.steadyCapital){cruise=L>5000?3.6:Math.max(6,Math.min(12,16000/L));dash=cruise*1.08;}else if(RD.fire==="slicer"){
+  if(s.steadyCapital&&s.race===20){
+    // The assault line closes together. Leave the lighter cruisers enough
+    // reserve to overtake a barge, even with the flagship at full burn.
+    cruise=Math.max(12,18-L/400);
+    dash=cruise*1.24;
+  }else if(s.steadyCapital){cruise=L>5000?3.6:Math.max(6,Math.min(12,16000/L));dash=cruise*1.08;}else if(RD.fire==="slicer"){
     /* scouts scream. Hunters run. The big crab is a thought that walks. */
     if(L<=50){
       cruise=(110+40*(hot-0.8))*pace;
@@ -19105,23 +19111,28 @@ function rankTheFleet(fleet,radii,plan){
   const crown=fleet.find(s=>s.hulls===50);
   if(!crown||specialMuster(crown.race))return;
   const hive=crown.race===21,bronze=crown.race===13,sign=crown.side?1:-1,heading=crown.side?Math.PI:0;
-  const federation=crown.race===10;
+  const federation=crown.race===10,marines=crown.race===20;
   const cy=Math.max(-300,Math.min(300,crown.y)),cz=Math.max(-350,Math.min(350,crown.z));
   const place=(s,depth,y,z,width)=>{
     const [astern,dy,dz]=openingStation(plan,y,z,width);
     s.x=sign*(depth+astern);s.y=cy+dy;s.z=cz+dz;s.yaw=heading;
-    if(s.stn||federation)s.stn=[s.x,s.y,s.z];
+    if(s.stn||federation||marines)s.stn=[s.x,s.y,s.z];
   };
   const line=fleet.filter(independentBerth);
-  // A large Federation formation has many broad saucers in the same rank.
+  // Federation saucers and Marine barges have broad shoulders in a turn.
   // Reserve room for their first turns as well as the straight jump. The
   // clearance remains in the lane map when the escort flights are placed.
-  const spread=federation?Math.min(1,Math.max(0,(line.length-20)/40)):0;
+  // Even a medium Marine fleet already fields a dozen kilometre-long hulls.
+  const spread=marines?Math.min(1,Math.max(0,(line.length-5)/12)):
+    federation?Math.min(1,Math.max(0,(line.length-20)/40)):0;
   if(spread)for(const s of line){
-    radii.set(s,radii.get(s)+spread*Math.min(140,44+s.slen*.22));
+    const clearance=marines?Math.min(80,15+s.slen*.065):Math.min(140,44+s.slen*.22);
+    radii.set(s,radii.get(s)+spread*clearance);
   }
   const berth=s=>radii.get(s);
-  const width=Math.max(3,Math.ceil(Math.sqrt(line.length*plan.aspect/(1+.5*spread))));
+  // Split the long wall of barges into shorter ranks above and below the lead.
+  const aspect=marines?plan.aspect*(1-.45*spread):plan.aspect;
+  const width=Math.max(3,Math.ceil(Math.sqrt(line.length*aspect/(1+.5*spread))));
   if(bronze)line.sort((a,b)=>(b.hulls||+b.hero)-(a.hulls||+a.hero)||a.id-b.id);
   else line.sort((a,b)=>berth(b)-berth(a)||a.id-b.id);
   let ceiling=0,floor=0;
@@ -19146,9 +19157,12 @@ function rankTheFleet(fleet,radii,plan){
         (hive?950:890)+s.slen*.53+Math.min(290,row*110)+(s.hulls>=50?160:0);
       // Offset neighbours fore and aft about the original station, so the
       // wing still reaches the fight together. Adjacent ranks swap levels.
-      const step=spread*Math.min(270,115+s.slen*.32);
-      const depth=((k+row*2+2)%5-2)*step,lift=((k+row*2+1)%3-1)*step*.55;
-      place(s,d+depth,y+lift,offsets[k],Math.max(left,right));
+      const step=spread*(marines?Math.min(560,s.slen*.64):Math.min(270,115+s.slen*.32));
+      const depth=((k+row*2+2)%5-2)*step,lift=((k+row*2+1)%3-1)*(marines?90*spread:step*.55);
+      // Keep the leading barges level with the fighter screen at most.
+      // A single long bow ahead of it would push both fleets back at launch.
+      const station=marines?Math.max(d+depth,440+Math.max(s.exL||0,s.slen*.5)):d+depth;
+      place(s,station,y+lift,offsets[k],Math.max(left,right));
     });
     i+=rank.length;
   }
@@ -27258,8 +27272,15 @@ function simStep(now,dt){
       const sliceJump=(RACE_DEFS[s.race]||{}).fire==="slicer";
       if((s.hulls||s.steadyCapital)&&!sliceJump){
         s.yawV=0;s.roll=0;s.pitch=0;s.vy=0;
-        if(isLeviathan(s)){s.v=0;continue;}
-        s.v=Math.min(s.v||0,(s.spd||8)*0.16);
+        if(s.race===20&&s.steadyCapital){
+          // Carry the Marine approach burn out of the jump, including
+          // the flagship. The flight integrator inherits this velocity.
+          s.speed3d=s.v=s.spd*.9*(s.goK||1);
+          s.vx=Math.cos(s.yaw)*s.v;s.vz=Math.sin(s.yaw)*s.v;
+        }else{
+          if(isLeviathan(s)){s.v=0;continue;}
+          s.v=Math.min(s.v||0,(s.spd||8)*0.16);
+        }
         s.x+=Math.cos(s.yaw)*s.v*dt;s.z+=Math.sin(s.yaw)*s.v*dt;
         continue;
       }

@@ -558,9 +558,19 @@
                   s.z+(dz*radial+dx*across)/d*run];
       // Preserve the vertical separation of ships passing the same flank.
       // A distant wing closes in height as it comes into broadside range.
-      if(s.race===10&&!pursue){
-        const height=480+.45*Math.max(0,d-berth);
+      if((s.race===10||s.race===20)&&!pursue){
+        const height=(s.race===20?760:480)+.45*Math.max(0,d-berth);
         goal[1]=y+clamp(s.y-y,-height,height);
+      }
+      // Drive through a fighter screen in the original assault lanes.
+      // Release the helm into the broadside as a peer comes into range
+      // or the ship reaches midfield. Never turn back to find a lane.
+      if(s.race===20&&s.stn&&!pursue&&s.reliefBatch==null){
+        const forward=s.side?-1:1;
+        const weight=clamp((-s.x*forward-400)/1450)*clamp(bow[0]*forward*1.5)
+          *(peer?clamp((d-berth)/1000):1);
+        goal[0]+=(s.x+forward*run-goal[0])*weight;
+        goal[2]+=(s.stn[2]-goal[2])*weight;
       }
       const leg={target:id,side,goal,review:now+.6,until:same?prior.until:now+14,
         closing:Math.max(0,d-berth),boost:passing?1.13:1.32,
@@ -739,7 +749,11 @@
         }else if(order.point){goal=order.point.slice();if(order.spread){goal[0]+=a.lane*order.spread;goal[1]+=a.vertical*order.spread*.45;goal[2]+=a.depth*order.spread;}
           // Keep the cruisers' jump lanes across a holding line. At a
           // capture point the entire line must fit inside the 2600 m zone.
-          if(kind==='HOLD'&&order.spread&&s.stn&&!sq&&this.federationCruiser(s)){
+          if(kind==='HOLD'&&order.posture&&s.stn&&capital&&s.race===20){
+            // Advance the staggered line as a whole. A common X would
+            // make the front rank turn back across the following barges.
+            goal=[s.stn[0]+(s.side?-1:1)*(900+s.slen*.3),s.stn[1],s.stn[2]];
+          }else if(kind==='HOLD'&&order.spread&&s.stn&&!sq&&this.federationCruiser(s)){
             const y=s.stn[1]-order.point[1],z=s.stn[2]-order.point[2];
             const k=order.posture?1:2200/Math.hypot(2200,y,z);
             goal[1]=order.point[1]+k*y;goal[2]=order.point[2]+k*z;
@@ -829,7 +843,7 @@
         if(capital&&!pursue){goal[1]+=a.vertical*330;goal[2]+=a.lane*500;}
         // A distant sector is a bearing. Keep separate jump lanes on
         // approach, then release even a wide wing as it comes abreast.
-        if(sector&&!pursue&&!sq&&s.stn&&this.federationCruiser(s)){
+        if(sector&&!pursue&&s.stn&&((!sq&&this.federationCruiser(s))||(capital&&s.race===20))){
           const k=clamp((Math.abs(sector.x-s.x)-800)/2000);
           goal[1]+=(s.stn[1]-goal[1])*k;goal[2]+=(s.stn[2]-goal[2])*k;
         }
