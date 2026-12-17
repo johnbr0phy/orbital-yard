@@ -3,9 +3,9 @@ const {loadBattle}=require('./headless-battle.cjs');
 const html=fs.readFileSync('armada-war-tribute-new.html','utf8'),b=loadBattle(),ctx=vm.createContext({console,postMessage(){}});
 vm.runInContext(html.slice(html.indexOf('\n<script>\n')+10,html.indexOf('//__ARMADA_WORKER_CUT__'))+b.run('fractureMesh.toString()+WORKER_MAIN'),ctx);
 const run=source=>vm.runInContext(source,ctx,{timeout:30000});
-test('all 26 fleets: seeded craft, capital bands and heroes retain connected assemblies',()=>{
+test('all 28 fleets: seeded craft, capital bands and heroes retain connected assemblies',()=>{
  let reviewed=0,repaired=0,maxAdded=0;const classes=new Set();
- for(let race=0;race<26;race++)for(const [seed,hulls,hero] of [...Array.from({length:16},(_,i)=>[42+i*2654435761>>>0,0,false]),...[10,25,50].flatMap(h=>[42,73,1234,98765].map(seed=>[seed,h,false])),[42,0,true]]){
+ for(let race=0;race<28;race++)for(const [seed,hulls,hero] of [...Array.from({length:16},(_,i)=>[42+i*2654435761>>>0,0,false]),...[10,25,50].flatMap(h=>[42,73,1234,98765].map(seed=>[seed,h,false])),[42,0,true]]){
   const r=run(`(()=>{const s=raceBuild(${race},${seed},${hulls},${hero});armShip(s,${race},${hulls});const old=s.parts.length;seatShipAssemblies(s,${race});const g=attachmentGroups(s.parts),m=shipMeshQ(s,.12);return {klass:s.meta.klass,groups:g.groups.length,added:s.parts.length-old,finite:Array.from(m.t).every(Number.isFinite),roots:s.parts.filter(p=>p.attachmentRoot).every(p=>p.structural&&p.refitPart)};})()`);
   assert.equal(r.groups,1,`fleet ${race} seed ${seed} ${r.klass}: ${r.groups} components`);assert.ok(r.finite&&r.roots);reviewed++;repaired+=r.added>0;maxAdded=Math.max(maxAdded,r.added);classes.add(r.klass);
  }

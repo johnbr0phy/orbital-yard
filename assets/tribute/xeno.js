@@ -20,7 +20,9 @@ const palettes={
  21:['#873d56','#42223d','#ecdaa3','#ac8060','#c3fb37','#ffad23'],
  23:['#e3f4f1','#1b656b','#fafefd','#96ccd4','#26ffdc','#a4ffff'],
  24:['#ac5e36','#45201f','#e3b376','#b77941','#ff431c','#ffac31'],
- 25:['#9853bd','#452454','#df9af1','#834496','#bbf733','#e9ff6d']
+ 25:['#9853bd','#452454','#df9af1','#834496','#bbf733','#e9ff6d'],
+ 26:['#8c9464','#464e35','#c2b886','#cb9a32','#ebaa29','#ffdc72'],
+ 27:['#f1e7cf','#103d76','#fff8e6','#1373d1','#35efd9','#9beeff']
 };
 function PilotXeno(p){
  const r=p.race, mesh=[];
@@ -98,6 +100,106 @@ function PilotXeno(p){
  function reflect(s){return list=>list.map(([x,...rest])=>[s*x,...rest]);}
  const ridge=(j,m)=>j===0?bone:j===7?trim:j===4?flank:m;
  const piping=(j,m)=>j===0?glow:j===5?steel:m;
+ if(r===26){
+   // A broad grey uniform with striped shoulder yokes and a numbered brass tab.
+   const coat=['#39404b','cloth'],yellow=C('#f7b815'),hide=[a,'skin'],fold=[b,'skin'];
+   mantle([[-151,92,48,-10,coat],[-91,96,51,-9,coat],[-66,88,43,-7,coat],
+     [-51,68,37,-8,steel],[-50,63,36,-8,seal],[-45,58,35,-7,yellow],[-20,46,31,-8,coat]],24);
+   for(const s of sides){
+     const R=reflect(s);
+     sweep(R([[6,-126,41,6],[20,-95,42,12],[46,-65,34,15],[64,-57,20,15],
+       [87,-64,11,14],[96,-82,6,7]]),coat,8,.48,(j,m,i)=>i===2?steel:i>=4&&j%2?seal:yellow,true);
+     sweep(R([[8,-137,43,2],[18,-105,45,4],[41,-76,41,4],[48,-70,36,2]]),slate,6,1,piping);
+   }
+   for(let i=0;i<3;i++)sweep([[42,-88-i*6,41,2],[69,-85-i*6,30,2]],i===0?yellow:steel,6);
+   joint='head';
+   const w=49+mark(1)*10,h=39+mark(2)*12,x=17+mark(3)*8;
+   mantle([[-51,24,18,8,fold],[-45,41,32,8,hide],[-38,w-2,38,8,fold],
+     [-29,w,40,7,hide],[-15,w+1,40,4,hide],[1,w-2,38,1,hide],[18,w-7,36,-1,hide],
+     [h-7,36,30,-3,hide],[h,22,20,-5,hide],[h+2,8,9,-5,hide]],28);
+   for(const s of sides){
+     const R=reflect(s);
+     eye([s*x,10,36],8,5,s*.27,s*.13,14);
+     sweep(R([[3,14,39,5],[x-4,19,36,8],[x+8,19,33,9],[42,15,20,6],[w,9,3,2]]),hide,10,.85);
+     sweep(R([[10,-5,39,4],[28,-8,35,10],[41,-15,26,12],[45,-29,22,9],[32,-41,20,2]]),hide,9);
+     sweep(R([[2,-22,48,2],[14,-24,46,3],[29,-30,39,2],[38,-36,31,.6]]),seal,8);
+     sweep(R([[0,-28,48,4],[13,-29,46,5],[28,-34,40,4],[36,-37,30,.4]]),fold,8);
+     for(let k=0;k<3;k++)sweep(R([[0,26+5*k,35-2*k,1.5],[21,25+5*k,31-2*k,1.7],
+       [30,23+4*k,24-2*k,.5]]),fold,6);
+     sweep(R([[w-9,3,2,9],[w+2,6,4,7],[w+8,12,1,3],[w+6,-9,2,4],[w-4,-12,1,6]]),hide,8);
+   }
+   sweep([[0,22,31,6],[0,9,40,9],[0,-5,47,13+mark(5)*4],[0,-13,47,12],[0,-16,45,6]],hide,12);
+   for(const s of sides)sweep([[s*6,-11,57,3],[s*9,-10,56,2]],fold,8);
+   return mesh;
+ }
+ if(r===27){
+   // A ceramic exchange collar carries light and tension signals on the same silk.
+   mantle([[-139,65,41,-12,flank],[-88,70,36,-6,shell],[-77,68,35,-6,trim],
+     [-72,67,35,-6,glow],[-68,60,34,-6,flank],[-54,45,31,-5,shell],
+     [-48,36,29,-4,trim],[-44,30,26,-6,glow],[-24,23,18,-8,flank]],22);
+   for(const s of sides){
+     const R=reflect(s);
+     for(let i=0;i<4;i++)sweep(R([[5,-125+i*12,35,1.5],[38,-103+i*10,33,1.6],
+       [65,-77+i*6,15,2],[76,-33+i*5,-6,1]]),i===2?glow:shell,6);
+     sweep(R([[48,-124,8,7],[68,-95,5,9],[77,-61,-6,7],[74,-23,-13,5],[60,4,-24,1]]),shell,8,1,piping);
+   }
+   if(p.species==='Human')return mesh; // The face uses the human expression rig.
+   if(p.species==='Portiid'){
+     const fur=C('#ad633b'),dark=C('#42291f'),tuft=C('#efd3a0'),w=43+mark(2)*6;
+     for(const s of sides){
+       const R=reflect(s);
+       for(let k=0;k<4;k++){
+         const y=37-k*24+mark(k+3)*10,x=64+k*13;
+         sweep(R([[22,-26,-10,8],[46,-14-k*6,5,9],[x-5,y-8,7,7],[x,y,13,8,dark],
+           [x+7,y-3,20,7,tuft],[x+22,y-26,32,5],[x+24,y-38,36,5,dark],
+           [x+15,y-66,45,2],[x+8,y-71,47,.4]]),fur,8,1,(j,m)=>j===6?dark:m);
+       }
+     }
+     joint='head';
+     mantle([[-32,19,16,6,dark],[-24,35,25,4,fur],[-12,w,30,4,tuft],
+       [11,w+1,36,1,dark],[24,w-4,33,-3,fur],[33,33,27,-6,tuft],[39,19,17,-8,fur]],22);
+     for(const s of sides){
+       const R=reflect(s);
+       eye([s*16,7,38],15,15,s*.14,0,22);
+       for(let k=0;k<3;k++)eye([s*(36+k*4),11+k*4,25-k*12],7-k*1.5,7-k*1.5,s*(.66+.3*k),0,12);
+       sweep(R([[6,-7,29,7],[12,-18,32,10],[9,-30,37,6],[2,-34,41,.5]]),dark,9);
+       sweep(R([[29,-12,13,5],[34,-25,25,8],[30,-32,38,9],[23,-26,48,10],[20,-20,51,5]]),tuft,10);
+       for(let k=0;k<8;k++)sweep(R([[5+4*k,26,22-k,2],[7+4*k,35,14-k,2.5],[10+4*k,40+mark(k)*8,7-k,.4]]),k%2?fur:tuft,5);
+     }
+   }else if(p.species==='Octopus'){
+     const coral=C('#d76e48'),shade=C('#793c4e'),peach=C('#ffb97c');
+     for(const s of sides)for(let k=0;k<4;k++){
+       const x=10+11*k,y=-98+9*k+mark(k)*8,z=33-k*6;
+       sweep(reflect(s)([[x*.6,-3,z-12,12],[x,-27,z,12],[x+13,-45,z+8,10],
+         [x+16+9*k,y+14,z+20,9],[x+7+11*k,y,z+24,7],[x-2+10*k,y+5,z+30,4],
+         [x+10*k,y+14,z+31,.7]]),coral,10,.87,(j,m)=>j<2?peach:j===6?shade:m);
+     }
+     joint='head';
+     const h=52+mark(1)*15;
+     mantle([[-25,21,18,5,shade],[-11,36,29,4,coral],[4,43,32,0,coral],[21,40,34,-4,peach],
+       [38,37,35,-11,coral],[h-5,28,25,-13,coral],[h,12,10,-14,peach]],28,(j,m,i)=>i>3&&j%5===1?shade:m);
+     for(const s of sides){
+       eye([s*31,5,26],12,10,.48*s,0,16);
+       sweep(reflect(s)([[0,-10,34,2],[17,-13,33,3],[32,-10,22,2]]),glow,6);
+     }
+   }else{
+     joint='head';
+     const plumage=C('#213256'),ink=C('#12192c'),tip=68+mark(2)*13;
+     mantle([[-63,23,22,-4,ink],[-40,26,26,-5,plumage],[-17,33,31,0,ink],
+       [8,37,35,0,plumage],[29,33,30,-4,plumage],[46,22,20,-8,ink],[50,11,10,-9,plumage]],20);
+     for(const s of sides){
+       eye([s*23,12,29],8,8,s*.57,0,14);
+       for(let i=0;i<7;i++){
+         const x=5+4*i;
+         sweep(reflect(s)([[x,-5,28-2*i,6],[x+2,-28,30-2*i,8],
+           [x+5,-49,25-2*i,6],[x+14,-66+12*mark(i),20-2*i,.3]]),i%2?plumage:ink,7,.46);
+       }
+     }
+     sweep([[0,2,22,16],[0,1,38,14],[0,-1,52,11],[0,-7,tip-5,6],[0,-16,tip,.5]],ink,9,.73);
+     sweep([[0,-14,25,12],[0,-14,41,9],[0,-13,tip-5,1]],slate,9,.58);
+   }
+   return mesh;
+ }
  if(r===23){
    // A suspended machine proxy. The optical band swivels inside a fixed cradle.
    const w=(p.bridgeDuty?43:35)+mark(1)*7;

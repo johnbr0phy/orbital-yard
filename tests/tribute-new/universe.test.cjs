@@ -3,7 +3,7 @@ const U=require('../../armada-universe-new.js');
 const {len,sub,dot}=U.v;
 
 test('the galaxy has one separated, deterministic homeworld system per fleet',()=>{
-  const G=U.galaxy();assert.equal(G.systems.length,U.WORLDS.length);assert.equal(G.systems.length,26);
+  const G=U.galaxy();assert.equal(G.systems.length,U.WORLDS.length);assert.equal(G.systems.length,28);
   assert.equal(G,U.galaxy());
   G.systems.forEach((s,i)=>{assert.equal(s.i,i);assert.equal(s.name,U.WORLDS[i].world);assert.ok(len(s.pos)<U.SPAN*1.2);});
   for(const a of G.systems)for(const b of G.systems)if(a!==b)assert.ok(len(sub(a.pos,b.pos))>=6.99*U.LY,a.name+' / '+b.name);

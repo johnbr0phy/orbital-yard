@@ -1,8 +1,8 @@
 /* Seeded crew studies: the same feature-by-feature principle as /faces,
    projected as shaded 3D geometry only for the visible captain. Original interpretations, with no portrait service. */
 (function(root){
- const races=['Yard','Shoal','Lattice','Drift','Choir','Imperial','Rebel','Minbari','Shadow','Earthforce','Federation','Klingon','Borg','Mondoshawan','Colonial Marine','Engineer','Yautja','First One','Romulan','Dominion','Space Marine','Tyranid','Tesla','The Culture','Idiran Empire','The Affront'];
- const colors=['#76b9c4','#80bca0','#c3a7eb','#deab73','#e9d495','#9db3d4','#d39975','#86cad6','#a184c7','#9bafd2','#dcb871','#c29b70','#8fca94','#cfb876','#abb78a','#b8ced1','#c5b187','#d7bde6','#74aa83','#afa0cf','#8dabc8','#b09cb8','#b6cbd4','#79f4ee','#ff9e69','#ccf660'];
+ const races=['Yard','Shoal','Lattice','Drift','Choir','Imperial','Rebel','Minbari','Shadow','Earthforce','Federation','Klingon','Borg','Mondoshawan','Colonial Marine','Engineer','Yautja','First One','Romulan','Dominion','Space Marine','Tyranid','Tesla','The Culture','Idiran Empire','The Affront','Vogon Constructor Fleet','Panspecific Galactic Culture'];
+ const colors=['#76b9c4','#80bca0','#c3a7eb','#deab73','#e9d495','#9db3d4','#d39975','#86cad6','#a184c7','#9bafd2','#dcb871','#c29b70','#8fca94','#cfb876','#abb78a','#b8ced1','#c5b187','#d7bde6','#74aa83','#afa0cf','#8dabc8','#b09cb8','#b6cbd4','#79f4ee','#ff9e69','#ccf660','#ffc412','#36f5d6'];
  function rng(seed){return()=>{seed|=0;seed=seed+0x6d2b79f5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
  function profile(seed,race,klass="",bridgeDuty=true){
   const R=rng((seed^Math.imul(race+1,2654435761))>>>0),pick=a=>a[Math.floor(R()*a.length)];
@@ -12,7 +12,7 @@
   const S=rng(seed^0x71ca9),choose=a=>a[Math.floor(S()*a.length)];
   p.species=['Human','Shoal cephalopod','Lattice intelligence','Human','Choir radial','Human',
    choose(['Human','Mon Calamari','Sullustan',"Twi'lek"]),'Minbari','Shadow','Human',
-   choose(['Human','Vulcan','Andorian']),'Klingon','Borg','Mondoshawan','Human','Engineer','Yautja','Ancient presence','Romulan',"Jem’Hadar",'Adeptus Astartes','Tyranid synapse beast','Optimus',bridgeDuty?'Mind avatar':'Drone','Idiran','Affronter'][race];
+   choose(['Human','Vulcan','Andorian']),'Klingon','Borg','Mondoshawan','Human','Engineer','Yautja','Ancient presence','Romulan',"Jem’Hadar",'Adeptus Astartes','Tyranid synapse beast','Optimus',bridgeDuty?'Mind avatar':'Drone','Idiran','Affronter','Vogon','Portiid'][race];
   if(race===6&&/MC[378]|MON CAL|HOME ONE|LIBERTY/i.test(klass))p.species='Mon Calamari';
   if(race===13&&klass)p.species=/MANGALORE/i.test(klass)?'Mangalore':/MONDOSHAWAN/i.test(klass)?'Mondoshawan':'Human';
   if(race===17&&/VORLON|KOSH/i.test(klass))p.species='Vorlon encounter suit';
@@ -25,6 +25,18 @@
   }
   if(race===24){p.role=bridgeDuty?'War captain':'Lancer';p.name=pick(['Urr','Vhos','Khir','Drai','Soth','Azh'])+'-'+name;}
   if(race===25){p.role=bridgeDuty?'Hunt master':'Beater';p.name=pick(['Raucous','Gallant','Swaggering','Ravenous','Dashing','Insistent'])+' '+pick(['Whistle','Boast','Whoop','Guffaw','Snort','Grin','Howl','Cackle']);}
+  if(race===26){
+   p.role=bridgeDuty?'Works inspector':'Survey clerk';
+   p.name=pick(['Grelb','Flod','Vurk','Blegg','Ogg','Grunt','Mord','Thrud'])+' '+pick(['Pudgery','Throff','Vellum','Snarg','Grubb','Dregg'])+pick(['wick','blat','le','ett','ish','ford']);
+  }
+  if(race===27){
+   p.species=choose(['Corvid','Human','Octopus','Portiid']);
+   p.role=bridgeDuty?'Delegate':'Navigator';
+   if(p.species!=='Human'){
+    const words={Portiid:['Thread','Knot','Tremor','Loom','Silk','Chord'],Octopus:['Tide','Indigo','Current','Ripple','Reef','Ink'],Corvid:['Wing','Echo','Feather','Chime','Mirror','Wind']};
+    p.name=pick(['First','Third','Amber','Long','Distant','Soft','Returning','High','Still','Swift'])+' '+pick(words[p.species]);
+   }
+  }
   p.chapter=/GLORIANA/.test(klass)?0:(seed>>>0)%4;
   p.substrate=race===12?choose(['Human','Vulcan','Klingon']):p.species;
   p.crest=.75+S()*.5;p.tendril=.75+S()*.5;p.plate=.8+S()*.4;
@@ -50,6 +62,43 @@
    for(const i of [0,rings.length-1])for(let k=0;k<sides;k++)m.push({v:[points[i],rings[i][k],rings[i][(k+1)%sides]],col});
   }
   const pulse=Math.sin(time*1.3+phase),sp=p.species;
+  if(sp==='Vogon'){
+   const hide=['#80915b','#9c995f','#89946f'][p.seed%3],fold='#4f583c',mouth=-28-e.hurt*4;
+   ell(0,-88,0,89,54,47,'#3a4348');ell(0,-2,0,54*p.jaw,54,41,hide);
+   ell(0,-33,13,49,24,35,hide);ell(0,-44,23,41,13,24,fold);
+   for(const s of [-1,1]){
+    const x=s*21*p.eyeSpace;
+    ell(x,10,38,9,3*(1-blink)+.4+e.fear*2,5,'#edc970',8,4);
+    ell(x,10,43,2,3,2,'#202726',6,4);
+    tube([[s*6,16,39],[x,19,37],[s*42,18,20]],[6,8,5],fold);
+    tube([[0,-24,49],[s*18,mouth,46],[s*31,mouth-6,39]],[2,3,1],'#272622');
+    tube([[s*13,-99,43],[s*51,-65,34],[s*77,-64,20]],[5,9,6],p.color);
+   }
+   ell(0,0,43,14*p.noseWidth,17,13,hide);
+   return m;
+  }
+  if(p.race===27&&!human){
+   const spider=sp==='Portiid',bird=sp==='Corvid',coat=bird?'#263950':spider?'#955730':'#be6145';
+   ell(0,-78,-12,65,53,38,'#eee6d1');ell(0,-66,0,58,18,37,'#1466ad');
+   ell(0,7,0,(spider?45:35)*p.plate,spider?33:49,37,coat);
+   for(const s of [-1,1]){
+    const x=s*(spider?15:26),y=spider?8:12;
+    ell(x,y,33,spider?14:9,spider?14:8,9,'#131929',10,6);
+    ell(x-2,y+3,42,3,2,1,p.color,6,4);
+    if(bird){
+     for(let k=0;k<4;k++)tube([[s*(7+k*6),-10,26],[s*(9+k*6),-36,25],[s*(18+k*6),-56+pulse*2,18]],[7,9,1],coat);
+    }else for(let k=0;k<4;k++){
+     const x=9+k*10,flex=3*pulse+7*e.fear;
+     if(spider){
+      tube([[s*22,-23,-12],[s*(40+k*9),-24+k*7,-6],[s*(83+5*k),-32+k*13+flex,4],[s*(94+7*k),-86+k*5,23],[s*(82+k*7),-100,42]],[7,8,5,3,1],k%2?coat:'#453530');
+      if(k)ell(s*(26+k*6),19-k*4,31-6*k,5,5,5,'#182733',7,4);
+     }else tube([[s*x,-15,12-k*5],[s*(x+8),-36,33],[s*(x+19+k*8),-66+flex,40],[s*x,-91+k*7,45],[s*(x-7),-78+k*7,49]],[11,9,8,4,.6],k%2?coat:'#f09364');
+    }
+    if(spider)tube([[s*12,-9,32],[s*21,-25,36],[s*13,-36+pulse*4,47]],[8,11,5],'#e4cda4');
+   }
+   if(bird)tube([[0,5,28],[0,-6,45],[0,-16-e.hurt*5,73]],[15,13,1],'#121a28');
+   return m;
+  }
   if(p.race===23){
    const pearl='#e2f0ed',teal='#136576',lit=e.hurt>.5?'#ffb873':p.color;
    const lift=pulse*4,R=42*p.plate;
@@ -237,7 +286,7 @@
   const c=canvas.getContext('2d');if(!c)return;if(canvas.width!==520){canvas.width=520;canvas.height=300;}
   const e=emotion(state),R=rng(p.seed^712987);c.fillStyle='#0b131b';c.fillRect(0,0,520,300);
   c.strokeStyle=e.hurt>.3?'#cc6856':p.color;c.lineWidth=2;
-  const alienRoom=[1,2,4,8,15,17,21,23,25].includes(p.race);
+  const alienRoom=[1,2,4,8,15,17,21,23,25,27].includes(p.race);
   if(alienRoom){c.lineWidth=5;for(let j=0;j<7;j++){const x=25+j*78;c.beginPath();c.moveTo(x,260);c.bezierCurveTo(260+(x-260)*.4,130,x,40,260+(x-260)*.7,0);c.stroke();}c.lineWidth=2;}
   else for(let j=0;j<3+p.bridge;j++)c.strokeRect(10+j*510/(3+p.bridge),14,490/(3+p.bridge),146);
   for(let i=0;i<35;i++){c.fillStyle='#91a7b7';c.fillRect(R()*520,24+R()*120,2,2);}
@@ -259,7 +308,7 @@
   const width=Math.min(1100,Math.max(390,canvas.clientWidth||1100)),height=Math.round(width*(canvas.clientHeight||660)/(canvas.clientWidth||1100));
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
   c.clearRect(0,0,width,height);
-  const e=emotion(state),organic=[1,2,4,8,15,17,21,23,24,25].includes(p.race),cockpit=mode==='cockpit',portrait=width<height;
+  const e=emotion(state),organic=[1,2,4,8,15,17,21,23,24,25,27].includes(p.race),cockpit=mode==='cockpit',portrait=width<height;
   // Dark window surrounds leave the actual ships, weapons and planets visible.
   const frame='#111920',rim='#3b4850',base=height*(portrait?.78:.82);
   c.fillStyle=frame;c.beginPath();c.moveTo(0,0);c.lineTo(width*.065,height*.06);c.lineTo(width*.12,base);c.lineTo(0,height);c.closePath();c.fill();

@@ -4,7 +4,8 @@ const path = require('node:path');
 const {loadForge} = require('../../scripts/variety-lib.cjs');
 const {loadBattle} = require('./headless-battle.cjs');
 
-const fleets = new Map([[23, /Culture/i], [24, /Idiran Empire/i], [25, /Affront/i]]);
+const banks = new Map([[23, /Culture/i], [24, /Idiran Empire/i], [25, /Affront/i]]);
+const fleets = new Map([...banks, [26, /Vogon/i], [27, /Panspecific Galactic Culture/i]]);
 const bands = [[0, 1], [2, 3], [4, 5, 6]];
 const {worker, wrun, forge} = loadForge(path.join(__dirname, '../..'), {fast:true});
 const build = wrun('raceBuild');
@@ -101,14 +102,14 @@ for (const [f, name] of fleets) {
     }
     const flagship = checkHull(f, 42, 2, true);
     assert.equal(flagship.klass, classes[6]);
-    assert.equal(flagship.desig, worker.BANKS_FLEETS[f-23].flagship);
+    assert.equal(flagship.desig, worker.NOVEL_FLEETS[f-23].flagship);
     assert.notEqual(flagship.desig, build(f, 42, 50, false).meta.desig);
   });
 }
 
-test('Banks fleets enter battle with one named flagship each, active AI and valid mounts', () => {
+test('Novel fleets enter battle with one named flagship each, active AI and valid mounts', () => {
   const battle = loadBattle();
-  for (const [a, b] of [[23, 24], [25, 23]]) {
+  for (const [a, b] of [[23, 24], [25, 23], [26, 27]]) {
     battle.start(a, b, 1987, 16);
     battle.step(.2);
     const ships = battle.run(`ships.map(s => ({
@@ -123,7 +124,7 @@ test('Banks fleets enter battle with one named flagship each, active AI and vali
       const heroes = navy.filter(s => s.hero);
       assert.equal(heroes.length, 1);
       assert.equal(heroes[0].meta.klass, classes[6]);
-      assert.equal(heroes[0].meta.desig, worker.BANKS_FLEETS[f-23].flagship);
+      assert.equal(heroes[0].meta.desig, worker.NOVEL_FLEETS[f-23].flagship);
       assert.ok(navy.some(s => s.hulls === 50 && s.meta.klass === classes[6]));
       assert.ok(navy.some(s => s.hulls === 10 && s.meta.klass === classes[5]));
       for (const s of navy) {
@@ -141,7 +142,7 @@ test('Banks fleets enter battle with one named flagship each, active AI and vali
   }
 });
 
-test('Ship Study imports the battle lighting and offers all 21 new classes', async () => {
+test('Ship Study imports the battle lighting and offers all 35 novel fleet classes', async () => {
   const fs=require('node:fs'),vm=require('node:vm');
   const read=name=>fs.readFileSync(path.join(__dirname,'../..',name),'utf8');
   const html=read('tribute-new-models.html');
@@ -167,8 +168,8 @@ test('Ship Study imports the battle lighting and offers all 21 new classes', asy
   assert.match(ui.status.textContent,/GENERAL SYSTEMS VEHICLE/);
   assert.match(shaders[1],/vec3 hullFinishLight/);
   assert.equal(shaders.length,2);
-  const classes=models.filter(o=>/^(The Culture|Idiran Empire|The Affront) · [A-Z]/.test(o.textContent));
-  assert.equal(classes.length,21);
+  const classes=models.filter(o=>/^(The Culture|Idiran Empire|The Affront|Vogon Constructor Fleet|Panspecific Galactic Culture) · [A-Z]/.test(o.textContent));
+  assert.equal(classes.length,35);
   for(const option of classes){
     count=0;ui.model.value=option.value;ui.model.onchange();
     assert.ok(ui.status.textContent.startsWith(option.textContent.split(' · ')[1]),option.textContent);

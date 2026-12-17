@@ -49,7 +49,7 @@
   // through the windows always comes from the live battle.
   function cabin(race) {
     if ([3,6,9,10,14,18,19,23].includes(race)) return 'bridge';
-    if ([1,4,8,17,21,25].includes(race)) return 'organic';
+    if ([1,4,8,17,21,25,27].includes(race)) return 'organic';
     if (race===2) return 'crystal';
     return 'flight';
   }
@@ -60,7 +60,7 @@
 
   function sky({c,linear,glow,dot,rect,stops},opt) {
     const {p,room}=opt,random=randomStream(p);
-    const warm=[3,6,11,13,14,20,24].includes(p.race);
+    const warm=[3,6,11,13,14,20,24,26].includes(p.race);
     const light=warm?'#e9a876':p.color;
     rect(0,0,520,300,linear(0,0,135,240,'#030819',warm?'#261d2a':'#0b1934','#435b78'));
     glow(390,118,172,light+'60','#3d507728',.74);
@@ -146,7 +146,8 @@
     const {p}=opt,random=randomStream(p);
     const [tint,lumen,branches,slope]=({
       1:['#1d6665','#78dbbb',4,55],4:['#99602c','#fed381',7,0],8:['#52325b','#c48ab5',8,-44],
-      17:['#3e426d','#c7acff',3,-65],21:['#6a2e3a','#e18a70',5,48],25:['#613184','#ceff54',6,-28]
+      17:['#3e426d','#c7acff',3,-65],21:['#6a2e3a','#e18a70',5,48],25:['#613184','#ceff54',6,-28],
+      27:['#0c51ae','#46ffe6',5,36]
     })[p.race];
     rect(0,0,520,300,linear(0,0,0,300,'#070b14','#091622','#02050b'));
     for(const i of [0,1]) {
@@ -189,6 +190,18 @@
         const x=18+random()*13;
         glow(x,y+2,24,lumen+'67',tint+'37',.58);
         dot(x,y+2,1.15+random(),lumen+'84');
+      }
+      if(p.race===27){
+        // Radial suspension cables and finer cross strands behind the crew.
+        const strand=(r,k)=>[28+r*Math.cos(k*.39-1.17),128+r*Math.sin(k*.39-1.17)];
+        for(let k=0;k<=6;k++){
+          line([28,128,...strand(235,k)],'#fff3d065',1.5);
+          for(let r=36;r<225&&k;r+=34){
+            const [x,y]=strand(r,k),[a,b]=strand(r,k-1);
+            line([a,b,[a-5,b,x-5,y,x,y]],lumen+'66',.9);
+            dot(x,y,1.65,'#e4fff7');
+          }
+        }
       }
       glow(71,94,61,tint+'4a',lumen+'0d',1.42);
       c.restore();
@@ -256,7 +269,7 @@
     const j=h/rail, half=w/(rail*2);
     const v=feed?1.52:small?.78:1;
     const u=89*v*(mode==='cockpit'?1.4:1);
-    const angular=feed&&[5,11,12,16,20,24].includes(p.race);
+    const angular=feed&&[5,11,12,16,20,24,26].includes(p.race);
     const rim=angular?[half+1,6,139,6,48,70,37,151,89,j]:
       [half+1,6,[half*.61,6,u,10,60*v,31],[22*v,49,13*v,j*.3,15*v,j*.52],[16*v,j*.71,23*v,j*.75,83*v,j*.93]];
     const brace=!feed&&!small&&mode==='cockpit'?[u*1.57,-10,[u*.96,31,67,89,31,j*.77]]:null;
@@ -579,6 +592,16 @@
     g.glow(0,h*.51,edge*.44,'#09132291','#07122432',1.5);
     g.glow(w,h*.67,edge*.43,'#0712207e','#0d1a2f23',1.4);
     frame(g,opt);
+    if(opt.p.race===26){
+      for(const edge of [0,w]){
+        g.c.save();g.c.translate(edge,0);g.c.scale(edge?-1:1,1);
+        for(let k=0;k<6;k++){
+          const y=h*.33+k*13;
+          g.poly([1,y,15,y-9,15,y-2,1,y+7],'#efb721');
+        }
+        g.c.restore();
+      }
+    }
     consoleDeck(g,opt);
     for (const side of [-1,1]) mount(g,opt,side,()=>panel(g,opt,side));
     if (feed || opt.mode==='captain') {
@@ -722,7 +745,7 @@
     if (cache?.key!==key) {
       const panelScale=feed?.81:small?Math.min(1.12,h/750):Math.min(1.73,h/332);
       opt={w,h,feed,small,mode,damage,p:{seed:p.seed,race:p.race,color},color,panelScale,panelY:small?.712:.83,
-        room:feed?cabin(p.race):'flight',organic:[1,2,4,8,15,17,21,25].includes(p.race)};
+        room:feed?cabin(p.race):'flight',organic:[1,2,4,8,15,17,21,25,27].includes(p.race)};
       opt.arch=arch(opt); opt.deck=dashboard(opt);
       if (typeof document!=='undefined' && ctx.drawImage) {
         const canvas=cache?.canvas||document.createElement('canvas');

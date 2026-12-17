@@ -45,7 +45,8 @@
     Federation:'shield', Klingons:'breach', Borg:'predict', Mondoshawan:'shield',
     USCM:'battery', Engineers:'predict', Yautja:'ambush', 'First Ones':'ancient',
     Romulans:'ambush', Dominion:'breach', 'Space Marines':'battery', Tyranids:'envelop',
-    Tesla:'raid', 'The Culture':'predict', 'Idiran Empire':'battery', 'The Affront':'ambush'
+    Tesla:'raid', 'The Culture':'predict', 'Idiran Empire':'battery', 'The Affront':'ambush',
+    'Vogon Constructor Fleet':'battery', 'Panspecific Galactic Culture':'shield'
   };
   const PROFILES = [
     ['Yard',       [.60,.48,.60,.80,.78,.45], 1050,250,'broadside', [34,35,31]],
@@ -73,7 +74,9 @@
     ['Tesla',[.68,.62,.81,.88,.92,.72], 1400,310,'skirmish', [30,22,48]],
     ['The Culture',[.98,.45,.84,.95,.96,.96], 2200,360,'flank', [36,16,48]],
     ['Idiran Empire',[.79,.85,.98,.96,.88,.36], 1500,285,'pounce', [40,43,17]],
-    ['The Affront',[.72,.88,.64,.35,.78,.83], 1350,315,'ambush', [38,21,41]]
+    ['The Affront',[.72,.88,.64,.35,.78,.83], 1350,315,'ambush', [38,21,41]],
+    ['Vogon Constructor Fleet',[.61,.67,.86,.97,.75,.12], 1420,255,'siege', [43,41,16]],
+    ['Panspecific Galactic Culture',[.88,.36,.74,.81,.99,.93], 1850,360,'support', [31,32,37]]
   ].map((p, race) => ({ race, name:p[0], traits:p[1], range:p[2], fov:p[3], style:p[4], budget:p[5], tactic:TACTICS[p[0]] }));
   const alive = s => !s.dead && s.arr !== false && !s.grace;
   const radius = s => Math.max(8, s.rad || 0, s.exL || (s.slen || 30) * .5);
@@ -563,6 +566,27 @@
         closing:Math.max(0,d-berth),boost:passing?1.13:1.32,
         reason:passing?(side>0?'Carrying the port broadside past the line':'Carrying the starboard broadside past the line'):
           gun?'Closing to a running bombardment':'Cutting across the enemy line'};
+      // Constructors sharing a sighting advance on parallel tracks. The
+      // forward hull eases off until the wall catches up. Blend back into
+      // the ordinary passing course as the demolition line comes abeam.
+      if(s.race===26&&peer?.direct&&now-peer.seen<=1.3&&!pursue&&d>berth){
+        let ax=0,az=0,n=1;
+        for(const f of a.friends){
+          if(f.race!==s.race||!capital(f)||!alive(f)||f.routing||!f.spd)continue;
+          const sight=f.ai?.contacts.get(id);
+          if(!sight?.direct||now-sight.seen>1.3)continue;
+          ax+=f.x-s.x;az+=f.z-s.z;n++;
+        }
+        if(n>1){
+          ax/=n;az/=n;
+          const fx=dx-ax,fz=dz-az,len=Math.hypot(fx,fz)||1;
+          const weight=clamp((d-berth)/Math.max(700,beam));
+          goal[0]+=(s.x+run*fx/len-goal[0])*weight;
+          goal[2]+=(s.z+run*fz/len-goal[2])*weight;
+          leg.boost=clamp(1.13+(ax*fx+az*fz)/(len*run),.78,1.33);
+          leg.reason='Keeping the demolition line abreast';
+        }
+      }
       return a.leg=leg;
     }
     federationCruiser(s){
@@ -850,7 +874,7 @@
     // avoidance and the final fixed-gun run all remain with the normal helm.
     combatPass(s,c,now,big,flight){
       const a=s.ai,kind=a.profile.tactic;
-      if(kind==='ancient'||kind==='battery')return null;
+      if(kind==='ancient'||kind==='battery'&&(big||s.race!==26))return null;
       const age=now-c.seen,vx=c.vx||0,vy=c.vy||0,vz=c.vz||0;
       const x=c.x+vx*age,y=c.y+vy*age,z=c.z+vz*age;
       const dx=x-s.x,dy=y-s.y,dz=z-s.z,d=length(dx,dy,dz)||1;
@@ -860,6 +884,14 @@
       const n=Math.hypot(dx,dz),ux=n>1?dx/n:Math.cos(s.yaw),uz=n>1?dz/n:Math.sin(s.yaw);
       const side=a.orbit,span=clamp(gap*.43,100,big?700:460);
       const offset=(lateral,up,forward=0)=>[x-uz*lateral+ux*forward,y+up,z+ux*lateral+uz*forward];
+      if(s.race===26){
+        // Hunter tugs cut across traffic moving sideways through their
+        // lane, then fly straight in as the last stretch closes.
+        const lead=Math.min(3,(gap-440)/Math.max(40,speed));
+        const cut=clamp((vz*ux-vx*uz)*lead,-span,span);
+        return {tactic:'sweep',goal:offset(cut,clamp(vy*lead,-span,span)),boost:1.24,
+          reason:'Clearing traffic ahead of the constructors'};
+      }
       if(kind==='envelop'){
         // Broodmates take unclaimed bearings around the approach axis. Keep
         // each bearing through the turn, even if a neighbour switches prey.
@@ -1249,7 +1281,9 @@
     D(.60,true,.8,.25,.10,4,.5,'jump',.5,.7,[.4,.2,.4],false,[2,1,1,3,2,1],'A startup fleet: fast, improvised, and willing to pull out and relaunch.'),
     D(null,true,0,0,0,.45,.05,'jump',.95,1,[0,.35,.65],false,[4,1,0,2,5,0],'Each Mind can take command. They cut the opposing chain of command and cover the evacuation.'),
     D(.92,false,.18,.03,.55,3,.8,'jump',.7,.5,[.35,.65,0],false,[2,0,1,0,2,5],'Idiran captains close ranks under fire and carry the assault through even after losing their flagship.'),
-    D(.58,true,1.1,.28,.45,7,1,'jump',.25,.1,[.15,.55,.3],true,[2,4,0,5,1,0],'Affront hunting parties spring from cover, chase stragglers and scatter when the hunt turns against them.')
+    D(.58,true,1.1,.28,.45,7,1,'jump',.25,.1,[.15,.55,.3],true,[2,4,0,5,1,0],'Affront hunting parties spring from cover, chase stragglers and scatter when the hunt turns against them.'),
+    D(.86,true,.24,.04,.02,10,.12,'jump',.65,.18,[.05,.82,.13],true,[0,0,3,0,0,8],'Constructor crews keep the demolition schedule, ignoring fleeing traffic and waiting for orders to withdraw.'),
+    D(.68,true,.35,.08,.04,1.5,.08,'jump',.85,1,[0,.3,.7],false,[5,2,3,0,0,1],'The species share command across the web. Neighbouring crews close a gap and recover survivors.')
   ];
   // The swarm never holds ground: its capitals go to the prey, even in a station war.
   DOCTRINE[21].hunts=true;
@@ -1262,7 +1296,9 @@
     21:['Brood','Maw','Spine','Claw','Sway','Hunger'],22:['Falcon','Merlin','Raptor','Dragon','Kestrel','Grasshopper'],
     23:['Footnote','Aside','Caveat','Postscript','Quibble','Errata','Rebuttal','Addendum'],
     24:['Vow','Edict','Vigil','Testament','Pillar','Decree','Penance','Litany'],
-    25:['Goad','Spur','Hound','Trophy','Lure','Bait','Snare','Barb']};
+    25:['Goad','Spur','Hound','Trophy','Lure','Bait','Snare','Barb'],
+    26:['Bypass','Permit','Notice','Clearance','Docket','Annex','Detour','Appeal'],
+    27:['Portia','Fabian','Bianca','Viola','Kern','Paul','Salome','Miranda']};
   const DEFAULT_SQUADS=['Alpha','Bravo','Cobalt','Delta','Echo','Falcon','Granite','Hammer','Jade','Kestrel','Lancer','Mercury'];
   const ACE_NAMES=['Vane','Kestrel','Hollow','Saint','Jackal','Ember','Rook','Tally','Spinner','Ghost','Nines','Brass','Lucky','Halo','Tinder','Mako','Dagger','Sparrow','Wick','Cinder','Quill','Slate','Morrow','Juno'];
   const ACE_KILLS=2;
@@ -2203,11 +2239,14 @@
   HANDLING.push(
     HD('line abreast','slash',.96,.24,.02,.12,.05,.78,.65,.97,.10,.05,.18,.42,'Minds cross the line in long, level cuts and reform almost immediately.'),
     HD('wedge','joust',.72,.48,.13,.19,.06,.98,.06,.94,.42,.12,.37,.94,'Idiran wedges stay together, hold their heading and drive straight through.'),
-    HD('cluster','stalk',.26,1.21,.61,.52,.17,.48,.83,.47,.24,.84,1.13,.38,'Affront packs bank hard behind their quarry and peel away in pursuit.')
+    HD('cluster','stalk',.26,1.21,.61,.52,.17,.48,.83,.47,.24,.84,1.13,.38,'Affront packs bank hard behind their quarry and peel away in pursuit.'),
+    HD('line abreast','sweep',.94,.15,.08,.065,.048,.97,.04,.91,.57,.04,.21,.98,'Constructors keep a level front while the tugs sweep ahead to clear the lane.'),
+    HD('finger-four','web',.76,.87,.31,.24,.086,.82,.88,.96,.18,.44,.66,.51,'Escorts braid their paths in pairs, opening the web to cover a neighbour and closing it again.')
   );
   // Attack geometry: orbit radius, extend after a pass, climb before a run.
   const GEOMETRY={slash:{r:1.25,extend:1.45,climb:0},joust:{r:.8,extend:1,climb:0},orbit:{r:1.4,extend:.8,climb:0},
-    dive:{r:1,extend:1.25,climb:.6},stalk:{r:.9,extend:1.1,climb:0},swarm:{r:1.05,extend:1,climb:.2}};
+    dive:{r:1,extend:1.25,climb:.6},stalk:{r:.9,extend:1.1,climb:0},swarm:{r:1.05,extend:1,climb:.2},
+    sweep:{r:.74,extend:1.55,climb:0},web:{r:1.18,extend:.92,climb:.32}};
   // The jump berths and the airborne helm use the same leader and slot order.
   function formationRoster(members){
     const kind=m=>capital(m)?2:m.gunboat?1:0,count=[0,0,0];
@@ -2623,7 +2662,7 @@
       const dx=mark.x-lead.x,dz=mark.z-lead.z,n=Math.hypot(dx,dz);
       const ux=n>1?dx/n:Math.cos(lead.yaw),uz=n>1?dz/n:Math.sin(lead.yaw);
       const lanes=new Map([[lead.id,0]]),h=this.hand(lead),kind=a.profile.tactic;
-      const swarm=kind==='envelop';
+      const swarm=kind==='envelop',web=h.geometry==='web';
       const drilled=kind==='battery'||kind==='breach'&&h.row.tight>.8||lead.race===12;
       // A line can push through an opposing screen. Don't wheel the whole
       // formation around after an isolated fighter or a passing contact.
@@ -2637,12 +2676,12 @@
           f.hp<f.hpMax*.5||f.ai.fear>.65||distance(f,lead)>950||surface(f,c)<560)continue;
         first??=f;
         lanes.set(id,lanes.size);
-        if(lanes.size===(swarm||front?8:kind==='shield'?2:4))break;
+        if(lanes.size===(swarm||front?8:kind==='shield'&&!web?2:4))break;
       }
       if(!first)return;
       const hand=Math.sign((first.x-lead.x)*uz-(first.z-lead.z)*ux)||a.orbit;
       fm.call={kind:'converge',target:mark.id,lead:lead.id,since:now,lanes,hand,ux,uz,
-        swarm,front,release:520+360*(1-h.tight),width:clamp(fm.cruise*(3.1-.9*h.tight),170,410),
+        swarm,web,front,release:520+360*(1-h.tight),width:clamp(fm.cruise*(3.1-.9*h.tight),170,410),
         rise:h.geometry==='dive'?.9:.48};
       fm.nextRun=now+13;
     },
@@ -2746,6 +2785,16 @@
         const spread=clamp((gap-470)/610),width=call.width*spread*(wave?1.25:1)*(pass ? .55 : 1);
         const age=now-mark.seen+Math.min(1.8,gap/Math.max(40,s.spdMax||s.spd)*.3);
         const goal=pass?.goal||[mark.x+(mark.vx||0)*age,mark.y+(mark.vy||0)*age,mark.z+(mark.vz||0)*age];
+        if(call.web&&spread){
+          // Opposite ends of a strand stay paired. The second strand
+          // runs at right angles as both twist inward on the shared axis.
+          const phase=(wave+clamp((1550-gap)/850))*Math.PI/2;
+          const across=width*side*Math.cos(phase);
+          goal[0]-=call.uz*across;goal[1]+=width*side*Math.sin(phase);goal[2]+=call.ux*across;
+          return {goal:this.avoidField(s,goal),mode:'FLANK',target:mark.id,boost:wave?1.12:1.22,
+            manoeuvre:'converge',tactic:'web',wave,wide:true,breakSide:side,
+            reason:'Weaving an escort screen around the shared approach'};
+        }
         goal[0]-=call.uz*width*side;goal[1]+=width*call.rise*(wave?1:-.55);goal[2]+=call.ux*width*side;
         return {goal:this.avoidField(s,goal),mode:spread?'FLANK':'ATTACK',target:mark.id,boost:pass?.boost||(wave?1.1:1.22),
           manoeuvre:'converge',tactic:pass?.tactic,wave,wide:spread,breakSide:side,

@@ -189,7 +189,21 @@ or [the Affront hunt the Culture over Kitefall](https://johnbr0phy.github.io/orb
 lets you rotate each hull. Ship sizes, names and the battle sites Kitefall
 and Hunting Weather are game inventions or adaptations.
 
-Each of the 26 fleets has a homeworld with its own sun, atmosphere and cities.
+[Watch the Vogon Constructor Fleet meet the Panspecific Galactic Culture](https://johnbr0phy.github.io/orbital-yard/armada-war-tribute-new.html?battle=42,24,26,27,-1,-1,26).
+In Ship Study, compare the yellow and graphite machinery of the
+[Vogon flagship *Notice of Intent to Demolish*](https://johnbr0phy.github.io/orbital-yard/tribute-new-models.html?fleet=26&class=hero)
+with the billowing silk and pearl core of the
+[Panspecific flagship *A Thread Between Worlds*](https://johnbr0phy.github.io/orbital-yard/tribute-new-models.html?fleet=27&class=hero&motion=1).
+The two fleets draw on Douglas Adams’s *The Hitchhiker’s Guide to the Galaxy*
+and Adrian Tchaikovsky’s *Children of Time* series. Each has seven original
+ship classes. Choose a class under **Ship** and use **Next hull** to compare
+ships of the same class. Use **Preview flowing silk** to see each web draw
+in around its keel, then unfold. The player’s design reference guided the
+silhouette. [Neil Richards’ web ship interior](https://www.artstation.com/artwork/ELRD9v)
+and [Stepan Polivanov’s solar sails](https://www.artstation.com/artwork/3qRrog)
+informed the filaments and the way light picks out creases in the surface.
+
+Each of the 28 fleets has a homeworld with its own sun, atmosphere and cities.
 Battles take place in low orbit. Planetary artillery can fire into the fight.
 The outcome of a war leaves saved galaxy ownership unchanged. For the original
 galaxy design, see [UNIVERSE-NEW.md](UNIVERSE-NEW.md).

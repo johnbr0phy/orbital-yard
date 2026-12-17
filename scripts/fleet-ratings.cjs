@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Fleet strength ratings for the picker's odds bar.
    Runs the real headless battle (tests/tribute-new/headless-battle.cjs) for
-   every pairing of the 26 fleets (sides alternate by pairing), at a small fixed
+   every pairing of the 28 fleets (sides alternate by pairing), at a small fixed
    size and seed, then fits Bradley-Terry ratings on an Elo scale.
    A battle still undecided at the time limit counts as a partial win by
    remaining strength share.
@@ -9,9 +9,10 @@
    node scripts/fleet-ratings.cjs [--size 24] [--seconds 150] [--shard 0/3] > part.json
    node scripts/fleet-ratings.cjs --merge part0.json part1.json ... > ratings.json
 
-   --extend runs the 72 pairings involving fleets 23–25 with the published
-   benchmark settings (20 ships per side, 100 seconds). Keep the first 23
+   --extend runs the 53 pairings involving fleets 26–27 at the published
+   benchmark settings (20 ships per side, 100 seconds). Keep the first 26
    ratings fixed when merging. The usual --shard option also works here.
+   Use --extend-banks instead to reproduce the 23-to-26 fleet extension.
 
    node scripts/fleet-ratings.cjs --extend > new-pairs.json
    node scripts/fleet-ratings.cjs --extend --merge new-pairs.json > ratings.json
@@ -19,12 +20,14 @@
    The picker uses these results as an estimate at one small fleet size. */
 const fs = require('node:fs');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-const N = 26, originalCount = 23;
-const extend = process.argv.includes('--extend');
+const banks = process.argv.includes('--extend-banks');
+const N = banks ? 26 : require('./motion-scenes.cjs').FLEETS.length;
+const originalCount = banks ? 23 : 26;
+const extend = banks || process.argv.includes('--extend');
 const published = extend ? require('../bench/ratings/ratings.json') : null;
 const fixed = extend ? published.elo.slice(0, originalCount) : [];
 if (extend && (fixed.length !== originalCount || !fixed.every(Number.isFinite))) {
-  throw Error('Expected 23 published fleet ratings');
+  throw Error('Expected ' + originalCount + ' published fleet ratings');
 }
 const pairs = [];
 // One battle per pairing. Keep side assignment and seed independent of sharding.
@@ -49,9 +52,11 @@ function merge(files) {
     }
     if (pending.size) throw Error('Missing ' + pending.size + ' pairings');
   }
-  // The archived 23-fleet shards predate the published rebalance.
-  // They can be analysed separately without assigning ratings to absent fleets.
-  const n = !extend && games.every(g => g.a < originalCount && g.b < originalCount) ? originalCount : N;
+  // Archived shards may predate either extension. Never fit a rating for
+  // a fleet that did not play, or publish an incomplete new extension.
+  const n = extend ? N : 1 + Math.max(...games.flatMap(g => [g.a, g.b]));
+  const played = new Set(games.flatMap(g => [g.a, g.b]));
+  if (n > N || played.size !== n || Math.min(...played) !== 0) throw Error('Missing or invalid fleet indices');
   // Bradley-Terry by minorization-maximisation, then log-scale to Elo points.
   const w = Array(n).fill(0), strength = Array(n).fill(1);
   fixed.forEach((rating, i) => { strength[i] = 10 ** ((rating - 1500) / 400); });
@@ -68,11 +73,11 @@ function merge(files) {
     for (let i = fixed.length; i < n; i++) strength[i] = next[i] / mean;
   }
   const elo = strength.map((s, i) => fixed[i] ?? Math.round(1500 + 400 * Math.log10(s)));
-  return {size: games[0]?.size, seconds: games[0]?.seconds, games: games.length, elo};
+  return {size: games[0]?.size, seconds: games[0]?.seconds, games: games.length + fixed.length * (fixed.length - 1) / 2, elo};
 }
 
 if (process.argv.includes('--merge')) {
-  const files = process.argv.slice(process.argv.indexOf('--merge') + 1).filter(f => f !== '--extend');
+  const files = process.argv.slice(process.argv.indexOf('--merge') + 1).filter(f => f !== '--extend' && f !== '--extend-banks');
   console.log(JSON.stringify(merge(files)));
   process.exit(0);
 }

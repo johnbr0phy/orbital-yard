@@ -41,6 +41,56 @@ test('two pairs converge on one mark, hold their sides through a crossing, then 
   assert.ok(!minds.fireable(flight[0],foe,4));
 });
 
+test('Vogon constructors pace the demolition line while both bridges can see the same ship',()=>{
+  const {minds,flight,foe}=scene(2,26);
+  const [rear,front]=flight,ships=[...flight,foe];
+  for(const s of ships)Object.assign(s,{slen:380,hulls:10,spd:40,spdMax:60,squad:-1});
+  rear.z=-330;front.z=330;front.x=300;foe.x=2700;
+  for(const s of flight)s.artilleryRange=3300;
+  const advance=now=>{
+    minds.index(ships,now,[]);
+    for(const s of flight)minds.scan(s,now);
+    return flight.map(s=>minds.destination(s,now,true));
+  };
+  const [catchUp,easeOff]=advance(1);
+  assert.ok(catchUp.boost>easeOff.boost);
+  assert.ok(catchUp.goal[0]>rear.x&&easeOff.goal[0]>front.x);
+  assert.ok(Math.abs((catchUp.goal[2]-rear.z)-(easeOff.goal[2]-front.z))<1e-6);
+  front.artilleryRange=0;
+  assert.ok(advance(2).every(p=>!p.reason.includes('demolition line')));
+});
+
+test('Vogon tugs advance abreast against a capital and cut across traffic when flying alone',()=>{
+  const group=scene(4,26);
+  Object.assign(group.foe,{hulls:10,slen:300});
+  assert.ok(group.update(1).every(p=>p.manoeuvre==='advance'));
+  assert.equal(group.q.fm.shape,'line abreast');
+  const {foe,update}=scene(1,26);
+  foe.vz=65;foe.vy=-10;
+  const [pass]=update(1);
+  assert.equal(pass.tactic,'sweep');
+  assert.ok(pass.goal[2]>foe.z&&pass.goal[1]<foe.y);
+  foe.x=250;
+  assert.ok(!update(2)[0].wide,'the tug releases for its close pass');
+});
+
+test('Panspecific escorts weave two perpendicular pairs and close the web at short range',()=>{
+  const {foe,update}=scene(4,27);
+  const opening=update(1);
+  assert.ok(opening.every(p=>p.tactic==='web'&&p.wide&&p.target===foe.id));
+  assert.deepEqual(opening.map(p=>p.wave),[0,0,1,1]);
+  const [[,ay,az],[,by,bz],[,cy,cz],[,dy,dz]]=opening.map(p=>p.goal);
+  assert.ok(ay*by<0&&az*bz<0&&cy*dy<0&&cz*dz<0);
+  assert.ok(Math.abs(ay*cy+az*cz)<.05*Math.hypot(ay,az)*Math.hypot(cy,cz));
+  foe.x=750;
+  const turn=update(2);
+  assert.ok(Math.abs(az)>Math.abs(ay)&&Math.abs(turn[0].goal[2])<Math.abs(turn[0].goal[1]));
+  foe.x=400;
+  assert.ok(update(3).every(p=>!p.wide&&p.mode==='ATTACK'));
+  foe.cloaked=true;
+  assert.ok(update(4).every(p=>!p.manoeuvre));
+});
+
 test('a shared order cannot give a blind wing a sighting or draw from a pilot stream',()=>{
   const {minds,flight,foe,q,update}=scene(2);
   update(1);

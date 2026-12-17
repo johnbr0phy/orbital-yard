@@ -310,16 +310,16 @@ function pack(mesh){
  return data;
 }
 
-const suitsPilot=p=>![1,2,4,8,17,21,23,24,25].includes(p.race);
+const suitsPilot=p=>![1,2,4,8,17,21,23,24,25,26,27].includes(p.race);
 // Choose flight gear from the posting as well as the crew's fleet.
 // The same ship always gets the same face in the card, cockpit and results.
 const bridgeSpecies=[7,11,12,15];
-const hasFace=p=>!!root.PilotFace&&([3,6,9,10,14,18,19].includes(p.race)||
+const hasFace=p=>!!root.PilotFace&&((p.race===27&&p.species==='Human')||[3,6,9,10,14,18,19].includes(p.race)||
   (p.bridgeDuty!==false&&bridgeSpecies.includes(p.race)));
 function buildPilot(p){
  if(!suitsPilot(p)){
    const all=root.PilotXeno(p);
-   return {head:all.filter(f=>f.joint==='head'),body:all.filter(f=>f.joint==='body')};
+   return {head:hasFace(p)?root.PilotFace(p):all.filter(f=>f.joint==='head'),body:all.filter(f=>f.joint==='body')};
  }
  const open=hasFace(p);
  const base=open?root.PilotFace(p):root.PilotHelmet(p);

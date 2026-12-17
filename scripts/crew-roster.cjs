@@ -11,7 +11,7 @@ const fs=require('node:fs'),path=require('node:path');
     const data=await page.evaluate(()=>{
       const atlas=document.createElement('canvas'),c=document.createElement('canvas');
       const tile=document.createElement('canvas'),pilots=document.querySelectorAll('.pilot');
-      if(pilots.length!==26)throw Error('Missing fleet portraits');
+      if(pilots.length!==28)throw Error('Missing fleet portraits');
       atlas.width=4*260;atlas.height=Math.ceil(pilots.length/4)*150;
       const ctx=atlas.getContext('2d');
       ctx.imageSmoothingQuality='high';

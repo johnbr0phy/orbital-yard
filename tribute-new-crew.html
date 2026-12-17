@@ -53,7 +53,7 @@ button:hover,select:hover,input:hover{border-color:var(--amber)}
 #roster{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;scroll-margin-top:12px}
 .pilot{display:block;overflow:hidden;text-align:left;padding:0;background:#0c1928;border-color:#33475c;border-radius:8px}
 .pilot b{display:block;padding:7px;font-size:clamp(12px,1vw,13px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:600}
-.pilot i{display:block;aspect-ratio:26/15;background:url(assets/tribute/roster.webp?v=banks-1) no-repeat;background-size:400% var(--sheet-height)}
+.pilot i{display:block;aspect-ratio:26/15;background:url(assets/tribute/roster.webp?v=novel-fleets-1) no-repeat;background-size:400% var(--sheet-height)}
 .pilot[aria-pressed=true]{border-color:var(--amber);background:var(--amber);color:#101725;box-shadow:0 0 0 1px var(--amber)}
 .index{color:var(--amber);display:flex;align-items:center;gap:8px;text-decoration:none}
 .index svg{display:none}
@@ -86,7 +86,7 @@ button:hover,select:hover,input:hover{border-color:var(--amber)}
 <main>
 <header><div class="brand"><img src="assets/tribute/orbit.svg" alt="" width="40" height="34">Orbital Yard</div>
 <a href="armada-war-tribute-new.html">Back to battle <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 17 17 3M4 3h13v13"/></svg></a></header>
-<div class="namebar"><h1>Crew roster</h1><a class="index" href="#roster">26 fleets <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 2v15m-7-7 7 7 7-7"/></svg></a></div>
+<div class="namebar"><h1>Crew roster</h1><a class="index" href="#roster">28 fleets <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 2v15m-7-7 7 7 7-7"/></svg></a></div>
 <div class="columns">
 <section class="selected" aria-label="Selected crew">
 <div class="screen">
@@ -105,15 +105,15 @@ Follow in battle</a>
 <nav id="roster" aria-label="Fleet portraits"></nav>
 </div>
 </main>
-<script src="armada-crew-new.js?v=banks-1"></script>
+<script src="armada-crew-new.js?v=novel-fleets-1"></script>
 <script src="assets/tribute/faces.js?v=banks-1"></script>
 <script src="assets/tribute/officers.js?v=banks-1"></script>
 <script src="assets/tribute/helmet.js?v=banks-1"></script>
 <script src="assets/tribute/suit.js?v=banks-1"></script>
 <script src="assets/tribute/headgear.js?v=banks-1"></script>
-<script src="assets/tribute/xeno.js?v=banks-1"></script>
-<script src="assets/tribute/canopy.js?v=banks-1"></script>
-<script src="assets/tribute/flightdeck.js?v=banks-1"></script>
+<script src="assets/tribute/xeno.js?v=novel-fleets-1"></script>
+<script src="assets/tribute/canopy.js?v=novel-fleets-1"></script>
+<script src="assets/tribute/flightdeck.js?v=novel-fleets-1"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id),canvas=$('portrait'),query=new URLSearchParams(location.search);
@@ -121,14 +121,14 @@ let pilot,flight=false,angle=0,drag=null,t=4,timer=0,impactAt=0;
 // Pick a representative pilot for each thumbnail. Entering an identity
 // manually still gives the same pilot as the corresponding ship in battle.
 const sample=r=>r===9?1169:42;
-const buttons=[],fleetCount=26,rows=Math.ceil(fleetCount/4);
+const buttons=[],fleetCount=28,rows=Math.ceil(fleetCount/4);
 $('roster').style.setProperty('--sheet-height',rows*100+'%');
 for(let r=0;r<fleetCount;r++){
   const p=ArmadaCrew.profile(sample(r),r);
   $('race').add(new Option(p.kind,r));
   const btn=document.createElement('button'),tile=document.createElement('i'),label=document.createElement('b');
   btn.className='pilot';btn.dataset.seed=sample(r);tile.style.backgroundPosition=(r%4*100/3)+'% '+Math.floor(r/4)*100/(rows-1)+'%';
-  label.textContent=p.kind;btn.append(tile,label);
+  label.textContent=r===26?"Vogons":r===27?"PGC":p.kind;btn.title=p.kind;btn.append(tile,label);
   btn.onclick=e=>{
     $('race').value=r;$('seed').value=sample(r);flight=false;selectPilot();
     const bottom=$('follow').getBoundingClientRect().bottom;
@@ -147,10 +147,10 @@ function paint(){
 function selectPilot(){
   const r=Number($('race').value),seed=Number($('seed').value)>>>0;
   $('seed').value=seed;angle=0;
-  const canSwitch=[7,11,12,15,23].includes(r);
+  const canSwitch=[7,11,12,15,23,26,27].includes(r);
   if(!canSwitch)flight=false;
   pilot=ArmadaCrew.profile(seed,r,'',!flight);
-  $('duty').hidden=!canSwitch;$('duty').textContent=r===23?(flight?'Ship Mind':'Flight drone'):(flight?'Bridge gear':'Flight gear');
+  $('duty').hidden=!canSwitch;$('duty').textContent=r===23?(flight?'Ship Mind':'Flight drone'):r>=26?(flight?'Bridge duty':'Flight duty'):(flight?'Bridge gear':'Flight gear');
   $('duty').setAttribute('aria-pressed',String(flight));
   $('name').textContent=pilot.role+' '+pilot.name;
   $('identity').textContent=pilot.kind+(pilot.species===pilot.kind?'':' · '+pilot.species);

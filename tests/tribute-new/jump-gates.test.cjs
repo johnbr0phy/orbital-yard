@@ -32,8 +32,8 @@ test('a jump opens ahead of time, stays fixed in 3D as its hull banks, and disap
   assert.ok(b.run('JSON.stringify(uploads[1])===JSON.stringify(uploads[2])'));
 });
 
-test('jump, rift and conduit arrivals and departures have independent geometry and no screen-space vortex',()=>{
-  for(const [race,kind] of [[7,1],[9,1],[8,2],[12,3],[17,4],[21,2],[24,1],[25,2]]){
+test('jump, rift, conduit and web crossings have independent geometry in both directions',()=>{
+  for(const [race,kind] of [[7,1],[9,1],[8,2],[12,3],[17,4],[21,2],[24,1],[25,2],[27,5]]){
     const b=view();
     const info=b.run(`(()=>{
       hull.race=${race};hull.arr=true;arrivalEffect(hull,1);drawJumpGates(1.1,[]);
@@ -42,6 +42,17 @@ test('jump, rift and conduit arrivals and departures have independent geometry a
     })()`);
     assert.deepEqual([...info],[kind,-kind,0,true]);
   }
+});
+
+test('Vogon hyperspace uses the same amber on the shock front and both streaks',()=>{
+  const b=view({coarse:true});
+  b.run(`
+    hull.race=26;hull.arr=true;arrivalEffect(hull,1);drawHyperspace(1.1,[]);
+    departureEffect(hull,4,'jump');drawJumpGates(4.2,[]);
+  `);
+  assert.equal(b.run('draws.length'),1);
+  assert.ok(b.run('uploads[0].every(Number.isFinite)&&uploads[0][16]===1&&uploads[0][17]>.5&&uploads[0][18]<.1'));
+  assert.ok(b.run('streaks.length===2&&streaks.every(q=>q.col.every((c,i)=>Math.abs(c-uploads[0][16+i])<1e-5))'));
 });
 
 test('each First One keeps its own iris as flight resumes',()=>{

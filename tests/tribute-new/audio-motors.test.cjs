@@ -23,10 +23,10 @@ function bandPower(b,at,lo,hi){
  }
  return total;
 }
-test('all 26 fleets retain their own cached motor over a shared exhaust recording',()=>{
+test('all 28 fleets retain their own cached motor over a shared exhaust recording',()=>{
  const {a,ctx}=setup(16000),buffers=new Set();
  a.useSamples({'combat-thruster':ctx.createBuffer(1,32000,16000)});
- for(let fleet=0;fleet<26;fleet++){
+ for(let fleet=0;fleet<28;fleet++){
   const ship={fleet,id:fleet,cls:'f',len:14,x:0,y:0,z:-30,throttle:1};
   a.ships([ship]);a.update(1/30);ctx.currentTime+=1/30;
   const b=a._debug.EM.get('n'+fleet).buf;

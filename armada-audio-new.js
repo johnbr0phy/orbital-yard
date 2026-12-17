@@ -604,7 +604,12 @@
    22:{kinetic:{body:382,sweep:[930,2390,.011],width:.004,second:[.022,.69]}},
    23:{pulse:{sweep:[2750,1110,.005],width:.014,second:[.018,.47]}},
    24:{pulse:{duration:.234,body:153,sweep:[975,326,.022],decay:.054,second:[.064,.92]}},
-   25:{plasma:{body:206,sweep:[834,1920,.034],second:[.093,.69]}}
+   25:{plasma:{body:206,sweep:[834,1920,.034],second:[.093,.69]}},
+   // Two spaced clunks of the stamping press, then a pair of answering strings.
+   26:{kinetic:{duration:.259,body:129,sweep:[820,303,.024],decay:.059,second:[.093,.78]},
+       pulse:{duration:.237,body:143,sweep:[662,290,.022],second:[.087,.76]}},
+   27:{beam:{body:392,sweep:[658,1175,.039],second:[.051,.56]},
+       phaser:{body:523,sweep:[784,1568,.035],second:[.046,.52]}}
   };
   function dischargeBuffer(style,size,fleet,recording=null,take=0,physical=null,hero=false){
    const cls=num(size,20)>=180?'c':num(size,20)>=45?'m':'f';
@@ -1107,7 +1112,8 @@
    22:[739,1487,24,7,.12],
    // The Culture's glassy field, the Idirans' heavy march, and the
    // Affront's fluttering pressure bell have no dedicated engine takes.
-   23:[693,1740,49,1.2,.11], 24:[324,976,10,4.8,.56], 25:[577,1308,12,19,.51]
+   23:[693,1740,49,1.2,.11], 24:[324,976,10,4.8,.56], 25:[577,1308,12,19,.51],
+   26:[261,652,5,6.5,.59], 27:[587,1761,31,3.6,.22]
   };
   function motorVoice(sr,fleet,cls,pass=false){
    const fighter=cls==='f',howl=fighter&&fleet===5,turbine=fighter&&fleet===6;
@@ -1343,7 +1349,9 @@
    [358,1448,120,30,.83, .15], // Tesla
    [667,1669, 14, 8,.04,-.34], // Culture, a glassy major tenth
    [229, 917, 76,15,.72, .37], // Idirans, a descending double octave
-   [374, 991, 33, 5,.71,-.31]  // Affront, a wavering throat
+   [374, 991, 33, 5,.71,-.31], // Affront, a wavering throat
+   [146, 584, 56, 4,.87, .28], // Vogon, a slow geared grind
+   [523,1569, 12, 6,.11,-.16]  // PGC, a plucked octave and fifth
   ];
   let beamWave=null,builtBeamFrame=-1;
   function beamBuffer(fleet,raw,shape){
@@ -2316,7 +2324,7 @@
    const read=at=>{const p=at*inputRate,i=Math.floor(p);return i>=0&&i+1<source.length?source[i]+(source[i+1]-source[i])*(p-i):0;};
    const body=driveBand(sr,big?335:465,1.1),air=driveBand(sr,big?850:1690,1.15);
    const cls=big?'c':size>=50?'m':'f',color=motorVoice(sr,fleet,cls,true);
-   const howl=cls==='f'&&fleet===5,turbine=cls==='f'&&fleet===6,glide=fleet===10||fleet===7||fleet===23;
+   const howl=cls==='f'&&fleet===5,turbine=cls==='f'&&fleet===6,glide=fleet===10||fleet===7||fleet===23||fleet===27;
    const up=1-Math.exp(-2*Math.PI*(big?85:140)/sr);
    const sweep=(howl?.46:turbine?.32:big?.17:.25)*(.83+.24*rush);
    const pitch=rate/(big?.88:cls==='m'?.94:1.01),width=(big?.29:.15)*(1-.34*rush);

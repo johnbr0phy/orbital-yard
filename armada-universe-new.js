@@ -65,7 +65,9 @@
   {world:"Terafactory",star:"Coil",sun:[.7,.9,1],biome:"terra",R:9e5,light:[.35,.85,1],arch:A(0,[.56,.60,.64],1.4),capital:"Line One",cities:["Megapack Fields","Cell Works","Dojo","Stamping Hall","Supercharger Row","Launch Complex 4680"],pop:"11 million, 4 billion robots",blurb:"The whole night side is one charging light."},
   {world:"Kitefall",star:"Afterthought",sun:[.82,1,.98],biome:"ocean",R:1.18e6,light:[.32,1,.93],arch:A(0,[.67,.81,.81],1.3,.28),capital:"The Open Quay",cities:["Contact House","Six Quiet Islands","Landing Optional","Pearl Strand","Distant Choir"],pop:"18 million guests",blurb:"Contact chose this sea for a rendezvous. The first ship arrived early and built a beach."},
   {world:"Idir",star:"The Witness",sun:[1,.67,.48],biome:"desert",R:1.55e6,light:[1,.38,.15],arch:A(2,[.50,.27,.14],1.7),capital:"Hall of the Vow",cities:["Ember Court","Three Gates","The Bronze March","The First Vault","Sunward Citadel"],pop:"6 billion",blurb:"Three roads climb from the parade ground to the temple. Every column marches up in silence."},
-  {world:"Hunting Weather",star:"Bellow",sun:[.86,.72,1],biome:"storm",R:8e5,light:[.73,1,.22],arch:A(4,[.39,.21,.53],1.5,.3),capital:"The Grand Blind",cities:["Trophy Hall","Long Whistle","Cloud Kennels","The Last Fence","Gale Moor"],pop:"73 million hunters",blurb:"The Affront keep lodges on the storm peaks. A change of wind starts the hunt.",extras:[{name:"The Preserve",biome:"gasBlue",R:7e6,d:2.8e7,az:1.8,el:.32}]}
+  {world:"Hunting Weather",star:"Bellow",sun:[.86,.72,1],biome:"storm",R:8e5,light:[.73,1,.22],arch:A(4,[.39,.21,.53],1.5,.3),capital:"The Grand Blind",cities:["Trophy Hall","Long Whistle","Cloud Kennels","The Last Fence","Gale Moor"],pop:"73 million hunters",blurb:"The Affront keep lodges on the storm peaks. A change of wind starts the hunt.",extras:[{name:"The Preserve",biome:"gasBlue",R:7e6,d:2.8e7,az:1.8,el:.32}]},
+  {world:"Vogsphere",star:"Vogsol",sun:[1,.83,.52],biome:"forge",R:1.12e6,light:[1,.76,.09],arch:A(3,[.42,.34,.18],1.15,0,.68),capital:"Central Works",cities:["Planning Annex","Notice Hall","Bypass Junction","Public Enquiries","The Outer Queue","Archive B"],pop:"8 billion applicants",blurb:"The queue for a demolition permit circles the equator. The queue itself was cleared for demolition last Tuesday."},
+  {world:"Kern's World",star:"The Weaver",sun:[.93,.97,1],biome:"jungle",R:1.04e6,light:[.15,.88,1],arch:A(4,[.74,.76,.72],1.3,.27),capital:"Great Nest",cities:["Tidal Exchange","Silk Harbour","The Listening Grove","Paired Roosts","Sky Loom","Low Water"],pop:"A thousand linked communities",blurb:"At high tide the harbour web dips into the sea. A single question travels up the strands in colour, vibration, speech and song."}
  ];
  /* The planet shader's continent noise, ported: the same hash on the same
     lattice, so "is this land?" has one answer on the CPU and on the GPU.
@@ -78,7 +80,7 @@
  function continent(dir,seed){let x=dir[0]*1.7+seed,y=dir[1]*1.7+seed,z=dir[2]*1.7+seed,s=0,a=.5;for(let i=0;i<5;i++){s+=a*noise3(x,y,z);x=x*2.03+17.1;y=y*2.03+9.2;z=z*2.03+3.3;a*=.5;}return s;}
  const dry=(dir,seed,level)=>continent(dir,seed)*.84-level;
  /* Fleets that share a sky sit together along two spiral arms. */
- const ARM_ORDER=[5,6,10,11,18,19,12,9,7,8,17,14,15,16,13,20,21,22,0,1,2,3,4,23,24,25];
+ const ARM_ORDER=[5,6,10,11,18,19,12,9,7,8,17,14,15,16,13,20,21,22,0,1,2,3,4,23,24,25,26,27];
  const SPAN=6.2e10;            // galaxy radius
  function tangent(dir){const ref=Math.abs(dir[1])>.9?[1,0,0]:[0,1,0],e=norm(cross(ref,dir));return [e,cross(dir,e)];}
 

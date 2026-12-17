@@ -11,7 +11,8 @@
    reaches `pick`, returning the ids of the ships the scene is about (the
    camera follows their centroid, the plots highlight them). */
 const FLEETS = ['Yard', 'Shoal', 'Lattice', 'Drift', 'Choir', 'Empire', 'Rebels', 'Minbari', 'Shadows', 'EarthForce', 'Federation', 'Klingons',
-  'Borg', 'Mondoshawan', 'USCM', 'Engineers', 'Yautja', 'First Ones', 'Romulans', 'Dominion', 'Space Marines', 'Tyranids', 'Tesla'];
+  'Borg', 'Mondoshawan', 'USCM', 'Engineers', 'Yautja', 'First Ones', 'Romulans', 'Dominion', 'Space Marines', 'Tyranids', 'Tesla',
+  'The Culture', 'Idiran Empire', 'The Affront', 'Vogon Constructor Fleet', 'Panspecific Galactic Culture'];
 
 // Page-side helpers for focus expressions.
 const FOCUS = {
@@ -58,9 +59,10 @@ const allScenes = [scenes[0], ...gunboatScenes, ...scenes.slice(1)];
 
 /* The fleet sweep: every fleet in a measured war, twice (two seeds), so a
    classifier can be trained on one seed's wars and scored on the other's.
-   12 pairings (fleet-balance.cjs runs 9) cover all 23 fleets. */
+   An odd fleet count pairs the last fleet with the Yard. */
 function sweep() {
-  const pairs = []; for (let r = 0; r < 22; r += 2) pairs.push([r, r + 1]); pairs.push([22, 0]);
+  const pairs = [];
+  for (let r = 0; r < FLEETS.length; r += 2) pairs.push([r, (r + 1) % FLEETS.length]);
   const out = [];
   for (const seed of [20260905, 20260929]) for (const [a, b] of pairs) out.push({id: `sweep-${a}v${b}-${seed % 100}`, name: `${FLEETS[a]} v ${FLEETS[b]}`, matchup: [a, b], seed: seed + a, size: 48, seconds: 150, fold: seed % 100, sweep: true});
   return out;

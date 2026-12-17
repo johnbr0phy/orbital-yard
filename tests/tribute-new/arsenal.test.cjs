@@ -24,14 +24,14 @@ function scene(race=9,distance=3400){
   return b;
 }
 
-test('all 26 fleets carry layered class loadouts, with distinct payload families',()=>{
+test('all 28 fleets carry layered class loadouts, with distinct payload families',()=>{
   const b=scene();
   const rows=JSON.parse(b.run(`JSON.stringify(RACE_DEFS.map((r,race)=>{
     const s={...gun,race,arsenal:null,weaponHardware:null};const a=equipArsenal(s);
     return {race,primary:a.primary.kind,secondary:a.secondary.kind,artillery:a.artillery?.kind,
       reach:s.artilleryRange,role:s.weaponRole};
   }))`));
-  assert.equal(rows.length,26);
+  assert.equal(rows.length,28);
   assert.ok(rows.every(r=>r.primary&&r.secondary));
   assert.ok(new Set(rows.map(r=>r.secondary)).size>=8,'fleets need different mechanics, not only different bolt colours');
   assert.ok(rows.filter(r=>r.race!==17).every(r=>r.role==='artillery'&&r.reach>=3600));
@@ -143,7 +143,7 @@ test('capital deaths have distinct reactor signatures, directed vents, and delay
 
 test('every fleet has a distinct signature and flag transfer changes cadence without resetting reload',()=>{
   const b=scene(10,900);
-  assert.equal(b.run('new Set(FLEET_SIGNATURES.map(row=>row[0])).size'),26);
+  assert.equal(b.run('new Set(FLEET_SIGNATURES.map(row=>row[0])).size'),28);
   b.run('battleAI.story={sides:[{flag:0},{flag:1}]};gun.secondaryAt=0;layeredFire(gun,4);var ready=gun.secondaryAt;');
   assert.ok(b.run('gun.arsenal.signature.flagship&&missiles.length===3&&missiles.every(m=>m.style==="salvo")'));
   b.run('battleAI.story.sides[0].flag=99;layeredFire(gun,4.1);');

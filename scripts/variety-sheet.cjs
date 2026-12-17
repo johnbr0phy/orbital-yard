@@ -10,6 +10,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const L = require('./variety-lib.cjs');
+// Keep the historical benchmark labels and filenames for the original fleets.
+const names = L.NAMES.concat(require('./motion-scenes.cjs').FLEETS.slice(L.NAMES.length));
 const {Canvas, drawMesh, text} = require('./variety-raster.cjs');
 
 const args = process.argv.slice(2);
@@ -55,7 +57,7 @@ function main() {
   const label = opt('label', 'after');
   const out = path.resolve(opt('out', path.join(__dirname, '../design/tribute-new/review/variety', label)));
   fs.mkdirSync(out, {recursive: true});
-  const fleets = opt('fleets') ? opt('fleets').split(',').map(Number) : L.NAMES.map((_, i) => i);
+  const fleets = opt('fleets') ? opt('fleets').split(',').map(Number) : names.slice(0,F.page.run('RACE_DEFS.length')).map((_, i) => i);
   for (const race of fleets) {
     const jobs = F.muster(race, 101, 600), rows = [];
     const bands = race === 17 ? [null] : [0, 1, 2];
@@ -66,8 +68,8 @@ function main() {
       const hulls = pick.map(j => { const {out} = F.forge(j); return {mesh: {v: Array.from(out.mesh.v), i: Array.from(out.mesh.i)}, klass: out.meta.klass, length: out.meta.length}; });
       rows.push({label: band == null ? 'ANCIENTS' : L.BANDS[band], hulls});
     }
-    const file = path.join(out, `${race}-${L.NAMES[race].toLowerCase().replace(/\s+/g, '-')}.png`);
-    fs.writeFileSync(file, sheetRows(rows, `${L.NAMES[race]} - ${label}`).png());
+    const file = path.join(out, `${race}-${names[race].toLowerCase().replace(/\s+/g, '-')}.png`);
+    fs.writeFileSync(file, sheetRows(rows, `${names[race]} - ${label}`).png());
     console.log(file);
   }
 }

@@ -10,7 +10,7 @@ test('startup offers Curate War without forging a background battle',()=>{
  b.elements.get('menuCurate').dispatch('click');
  assert.ok(b.elements.get('pick').classList.contains('on'));assert.equal(b.elements.get('warMenu').hidden,true);
  const fleets=Array.from(b.run('RACE_DEFS.map(r=>r.name)'));
- assert.equal(fleets.length,26);
+ assert.equal(fleets.length,28);
  for(const [id,start] of [['pickA',1],['pickB',1],['allyA',2],['allyB',2]]){
    assert.deepEqual(Array.from(b.elements.get(id).children).slice(start).map(o=>o.textContent),fleets,id);
  }

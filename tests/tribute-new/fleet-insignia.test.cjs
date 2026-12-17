@@ -46,6 +46,8 @@ test('badge selection uses the native fleet and ally choices and closes only the
     assert.equal(book.open,false);
     assert.ok(get('pick').classList.contains('on'));
   }
+  choose(0,false,26);choose(1,false,27);
+  assert.deepEqual(Array.from(b.run('pickMain')),[26,27]);
   choose(0,false,5);choose(1,false,18);
   choose(0,true,24);choose(1,true,-1);
   assert.deepEqual(Array.from(b.run('pickMain')),[5,18]);

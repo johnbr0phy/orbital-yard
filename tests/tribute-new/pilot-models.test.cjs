@@ -56,7 +56,7 @@ function command(race) {
 const officers = [7, 11, 12, 15];
 test('all fleets have finite, distinct head and uniform or body geometry', () => {
   const heads = new Map(), bodies = new Map();
-  for (let race = 0; race < 26; race++) {
+  for (let race = 0; race < 28; race++) {
     const {kind, head, body} = command(race);
     assert.ok(!heads.has(head.shape), kind + ' duplicates the head of ' + heads.get(head.shape));
     assert.ok(!bodies.has(body.shape), kind + ' duplicates the body of ' + bodies.get(body.shape));
@@ -64,6 +64,26 @@ test('all fleets have finite, distinct head and uniform or body geometry', () =>
     bodies.set(body.shape, kind);
     assert.ok(!body.upper && !body.lower && !body.brow && !body.mouth, kind + ' body moves with expression');
   }
+});
+
+test('PGC delegates have four distinct heads and share a flight collar', () => {
+  const heads = new Set(), collars = new Set(), species = new Set();
+  for (let seed = 0; seed < 80; seed++) {
+    const p = crew.profile(seed, 27);
+    if (species.has(p.species)) continue;
+    species.add(p.species);
+    const {head, body} = buildPilot(p);
+    const model = inspect(head, p.species);
+    heads.add(model.shape);
+    // The Portiid legs and octopus arms also move with the torso.
+    inspect(body, p.species);
+    collars.add(inspect(body.filter(f => f.col === p.color || f.col === '#f1e7cf'), 'collar').shape);
+    if (p.species === 'Human') assert.ok(model.gaze && model.mouth && model.brow);
+    assert.equal(crew.profile(seed, 27, '', false).species, p.species);
+  }
+  assert.deepEqual(species, new Set(['Portiid', 'Human', 'Corvid', 'Octopus']));
+  assert.equal(heads.size, 4);
+  assert.equal(collars.size, 1);
 });
 
 test('open faces carry both blink directions, gaze, brow and mouth expression channels', () => {
@@ -75,7 +95,7 @@ test('open faces carry both blink directions, gaze, brow and mouth expression ch
 
 test('the same seed reproduces the pilot while another seed changes physical features', () => {
   // Sample a helmet, a face and several nonhuman crews.
-  for (const race of [0, 1, 9, 23, 24, 25]) {
+  for (const race of [0, 1, 9, 23, 24, 25, 26, 27]) {
     const build = seed => buildPilot(crew.profile(seed, race));
     const first = command(race), again = build(42);
     for (const joint of ['head', 'body']) {

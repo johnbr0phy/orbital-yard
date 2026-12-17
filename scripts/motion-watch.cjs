@@ -86,7 +86,7 @@ for (const s of scenes) {
   </div></details></section>\n`;
 }
 const whole = ['reversals.png', 'cohesion.png', 'signature-fighter.png', 'signature-frigate.png'];
-html += `<h2>The whole run set</h2><p class="m">All scenes and the 24-war sweep over all 23 fleets.</p>`;
+html += `<h2>The whole run set</h2><p class="m">All recorded scenes and fleet matchups.</p>`;
 for (const w of whole) { const b = plot(before, w), a = plot(after, w); if (!b && !a) continue; html += `<div class="pair"><figure>${b ? `<img loading="lazy" src="${b}" alt="${w} before">` : ''}<figcaption>before: ${w}</figcaption></figure><figure>${a ? `<img loading="lazy" src="${a}" alt="${w} after">` : ''}<figcaption>after: ${w}</figcaption></figure></div>`; }
 html += `</body></html>\n`;
 fs.writeFileSync(path.join(out, 'index.html'), html);

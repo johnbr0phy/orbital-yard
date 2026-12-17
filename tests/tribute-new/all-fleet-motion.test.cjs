@@ -5,7 +5,9 @@ const three = require('../three/engine-harness.cjs');
 const {FLEETS} = require('../../scripts/motion-scenes.cjs');
 
 for (const [renderer, harness] of [['native', native], ['Three', three]]) {
-  for (let race = 0; race < FLEETS.length; race++) {
+  const count=harness.loadBattle().run('RACE_DEFS.length');
+  assert.ok(count<=FLEETS.length);
+  for (let race = 0; race < count; race++) {
     test(`${renderer}: ${FLEETS[race]} capitals close a distant approach without changing combat engines`, () => {
       const b = harness.loadBattle();b.start(race, race === 5 ? 6 : 5, 42, 12);
       const result = b.run(`(()=>{

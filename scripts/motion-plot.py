@@ -25,7 +25,8 @@ import matplotlib.pyplot as plt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FLEETS = ['Yard', 'Shoal', 'Lattice', 'Drift', 'Choir', 'Empire', 'Rebels', 'Minbari', 'Shadows', 'EarthForce', 'Federation', 'Klingons',
-          'Borg', 'Mondoshawan', 'USCM', 'Engineers', 'Yautja', 'First Ones', 'Romulans', 'Dominion', 'Space Marines', 'Tyranids', 'Tesla']
+          'Borg', 'Mondoshawan', 'USCM', 'Engineers', 'Yautja', 'First Ones', 'Romulans', 'Dominion', 'Space Marines', 'Tyranids', 'Tesla',
+          'The Culture', 'Idiran Empire', 'The Affront', 'Vogon Constructor Fleet', 'Panspecific Galactic Culture']
 SERIES = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7', '#e34948']
 INK, INK2, MUTED, SURFACE, GRID = '#0b0b0b', '#52514e', '#9a9994', '#fcfcfb', '#e6e5e0'
 FLYING, CONTACT = 1, 2
