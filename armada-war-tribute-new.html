@@ -909,7 +909,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="assets/tribute/orbital-strike.js?v=4"></script>
 <script src="assets/tribute/orbital-light.js?v=2"></script>
 <script src="assets/tribute/flightdeck.js?v=ride-1"></script>
-<script src="armada-battle-ai-new.js?v=capital-courses-1"></script>
+<script src="armada-battle-ai-new.js?v=federation-formation-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
 <script src="armada-post-new.js?v=drive-heat-1"></script>
 <script src="armada-broadcast-new.js?v=phone-pace-1"></script>
@@ -17277,7 +17277,12 @@ function trafficPilot(s,now){
   const crown=fightsAsCrown(s),vel=trafficVelocity(s),horizon=crown?16:5,start=[s.x,s.y,s.z],end=V.add(start,V.mul(vel,horizon));
   const fighter=s.slen<60&&!s.gunboat&&!s.hulls;
   const canDodge=fighter&&!s.deckRun&&!s.breakaway&&!s.strafe&&s.id!==pilotId&&now>=(s.dodgeAfter||0);
-  const own=trafficBodies.get(s.id)||trafficBox(s,now),reach=own.radius+(canDodge?75:10);
+  // Starfleet's independent cruisers share search and escort destinations.
+  // Look one turning response ahead for overlapping tracks, using the same
+  // indexed sweep as hard collision avoidance. Squadron slots stay intact.
+  const buffer=s.race===10&&s.squad<0&&s.slen>=80?160:0;
+  const own=trafficBodies.get(s.id)||trafficBox(s,now),reach=own.radius+(canDodge?75:10+buffer);
+  let roomX=0,roomY=0,roomZ=0;
   let threat=null,soon=Infinity,crossing=null;
   let deck=null,nearest=410;
   const lo=[Math.min(start[0],end[0])-reach,Math.min(start[1],end[1])-reach,Math.min(start[2],end[2])-reach],hi=[Math.max(start[0],end[0])+reach,Math.max(start[1],end[1])+reach,Math.max(start[2],end[2])+reach];
@@ -17302,6 +17307,15 @@ function trafficPilot(s,now){
     const time=vv?Math.max(0,Math.min(horizon,-(dx*vx+dy*vy+dz*vz)/vv)):0;
     const px=dx+vx*time,py=dy+vy*time,pz=dz+vz*time,clearance=own.radius+other.radius+20;
     const miss2=px*px+py*py+pz*pz;
+    if(buffer&&t.side===s.side&&t.race===10&&t.slen>=80&&!t.debris&&miss2<(clearance+buffer)**2){
+      // Weight the gap three seconds from now, but steer away on the side
+      // we're already on. An opening gap releases both helms naturally.
+      const gap=Math.hypot(dx+vx*3,dy+vy*3,dz+vz*3);
+      if(gap<clearance+buffer){
+        const k=(1-gap/(clearance+buffer))/Math.max(1,Math.hypot(dx,dy,dz));
+        roomX+=dx*k;roomY+=dy*k;roomZ+=dz*k;
+      }
+    }
     if(canDodge&&!t.debris&&t.slen<95&&vv>145*145&&time>.18&&time<1.55&&
        miss2<(clearance+52)**2&&(!crossing||time<crossing.time))
       crossing={t,time,px,py,pz,vx,vy,vz};
@@ -17314,6 +17328,7 @@ function trafficPilot(s,now){
     if(hit&&entry<soon){soon=entry;threat=other;}
   }
   s.nearDeck=deck;
+  if(buffer||s.cruiserRoom)s.cruiserRoom=!threat&&(roomX||roomY||roomZ)?[roomX,roomY,roomZ]:null;
   if(crossing&&(!threat||threat.o===crossing.t||soon*horizon>crossing.time+1))crossingDodge(s,crossing,now);
   s.trafficHitAt=threat?now+soon*horizon:null;
   if(!threat){if(now>(s.trafficUntil||0))s.trafficGoal=null;return;}
@@ -18628,15 +18643,23 @@ function rankTheFleet(fleet,radii,plan){
   const crown=fleet.find(s=>s.hulls===50);
   if(!crown||specialMuster(crown.race))return;
   const hive=crown.race===21,bronze=crown.race===13,sign=crown.side?1:-1,heading=crown.side?Math.PI:0;
+  const federation=crown.race===10;
   const cy=Math.max(-300,Math.min(300,crown.y)),cz=Math.max(-350,Math.min(350,crown.z));
   const place=(s,depth,y,z,width)=>{
     const [astern,dy,dz]=openingStation(plan,y,z,width);
     s.x=sign*(depth+astern);s.y=cy+dy;s.z=cz+dz;s.yaw=heading;
-    if(s.stn)s.stn=[s.x,s.y,s.z];
+    if(s.stn||federation)s.stn=[s.x,s.y,s.z];
   };
   const line=fleet.filter(independentBerth);
+  // A large Federation formation has many broad saucers in the same rank.
+  // Reserve room for their first turns as well as the straight jump. The
+  // clearance remains in the lane map when the escort flights are placed.
+  const spread=federation?Math.min(1,Math.max(0,(line.length-20)/40)):0;
+  if(spread)for(const s of line){
+    radii.set(s,radii.get(s)+spread*Math.min(140,44+s.slen*.22));
+  }
   const berth=s=>radii.get(s);
-  const width=Math.max(3,Math.ceil(Math.sqrt(line.length*plan.aspect)));
+  const width=Math.max(3,Math.ceil(Math.sqrt(line.length*plan.aspect/(1+.5*spread))));
   if(bronze)line.sort((a,b)=>(b.hulls||+b.hero)-(a.hulls||+a.hero)||a.id-b.id);
   else line.sort((a,b)=>berth(b)-berth(a)||a.id-b.id);
   let ceiling=0,floor=0;
@@ -18659,7 +18682,11 @@ function rankTheFleet(fleet,radii,plan){
     rank.forEach((s,k)=>{
       const d=bronze?920+Math.min(400,row*150):
         (hive?950:890)+s.slen*.53+Math.min(290,row*110)+(s.hulls>=50?160:0);
-      place(s,d,y,offsets[k],Math.max(left,right));
+      // Offset neighbours fore and aft about the original station, so the
+      // wing still reaches the fight together. Adjacent ranks swap levels.
+      const step=spread*Math.min(270,115+s.slen*.32);
+      const depth=((k+row*2+2)%5-2)*step,lift=((k+row*2+1)%3-1)*step*.55;
+      place(s,d+depth,y+lift,offsets[k],Math.max(left,right));
     });
     i+=rank.length;
   }
@@ -26788,6 +26815,8 @@ function simStep(now,dt){
          smoothed over about a second and a half (a sensor refresh must not make it porpoise) */
       s.goalY=s.goalY==null||urgent?goal[1]:s.goalY+(goal[1]-s.goalY)*Math.min(1,dt/1.5);
       let dx=goal[0]-s.x,dy=s.goalY-s.y,dz=goal[2]-s.z;
+      if(s.cruiserRoom&&!urgent&&!debris&&!plan.slot&&!avoiding)
+        [dx,dy,dz]=battleAI.openCourse(s,dx,dy,dz);
       /* nosed into a rock: slide along its surface and away from it, never through it */
       let escape=!!s.breakaway;
       if(now<(s.rockUntil||0)&&s.rockN){

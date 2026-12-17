@@ -150,6 +150,7 @@
     index(ships, now, squads, locks) {
       this.ships=ships;this.now=now;this.squads=squads||[];this.locks=(locks||[]).filter(Boolean);
       if(now<this.nextIndex)return;
+      if(this.nextIndex<0)this.guardScreens=new WeakMap();
       this.nextIndex=now+.10;this.grid.clear();this.neighborhoods.clear();this.byId.clear();this.large=[];
       const sectors=[new Map(),new Map()];
       for(const s of ships){
@@ -552,20 +553,68 @@
       const run=Math.max(520,Math.min(2200,(s.spd||0)*18));
       const goal=[s.x+(dx*radial-dz*across)/d*run,y+a.vertical*Math.min(380,beam+155),
                   s.z+(dz*radial+dx*across)/d*run];
-      return a.leg={target:id,side,goal,review:now+.6,until:same?prior.until:now+14,
+      // Preserve the vertical separation of ships passing the same flank.
+      // A distant wing closes in height as it comes into broadside range.
+      if(s.race===10&&!pursue){
+        const height=480+.45*Math.max(0,d-berth);
+        goal[1]=y+clamp(s.y-y,-height,height);
+      }
+      const leg={target:id,side,goal,review:now+.6,until:same?prior.until:now+14,
         closing:Math.max(0,d-berth),boost:passing?1.13:1.32,
         reason:passing?(side>0?'Carrying the port broadside past the line':'Carrying the starboard broadside past the line'):
           gun?'Closing to a running bombardment':'Cutting across the enemy line'};
+      return a.leg=leg;
     }
-    // A guard covers one shoulder of the protected ship. Project its
-    // motion forward so the escort sails alongside once it reaches station.
-    screenStation(s,ally,threat){
+    federationCruiser(s){
+      return s.race===10&&(capital(s)||s.slen>=120||s.squad<0&&s.slen>=80);
+    }
+    // Six bearings in the plane across the threat. One diameter out, even
+    // adjacent bearings clear both hulls. Ordered escorts can take another
+    // rank. Extra volunteers stay on their own course instead of piling in.
+    screenBerth(s,ally,ux,uz,now,volunteer){
+      const screens=this.guardScreens??=new WeakMap();
+      let screen=screens.get(ally);
+      if(!screen)screens.set(ally,screen=new Map());
+      const prior=screen.get(s);
+      if(prior&&s.ai.berth===prior&&now-prior.at<2){
+        prior.at=now;return prior;
+      }
+      // A claim lives across brief changes in orders. Only a new arrival
+      // needs to check the local roster, never the entire side.
+      for(const [ship,b] of screen){
+        if(!alive(ship)||ship.routing||ship.ai?.berth!==b||now-b.at>=2)screen.delete(ship);
+      }
+      if(volunteer&&screen.size>=6)return null;
+      const edges=[0,0,0,0,0,0],r=radius(s)+55;
+      for(const b of screen.values())edges[b.ray]=Math.max(edges[b.ray],b.edge);
+      // Prefer the side the ship is already on, reducing crossing traffic.
+      const lateral=ux*(s.z-ally.z)-uz*(s.x-ally.x),height=s.y-ally.y;
+      let best=null,cost=Infinity;
+      for(let i=0;i<6;i++){
+        if(edges[i]&&screen.size<6)continue;
+        const reach=Math.max(2*r,edges[i]+r);
+        const across=Math.cos(i*Math.PI/3)*reach,up=Math.sin(i*Math.PI/3)*reach;
+        const d=(across-lateral)**2+(up-height)**2+edges[i]**2;
+        if(d<cost){cost=d;best={across,up,ray:i,edge:reach+r,at:now};}
+      }
+      screen.set(s,best);s.ai.berth=best;
+      return best;
+    }
+    // Project the protected ship's motion so the escort sails alongside.
+    screenStation(s,ally,threat,now=this.now,volunteer=false){
       const a=s.ai,dx=threat?threat.x-ally.x:(s.side?-1:1),dz=threat?threat.z-ally.z:0;
-      const n=Math.hypot(dx,dz)||1,berth=radius(ally)+radius(s)+260;
-      const x=ally.x+berth*(.8*dx-.6*dz*a.orbit)/n,z=ally.z+berth*(.8*dz+.6*dx*a.orbit)/n;
+      const n=Math.hypot(dx,dz),ux=n?dx/n:(s.side?-1:1),uz=n?dz/n:0;
+      const berth=radius(ally)+radius(s)+260;
+      let across=.6*berth*a.orbit,up=a.vertical*160,front=.8*berth;
+      if(this.federationCruiser(s)){
+        const b=this.screenBerth(s,ally,ux,uz,now,volunteer);
+        if(!b)return null;
+        across=b.across;up=b.up;front=Math.max(front,berth-200);
+      }
+      const x=ally.x+front*ux-across*uz,z=ally.z+front*uz+across*ux;
       const vx=ally.vx??Math.cos(ally.yaw)*(ally.v||0),vz=ally.vz??Math.sin(ally.yaw)*(ally.v||0);
       const off=Math.hypot(x-s.x,z-s.z);
-      return {goal:[x+vx*8,ally.y+a.vertical*160+(ally.vy||0)*5,z+vz*8],
+      return {goal:[x+vx*8,ally.y+up+(ally.vy||0)*5,z+vz*8],
         boost:clamp((Math.hypot(vx,vz)+off/12)/Math.max(1,s.spd),.35,1.35)};
     }
     destination(s,now,capital=false) {
@@ -637,10 +686,13 @@
           const runner=this.byId.get(order.anchor);
           if(runner&&alive(runner)){
             const threat=c||order.threat;
-            const gap=distance(runner,threat)||1;
-            const standOff=Math.min(gap*.55,radius(runner)+radius(s)+Math.max(230,speed*1.6));
-            const k=standOff/gap;
-            goal=[runner.x+(threat.x-runner.x)*k,runner.y+(threat.y-runner.y)*k+a.vertical*75,runner.z+(threat.z-runner.z)*k];
+            if(this.federationCruiser(s))goal=this.screenStation(s,runner,threat,now).goal;
+            else{
+              const gap=distance(runner,threat)||1;
+              const standOff=Math.min(gap*.55,radius(runner)+radius(s)+Math.max(230,speed*1.6));
+              const k=standOff/gap;
+              goal=[runner.x+(threat.x-runner.x)*k,runner.y+(threat.y-runner.y)*k+a.vertical*75,runner.z+(threat.z-runner.z)*k];
+            }
             boost=1.28;mode='ESCORT';
           }
         }
@@ -648,8 +700,8 @@
         else if(kind==='RAM'){const t=this.byId.get(order.target);if(t&&alive(t)){const lead=Math.min(8,distance(s,t)/Math.max(20,speed*1.3));goal=[t.x+(t.vx??Math.cos(t.yaw)*(t.v||0))*lead,t.y+(t.vy||0)*lead,t.z+(t.vz??Math.sin(t.yaw)*(t.v||0))*lead];}else goal=[s.x+Math.cos(s.yaw)*500,s.y,s.z+Math.sin(s.yaw)*500];boost=1.6;mode='RAM';}
         else if(kind==='RESCUE'||kind==='GUARD'){
           const cap=this.byId.get(order.anchor);
-          if(capital&&cap&&alive(cap)){
-            ({goal,boost}=this.screenStation(s,cap,c||this.searchPoint(s)));
+          if((capital||this.federationCruiser(s))&&cap&&alive(cap)){
+            ({goal,boost}=this.screenStation(s,cap,c||this.searchPoint(s),now));
           }else if(cap&&alive(cap)){
             const foe=st&&st.sides[1-s.side].center,threat=cap.lastHit!=null&&this.byId.get(cap.lastHit)&&alive(this.byId.get(cap.lastHit))?this.byId.get(cap.lastHit):foe;
             let ux=threat?threat.x-cap.x:dir,uz=threat?threat.z-cap.z:0;const n=Math.hypot(ux,uz)||1;ux/=n;uz/=n;
@@ -661,6 +713,13 @@
           if(!capital)boost=1.1;
           mode='ESCORT';
         }else if(order.point){goal=order.point.slice();if(order.spread){goal[0]+=a.lane*order.spread;goal[1]+=a.vertical*order.spread*.45;goal[2]+=a.depth*order.spread;}
+          // Keep the cruisers' jump lanes across a holding line. At a
+          // capture point the entire line must fit inside the 2600 m zone.
+          if(kind==='HOLD'&&order.spread&&s.stn&&!sq&&this.federationCruiser(s)){
+            const y=s.stn[1]-order.point[1],z=s.stn[2]-order.point[2];
+            const k=order.posture?1:2200/Math.hypot(2200,y,z);
+            goal[1]=order.point[1]+k*y;goal[2]=order.point[2]+k*z;
+          }
           // A tug with a hull on the line crawls: a capital does not tow like a fighter.
           boost=kind==='HIDE'?.9:kind==='HOLD'?.8:kind==='CONVOY'?1:kind==='TOW'&&order.slow?.3:1.15;mode=kind==='CONVOY'?'SEARCH':kind;}
         else if(kind==='STRIKE'){const t=this.byId.get(order.target);goal=t&&alive(t)?[t.x,t.y+a.vertical*80,t.z]:[s.x,s.y,s.z];boost=1.2;mode='ATTACK';}
@@ -691,13 +750,13 @@
         let ux=d?s.x-d.x:(s.side?1:-1),uz=d?s.z-d.z:0;const n=Math.hypot(ux,uz)||1;ux/=n;uz/=n;
         goal=[s.x+ux*1800-uz*a.lane*900,s.y+a.vertical*600,s.z+uz*1800+ux*a.lane*900];boost=1.35;
       }else if(mode==='RETREAT'||mode==='REGROUP'||mode==='ESCORT'){
-        const friend=mode==='ESCORT'&&a.weak?a.weak:a.friends.find(f=>f.hulls)||a.friends[0];a.anchor=friend?friend.id:-1;
+        const friend=mode==='ESCORT'&&a.weak&&alive(a.weak)?a.weak:a.friends.find(f=>f.hulls&&alive(f))||a.friends.find(alive);a.anchor=friend?friend.id:-1;
         // Terrain is cover: a pilot falling back puts a rock or the moon between itself and them.
         const cover=mode!=='ESCORT'&&!capital&&st&&!this.formed(s,now)?this.coverFor(s,c):null;
         if(cover){goal=cover;a.anchor=-2;boost=mode==='RETREAT'?1.2:.95;a.plan={goal:this.avoidField(s,goal),boost,mode,target:a.target,reason:a.reason='Falling back behind cover',station:true};return a.plan;}
         boost=mode==='RETREAT'?1.25:.95;
-        if(friend&&capital&&mode==='ESCORT'){
-          ({goal,boost}=this.screenStation(s,friend,c||this.searchPoint(s)));
+        if(friend&&(capital||this.federationCruiser(s))&&mode==='ESCORT'){
+          ({goal,boost}=this.screenStation(s,friend,c||this.searchPoint(s),now));
         }else if(friend){
           const theta=(s.seed%628)/100+now*(capital?.022:.085)*a.orbit;
           const berth=radius(friend)+radius(s)+(capital?330:150);
@@ -744,6 +803,12 @@
         goal=sector?[sector.x,sector.y+a.vertical*100,sector.z+a.lane*150]:sq&&sq.wp?sq.wp.slice():[front,Math.sin(phase)*280,Math.sin(phase*.8+a.orbit)*900];
         if(sector)a.reason='Closing on the enemy fleet sector';
         if(capital&&!pursue){goal[1]+=a.vertical*330;goal[2]+=a.lane*500;}
+        // A distant sector is a bearing. Keep separate jump lanes on
+        // approach, then release even a wide wing as it comes abreast.
+        if(sector&&!pursue&&!sq&&s.stn&&this.federationCruiser(s)){
+          const k=clamp((Math.abs(sector.x-s.x)-800)/2000);
+          goal[1]+=(s.stn[1]-goal[1])*k;goal[2]+=(s.stn[2]-goal[2])*k;
+        }
         if(distance(s,{x:goal[0],y:goal[1],z:goal[2]})<100)goal=[s.x+Math.cos(bearing+phase)*500,s.y+a.vertical*180,s.z+Math.sin(bearing+phase)*500];
         boost=.98;
       }
@@ -855,6 +920,10 @@
       if(kind==='shield'){
         const ally=a.friends.find(f=>alive(f)&&now-f.hurtT<4&&f.lastHit===c.id);
         if(!ally)return null;
+        if(this.federationCruiser(s)){
+          const station=this.screenStation(s,ally,c,now,true);
+          return station&&{...station,tactic:kind,reason:'Covering a gap in the escort screen'};
+        }
         const k=clamp((radius(ally)+radius(s)+160)/Math.max(1,distance(ally,c)),.25,.7);
         return {tactic:kind,goal:[ally.x+(x-ally.x)*k-uz*side*95,ally.y+(y-ally.y)*k,ally.z+(z-ally.z)*k+ux*side*95],
           boost:1.25,reason:'Crossing the line of fire to cover an ally'};
@@ -959,6 +1028,15 @@
       const k=(clear+40)/miss;
       return [o.x-px*k,o.y-py*k,o.z-pz*k];
     }
+    // Ease the intended course away from nearby friendly hulls without
+    // slowing the column. Only bend the track across the requested heading,
+    // by at most 21 degrees. The usual helm and drive still fly the turn.
+    openCourse(s,dx,dy,dz) {
+      const [x,y,z]=s.cruiserRoom,rail=Math.hypot(dx,dz);
+      const gain=(1-(s.avW||0))/Math.max(.6,Math.hypot(x,y,z));
+      const side=(dx*z-dz*x)*gain*.38/Math.max(1,rail),scale=1/Math.sqrt(1+side*side);
+      return [(dx-dz*side)*scale,dy+y*gain*Math.min(180,rail*.4),(dz+dx*side)*scale];
+    }
     moveCapital(s,now,dt) {
       s.bodyQ??=this.bodyQuaternion(s);
       const p=this.destination(s,now,true),a=s.ai;
@@ -970,6 +1048,8 @@
       const debris=!avoiding&&s.debrisGoal&&now<s.debrisUntil;
       const goal=debris?s.debrisGoal:[p.goal[0],aw>0&&s.avY!=null?p.goal[1]+(s.avY-p.goal[1])*aw:p.goal[1],p.goal[2]];
       let dx=goal[0]-s.x,dy=goal[1]-s.y,dz=goal[2]-s.z;
+      if(s.cruiserRoom&&!avoiding&&!debris&&!p.slot&&p.mode!=='RAM'&&p.mode!=='EVADE')
+        [dx,dy,dz]=this.openCourse(s,dx,dy,dz);
       for(const other of (s.trafficScan!=null?[]:a.friends.slice(0,10))){
         const d=distance(s,other),safe=radius(s)+radius(other)+90;
         if(d>1&&d<safe){const k=(safe-d)/d;dx+=(s.x-other.x)*k*1.8;dy+=(s.y-other.y)*k;dz+=(s.z-other.z)*k*1.8;}
@@ -1616,7 +1696,7 @@
       // A crippled capital under fire calls for a screen.
       if(frac<.38&&frac>0&&now-(s.hurtT||-99)<3&&!s.rescue&&!s.stand){
         const d=this.doctrine(s);if(d.rescue<=0)return;
-        const pool=this.minds.squads.filter(q=>q.side===s.side&&q.state==='steady'&&!(q.breakUntil>now)&&!q.rescue&&!['strike','ambush','raid'].includes(q.role)&&q.cx!=null&&length(q.cx-s.x,q.cy-s.y,q.cz-s.z)<Math.max(3500,s.slen*2));
+        const pool=this.minds.squads.filter(q=>q.side===s.side&&q.state==='steady'&&!(q.breakUntil>now)&&!q.rescue&&!['strike','ambush','raid'].includes(q.role)&&q.cx!=null&&!q.mem.includes(s.id)&&length(q.cx-s.x,q.cy-s.y,q.cz-s.z)<Math.max(3500,s.slen*2));
         if(!pool.length||this.rng()>d.rescue)return;
         pool.sort((l,r)=>length(l.cx-s.x,l.cy-s.y,l.cz-s.z)-length(r.cx-s.x,r.cy-s.y,r.cz-s.z));
         const q=pool[0];q.rescue={cap:s.id,until:now+22,t0:now};s.rescue={squad:q.id,t0:now};
@@ -1966,7 +2046,7 @@
             const point=[p.cover.x,p.cover.y,p.cover.z];
             for(const m of members){this.setOrder(m,'HIDE',{point,until,spread:160,posture:true});m.lurk=true;}
           }else if((p.kind==='HOLD'||p.kind==='SIEGE')&&posturePoint&&q.role==='screen'){
-            let best=null,bd=Infinity;for(const c of this.ships())if(c.side===side&&this.live(c)&&(c.hulls||c.slen>=180)){const d=q.cx!=null?length(c.x-q.cx,c.z-q.cz):0;if(d<bd){bd=d;best=c;}}
+            let best=null,bd=Infinity;for(const c of this.ships())if(c.side===side&&this.live(c)&&(c.hulls||c.slen>=180)&&!q.mem.includes(c.id)){const d=q.cx!=null?length(c.x-q.cx,c.z-q.cz):0;if(d<bd){bd=d;best=c;}}
             if(best)for(const m of members)this.setOrder(m,'GUARD',{anchor:best.id,until,posture:true});
           }else if(q.role==='main'&&posturePoint){
             // The rest of the fleet keeps the plan's posture: on the line, in reserve, or waiting for the wings.
