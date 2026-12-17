@@ -2719,7 +2719,7 @@ var VY_CULL_CACHE=new WeakMap();
 /* Distant representatives per class, per fleet. Main (471d650) kept three
    per class; a fleet whose class count grew keeps fewer, so its groups per
    battle stay within its count on main (scripts/variety-report.cjs). */
-var VY_DISTANT_REPS=[3,3,2,3,3,2,3,1,1,2,2,2,1,1,2,1,1,3,1,1,2,3,1];
+var VY_DISTANT_REPS=[3,3,2,3,3,2,3,1,1,2,2,2,1,1,2,1,1,3,1,1,2,3,1,2,2,2,2,2];
 /* Native sockets for a new class: the muzzle ends of its own forward-facing
    barrels (thin tubes) and the centres of its forward apertures (discs
    facing +x). Marked native so no fallback mount is ever bolted on. */
@@ -14855,7 +14855,60 @@ vec3 hiveFlex(vec3 p,float S,float t,float strike){
   q.y+=tail*.024*cos(wave);
   q.y+=smoothstep(.19,.43,r)*(1.-smoothstep(-.12,.1,x))*.046*sin(t*3.1+x*5.+z);
   return q*S;
-}`;
+}
+vec3 flexHull(vec3 p,vec4 anim,float time){
+  /* the shoal is alive in the flesh: wings beat hardest at the tips, the
+     body swims a travelling wave nose to tail, and the whole hide
+     breathes — the yard's machines stay rigid, which is the point */
+  if(anim.x>6.5){
+    p=silkFlex(p,anim.z,time*anim.w+anim.y);
+  }else if(anim.x>4.5){
+    p=hiveFlex(p,anim.z,time*anim.w+anim.y,anim.x-5.);
+  }else if(anim.x>3.5){
+    // Smoothly anchored roots, travelling bends toward each free tentacle tip.
+    float S=max(4.0,anim.z),r=length(p)/S;
+    float w=smoothstep(0.24,0.52,r);
+    float t=time*anim.w+anim.y;
+    float phase=atan(p.z,p.x)*2.0+r*8.0;
+    p.y+=sin(t+phase)*w*w*S*0.025;
+    p.z+=cos(t*0.83+phase)*w*w*S*0.018;
+  }else if(anim.x>2.5){
+    /* earthforce spins her gravity ring: everything inside the band turns
+       about the keel at one steady rate — the builder keeps the band clear
+       of anything that is not ring or spoke, and the spine, being a body
+       of revolution, turns without seeming to */
+    float w2=abs(p.x-anim.y);
+    if(w2<anim.z){
+      float a=time*anim.w;
+      float c=cos(a),s3=sin(a);
+      p=vec3(p.x,p.y*c-p.z*s3,p.y*s3+p.z*c);
+    }
+  }else if(anim.x>1.5){
+    /* the choir luffs: no body-swim, no breathing — only a tip-weighted
+       shimmer at double frequency, canvas in a light air */
+    float S=anim.z;
+    float t=time*anim.w*2.0+anim.y;
+    float ex=clamp(max(abs(p.z),abs(p.y))/S,0.0,1.6);
+    p.y+=sin(t+p.x/S*2.4)*ex*ex*S*0.08;
+    p.z+=cos(t*1.3+p.y/S*2.0)*ex*ex*S*0.04;
+  }else if(anim.x>0.0){
+    float S=anim.z;
+    float t=time*anim.w+anim.y;
+    float zn=clamp(abs(p.z)/S,0.0,1.6);
+    p.y+=sin(t)*zn*zn*S*0.20*anim.x;
+    p.y+=sin(p.x/S*3.2-t*1.7)*S*0.05*anim.x;
+    /* and the tentacles waggle: a serpentine wave that grows toward any
+       extremity, so trailing arms whip as she swims */
+    float rn=length(p)/S;
+    float wag=max(0.0,rn-0.45);
+    p.z+=sin(t*1.9+rn*7.0+p.x/S*2.0)*wag*wag*S*0.15*anim.x;
+    p.y+=cos(t*1.6+rn*6.0)*wag*wag*S*0.09*anim.x;
+    float br=1.0+0.045*anim.x*sin(t*0.9+p.x/S*2.2);
+    p.y*=br;p.z*=br;
+  }
+  return p;
+}
+`;
 const hullVertex=`#version 300 es
 layout(location=0) in vec3 aP;
 layout(location=1) in float aEdge;
@@ -14869,55 +14922,7 @@ out vec3 vW;out vec3 vLocal;out float vGrain;out float vEdge;
 ${hiveFlexGLSL}
 void main(){
   vec3 p=aP;vLocal=aP;vEdge=aEdge;vBio=aBio>=32.?23.:aBio;vChord=(aBio-32.)/96.;
-  /* the shoal is alive in the flesh: wings beat hardest at the tips, the
-     body swims a travelling wave nose to tail, and the whole hide
-     breathes — the yard's machines stay rigid, which is the point */
-  if(uAnim.x>6.5){
-    p=silkFlex(p,uAnim.z,uT*uAnim.w+uAnim.y);
-  }else if(uAnim.x>4.5){
-    p=hiveFlex(p,uAnim.z,uT*uAnim.w+uAnim.y,uAnim.x-5.);
-  }else if(uAnim.x>3.5){
-    // Smoothly anchored roots, travelling bends toward each free tentacle tip.
-    float S=max(4.0,uAnim.z),r=length(p)/S;
-    float w=smoothstep(0.24,0.52,r);
-    float t=uT*uAnim.w+uAnim.y;
-    float phase=atan(p.z,p.x)*2.0+r*8.0;
-    p.y+=sin(t+phase)*w*w*S*0.025;
-    p.z+=cos(t*0.83+phase)*w*w*S*0.018;
-  }else if(uAnim.x>2.5){
-    /* earthforce spins her gravity ring: everything inside the band turns
-       about the keel at one steady rate — the builder keeps the band clear
-       of anything that is not ring or spoke, and the spine, being a body
-       of revolution, turns without seeming to */
-    float w2=abs(p.x-uAnim.y);
-    if(w2<uAnim.z){
-      float a=uT*uAnim.w;
-      float c=cos(a),s3=sin(a);
-      p=vec3(p.x,p.y*c-p.z*s3,p.y*s3+p.z*c);
-    }
-  }else if(uAnim.x>1.5){
-    /* the choir luffs: no body-swim, no breathing — only a tip-weighted
-       shimmer at double frequency, canvas in a light air */
-    float S=uAnim.z;
-    float t=uT*uAnim.w*2.0+uAnim.y;
-    float ex=clamp(max(abs(p.z),abs(p.y))/S,0.0,1.6);
-    p.y+=sin(t+p.x/S*2.4)*ex*ex*S*0.08;
-    p.z+=cos(t*1.3+p.y/S*2.0)*ex*ex*S*0.04;
-  }else if(uAnim.x>0.0){
-    float S=uAnim.z;
-    float t=uT*uAnim.w+uAnim.y;
-    float zn=clamp(abs(p.z)/S,0.0,1.6);
-    p.y+=sin(t)*zn*zn*S*0.20*uAnim.x;
-    p.y+=sin(p.x/S*3.2-t*1.7)*S*0.05*uAnim.x;
-    /* and the tentacles waggle: a serpentine wave that grows toward any
-       extremity, so trailing arms whip as she swims */
-    float rn=length(p)/S;
-    float wag=max(0.0,rn-0.45);
-    p.z+=sin(t*1.9+rn*7.0+p.x/S*2.0)*wag*wag*S*0.15*uAnim.x;
-    p.y+=cos(t*1.6+rn*6.0)*wag*wag*S*0.09*uAnim.x;
-    float br=1.0+0.045*uAnim.x*sin(t*0.9+p.x/S*2.2);
-    p.y*=br;p.z*=br;
-  }
+  p=flexHull(p,uAnim,uT);
   /* wreckage tumbles about its own heart; a living ship passes w=0 */
   if(uRot.w!=0.0){
     vec3 ax=uRot.xyz;
@@ -20602,8 +20607,8 @@ function fitForgedHull(s,rec){
       deflectors??=makeDeflectors();
     }
     if(rec.seed!=null)s.seed=rec.seed>>>0;
+    s.ringX=rec.ringX||0;s.ringW=rec.ringW||0;
     if(rec.low)registerDistantHull(s,rec.low);   /* the forge may have re-cut it */
-    s.ringX=rec.ringX||0;s.ringW=rec.ringW||0;   /* earthforce turns a ring here */
     s.guns=rec.guns||[];s.exhaust=rec.exhaust||[];s.wakePort=rec.wakePort||null;s.gunI=0;
     s.mountSites=rec.mountSites||[];s.fireHull=rec.fireHull||null;
     s.damagePods=rec.damagePods||[];s.damageIndices=m.i;
@@ -31493,7 +31498,7 @@ const perfOn=typeof location!=="undefined"&&/[?&]perf=1/.test(location.search);
 const perf={on:perfOn,acc:{sim:0,ai:0,collide:0,traffic:0,forge:0,submit:0,gpu:0},show:{},frames:0,calls:0,tris:0,callsShown:0,trisShown:0,timer:null,query:null,queries:[],el:null,at:0};
 function lodSelect(pixels,previous,dense){return PX?PX.lodLevel(pixels,previous,dense):pixels<(dense?48:28)*(previous>=1?1.15:.85)?1:0;}
 function lodCrossfade(changedAt,now){return PX?PX.lodFade(changedAt,now):1;}
-function perfStats(){return {...perf.show,calls:perf.callsShown,tris:perf.trisShown};}
+function perfStats(){return {...perf.show,calls:perf.callsShown,tris:perf.trisShown,lod:perf.lod};}
 if(perfOn){
   const timed=(fn,key)=>function(){const t=performance.now();try{return fn.apply(this,arguments);}finally{perf.acc[key]+=performance.now()-t;}};
   collide=timed(collide,"collide");trafficPilot=timed(trafficPilot,"traffic");prepareTraffic=timed(prepareTraffic,"traffic");debrisPilot=timed(debrisPilot,"traffic");
@@ -31518,10 +31523,12 @@ function perfFrameEnd(wall){
   perf.gpuN=0;perf.frames=0;perf.at=wall;perf.callsShown=perf.calls;perf.trisShown=perf.tris;
   if(!perf.el){perf.el=document.createElement("pre");perf.el.id="perfOverlay";document.body.appendChild(perf.el);}
   const live=ships.filter(s=>!s.dead&&s.vao).length,mem=performance.memory?(performance.memory.usedJSHeapSize/1048576).toFixed(0)+" MB":"n/a";
+  const {near,middle,far,cloaked}=perf.lod||{near:0,middle:0,far:0,cloaked:0};
   const f=v=>(v||0).toFixed(2).padStart(6);
   perf.el.textContent=`frame  ${(1000/Math.max(1,fpsA)).toFixed(1)} ms  ${Math.round(fpsA)} fps  scale ${renderScale.toFixed(2)}  ${quality.name||""}\n`+
     `sim    ${f(perf.show.sim)} ms\n  ai   ${f(perf.show.ai)}\n  coll ${f(perf.show.collide)}\n  pred ${f(perf.show.traffic)}\nforge  ${f(perf.show.forge)}\nsubmit ${f(perf.show.submit)}\n`+
     `gpu    ${perf.timer?f(perf.show.gpu):"   n/a"}\ndraws  ${perf.callsShown}  tris ${(perf.trisShown/1000).toFixed(0)}k\n`+
+    `hulls  ${near} near  ${middle} mid  ${far} far  (${cloaked} cloaked)\n`+
     `ships  ${live}  rounds ${tracers.length+missiles.length+plasmas.length}\nfx     ${flashes.length} flashes ${dusts.length} motes  debris ${wrecks.length}\nheap   ${mem}`;
 }
 
@@ -33163,18 +33170,28 @@ layout(location=0) in vec3 position;
 layout(location=1) in vec4 pose;layout(location=2) in vec4 orient;
 layout(location=3) in vec4 detail;layout(location=4) in vec4 finish;
 layout(location=5) in float organ;
-uniform mat4 vp;out vec3 color;out vec3 world;
+uniform mat4 vp;uniform float clock;out vec3 color;out vec3 world;
 ${hiveFlexGLSL}
 void main(){vec3 axis=normalize(vec3(orient.zw,detail.x));float angle=detail.y;
 vec3 p=position*pose.w;
-if(finish.z<0.)p=silkFlex(p,-finish.z,finish.y);
+// Negative tags -1 to -4 carry the other moving hull families.
+if(finish.w<0.&&finish.w>=-4.)p=flexHull(p,vec4(-finish.w,finish.yz,finish.w == -3. ? .55 : 0.),clock);
+else if(finish.z<0.)p=silkFlex(p,-finish.z,finish.y);
 else if(finish.z>0.)p=hiveFlex(p,finish.z,finish.y,finish.w);
 p=p*cos(angle)+cross(axis,p)*sin(angle)+axis*dot(axis,p)*(1.-cos(angle));
 p=vec3(p.x*orient.x-p.z*orient.y,p.y,p.x*orient.y+p.z*orient.x);
 world=p+pose.xyz;color=vec3(detail.zw,finish.x);
-if(organ==3.)color=vec3(.34,.11,.36);
-if(organ==4.||organ==5.)color=vec3(.58,.12,.19);
-if(organ==1.)color=vec3(.8,1.,.12);
+// Material numbers 1–5 are reused by the constructor fleet.
+if(finish.w == -26.){
+  if(organ==1.||organ==2.)color=vec3(.09,.11,.12);
+  if(organ==3.)color=vec3(.45,.93,1.);
+  if(organ==4.)color=vec3(1.4,.54,.09);
+  if(organ==5.)color=vec3(.47,.52,.54);
+}else{
+  if(organ==3.)color=vec3(.34,.11,.36);
+  if(organ==4.||organ==5.)color=vec3(.58,.12,.19);
+  if(organ==1.)color=vec3(.8,1.,.12);
+}
 if(organ>=11.&&organ<=13.)color=vec3(.086,.105,.126);
 if(organ==14.)color=vec3(.22,1.15,1.75);
 if(organ==15.)color=vec3(.50,.12,.083);
@@ -33184,11 +33201,20 @@ gl_Position=vp*vec4(world,1.);}`,
 `#version 300 es
 precision highp float;in vec3 color;in vec3 world;out vec4 result;
 uniform vec3 eye,sunDir,fillDir,sunCol,fillCol,sky,bg;
-uniform float fog;
+uniform float fog,veil,clock;
 ${fleetLightGLSL}
 void main(){
   vec3 n=normalize(cross(dFdx(world),dFdy(world))),view=normalize(eye-world);
   if(dot(n,view)<0.)n=-n;
+  if(veil>0.){
+    // Distant cloaks retain their grazing reflection and shimmering band.
+    float rim=pow(1.-clamp(dot(n,view),0.,1.),2.4);
+    float band=.5+.5*sin(world.x*.21+world.y*.33+clock*4.1)*sin(world.z*.17-clock*2.6);
+    vec3 tint=mix(color,vec3(.72,.93,.9),.55+.45*rim);
+    vec3 glass=mix(bg,tint,(.07+.35*rim)*(.45+.55*band));
+    result=vec4(hullDepth(glass,sky,length(eye-world)*fog),min(.62,.1+.55*rim+.08*band));
+    return;
+  }
   float key=max(0.,dot(n,sunDir)),fill=max(0.,dot(n,fillDir));
   key*=titanSun(world,sunDir);
   vec3 lit=hullFinishLight(color,bg,hullShade(key,fill,n.y),key,fillCol,sunCol);
@@ -33197,48 +33223,163 @@ void main(){
   result=vec4(hullDepth(lit,sky,length(eye-world)*fog),1.);
 }`);
   const lights={titan:gl.getUniformLocation(program,'titanUmbra')};
-  for(const key of ['eye','sunDir','fillDir','sunCol','fillCol','sky','bg','fog'])lights[key]=gl.getUniformLocation(program,key);
+  for(const key of ['eye','sunDir','fillDir','sunCol','fillCol','sky','bg','fog','veil','clock'])lights[key]=gl.getUniformLocation(program,key);
   lights.pt=gl.getUniformLocation(program,"uPt[0]");lights.ptCol=gl.getUniformLocation(program,"uPtCol[0]");
   rayUniforms(program,lights);
-  return distantShipRenderer={program,lights,vbo:gl.createBuffer(),vp:gl.getUniformLocation(program,'vp'),groups:new Map(),data:new Float32Array(16384),count:0};
+  return distantShipRenderer={program,lights,vbo:gl.createBuffer(),vp:gl.getUniformLocation(program,'vp'),batches:[[],[]],groups:new Map(),data:new Float32Array(16384),count:0};
+}
+// Collapse subpixel details on a shared draw mesh. Collision geometry,
+// damage indices and the individual ships' attachment sites stay intact.
+function compactHull(mesh,cells=24){
+  if(!mesh||!Number.isFinite(cells)||cells<4||cells>96)return mesh;
+  const {v,i,bio}=mesh;
+  if(!v||!i||v.length%3||i.length%3||i.length<120||bio&&bio.length!==v.length/3)return mesh;
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(let j=0;j<v.length;j++){
+    const d=j%3;
+    lo[d]=Math.min(lo[d],v[j]);hi[d]=Math.max(hi[d],v[j]);
+  }
+  const span=hi.map((x,d)=>x-lo[d]),length=Math.max(...span);
+  if(!Number.isFinite(length)||length<=0)return mesh;
+  // Keep at least eight cells on the thin axis of a saucer or sail.
+  const scale=span.map(r=>r>0?Math.max(cells/length,8/r):0);
+  const lookup=new Map(),remap=new Uint32Array(v.length/3);
+  const xyz=new Float32Array(v.length),finish=bio&&new Uint8Array(bio.length),counts=new Uint32Array(remap.length);
+  for(let j=0;j<remap.length;j++){
+    const x=v[3*j],y=v[3*j+1],z=v[3*j+2];
+    // Values 32+ are the continuous coordinate of a single silk finish.
+    const material=bio?Math.min(32,bio[j]):0;
+    const col=Math.round((x-lo[0])*scale[0]),row=Math.round((y-lo[1])*scale[1]),layer=Math.round((z-lo[2])*scale[2]);
+    const key=((material*128+col)*128+row)*128+layer;
+    let k=lookup.get(key);
+    if(k===undefined){
+      k=lookup.size;lookup.set(key,k);
+      if(finish)finish[k]=bio[j];
+    }
+    remap[j]=k;counts[k]++;xyz[3*k]+=x;xyz[3*k+1]+=y;xyz[3*k+2]+=z;
+  }
+  // A thin spar can collapse into a line. Reopen one edge in cells
+  // left with no surviving faces, retaining the spar as a ribbon.
+  let n=lookup.size;
+  const used=new Uint8Array(n);
+  for(let j=0;j<i.length;j+=3){
+    const a=remap[i[j]],b=remap[i[j+1]],c=remap[i[j+2]];
+    if(a===undefined||b===undefined||c===undefined)return mesh;
+    if(a!==b&&a!==c&&b!==c)used[a]=used[b]=used[c]=1;
+  }
+  for(let j=0;j<remap.length;j++){
+    const k=remap[j];
+    if(used[k]||counts[k]<2)continue;
+    used[k]=1;
+    for(let d=0;d<3;d++){xyz[3*n+d]=v[3*j+d];xyz[3*k+d]-=v[3*j+d];}
+    if(finish)finish[n]=bio[j];
+    counts[k]--;counts[n]=1;remap[j]=n++;
+  }
+  for(let j=0;j<n*3;j++)xyz[j]/=counts[(j/3)|0];
+  // Pin the outer edges so the hull keeps its length, beam and height.
+  for(let j=0;j<v.length;j++){
+    const d=j%3;
+    if(v[j]===lo[d]||v[j]===hi[d])xyz[remap[(j/3)|0]*3+d]=v[j];
+  }
+  // Hull shading is two-sided. Shared caps need just one winding.
+  const seen=new Set(),indices=new Uint32Array(i.length);
+  let out=0;
+  for(let j=0;j<i.length;j+=3){
+    const a=remap[i[j]],b=remap[i[j+1]],c=remap[i[j+2]];
+    if(a===b||b===c||a===c)continue;
+    const first=Math.min(a,b,c),last=Math.max(a,b,c);
+    const key=(first*n+(a+b+c-first-last))*n+last;
+    if(seen.has(key))continue;
+    seen.add(key);
+    indices[out++]=a;indices[out++]=b;indices[out++]=c;
+  }
+  if(out<12||out>=i.length)return mesh;
+  return {v:xyz.subarray(0,n*3),i:indices.subarray(0,out),bio:finish&&finish.subarray(0,n),tris:out/3};
+}
+
+// Build both levels once per representative. A and B use the same pose
+// buffer. Each group can be drawn opaque, cloaked or split across levels.
+function distantVAO(mesh,instances){
+  const vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,vbo);uploadHullVertices(mesh.v,mesh.bio,5);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,12,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.i,gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER,instances);
+  for(let k=1;k<=4;k++){
+    gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,4,gl.FLOAT,false,64,(k-1)*16);gl.vertexAttribDivisor(k,1);
+  }
+  gl.bindVertexArray(null);
+  return {vao,vbo,ibo,indices:mesh.i.length};
 }
 function registerDistantHull(s,mesh){
-  // refit configurations of one class share its distant representative:
-  // at a few pixels the refit's fittings do not read
-  const r=distantShips(),base=s.race+'|'+String(s.meta.klass).replace(/\s*\((CARGO|BATTLE|SCIENCE|COMMAND)[^)]*REFIT\)\s*$/,'')+'|';
-  /* Variety budget (VARIETY.md): a fleet with more classes keeps fewer
-     distant representatives per class, so it never draws more distant-hull
-     groups than it did before the variety pass. */
-  const key=base+(s.seed%(VY_DISTANT_REPS[s.race]||3));
+  // Generated names and refit labels are individual, but they don't
+  // change the class silhouette at 20 pixels.
+  const r=distantShips();
+  let klass=String(s.meta.klass).replace(/\s*\((CARGO|BATTLE|SCIENCE|COMMAND)[^)]*REFIT\)\s*$/,'');
+  if(s.race<=4)klass=klass.replace(/^\S+-(CLASS|BROOD|SPAWN|GROWTH|LASH|VOICE)\s+/,'');
+  const key=s.race+'|'+klass+'|'+(s.seed%(VY_DISTANT_REPS[s.race]||2));
   let g=r.groups.get(key);
   if(!g){
-    const vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER,vbo);uploadHullVertices(mesh.v,mesh.bio,5);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,12,0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.i,gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER,r.vbo);for(let k=1;k<=4;k++){gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,4,gl.FLOAT,false,64,(k-1)*16);gl.vertexAttribDivisor(k,1);}gl.bindVertexArray(null);
-    g={vao,vbo,ibo,length:s.slen,indices:mesh.i.length,members:[]};r.groups.set(key,g);
-  }s.farHull=g;
+    const mid=compactHull(mesh,40),small=compactHull(mesh,24);
+    const normal=distantVAO(mid,r.vbo);
+    // A very simple mesh can already be cheaper at the first level.
+    // Reuse it in that case, so the far cut can never cost more.
+    const far=small.i.length<mid.i.length?distantVAO(small,r.vbo):normal;
+    g={...normal,farVAO:far.vao,farIndices:far.indices,length:s.slen,ringX:s.ringX,ringW:s.ringW,levels:far===normal?[normal]:[normal,far],
+       members:[],tiny:[],veiled:[],veiledTiny:[]};
+    r.groups.set(key,g);
+    for(const cloak of [0,1]){
+      r.batches[cloak].push({mesh:normal,members:cloak?g.veiled:g.members,offset:0});
+      if(far!==normal)r.batches[cloak].push({mesh:far,members:cloak?g.veiledTiny:g.tiny,offset:0});
+    }
+  }
+  s.farHull=g;
 }
 function disposeDistantHulls(){
-  if(!distantShipRenderer)return;for(const g of distantShipRenderer.groups.values()){gl.deleteVertexArray(g.vao);gl.deleteBuffer(g.vbo);gl.deleteBuffer(g.ibo);}distantShipRenderer.groups.clear();
+  const r=distantShipRenderer;if(!r)return;
+  for(const g of r.groups.values())for(const m of g.levels){
+    gl.deleteVertexArray(m.vao);gl.deleteBuffer(m.vbo);gl.deleteBuffer(m.ibo);
+  }
+  r.groups.clear();r.batches[0].length=r.batches[1].length=0;
+}
+function queueDistantHull(s,far,pixels,cloak){
+  const g=s.farHull;
+  // Separate thresholds stop a moving ship alternating between meshes.
+  const tiny=g.farVAO!==g.vao&&pixels<(s.tinyHull?23:17);
+  s.tinyHull=tiny;
+  (cloak?(tiny?g.veiledTiny:g.veiled):(tiny?g.tiny:g.members)).push(s);
+  far.count++;
 }
 function drawDistantShips(m,now=flightRenderTime(battleTime)){
   const r=distantShipRenderer;if(!r||!r.count)return;
   while(r.data.length<r.count*16)r.data=new Float32Array(r.data.length*2);
   const k=PAINT_GAIN[palI],D=r.data;
-  let offset=0;for(const g of r.groups.values()){g.offset=offset;for(const s of g.members){const p=xPose(s,now),c=(s.finish||(s.finish=hullFinish(s))).color,i=offset++*16;
+  let offset=0;for(const pass of r.batches)for(const batch of pass){batch.offset=offset;for(const s of batch.members){const p=xPose(s,now),c=(s.finish||(s.finish=hullFinish(s))).color,i=offset++*16;
     const center=driveCenter(s,now);
     // The outline and its sunlit facets must survive the last downsample.
     // Bring up the paint on these meshes without washing out the shadows.
     const scale=s.hullScale||1,paint=k*(1+(s.race===1?1.24:.5)*(1-1/scale));
-    D[i]=center.x;D[i+1]=center.y;D[i+2]=center.z;D[i+3]=scale*s.slen/g.length;D[i+4]=Math.cos(s.yaw);D[i+5]=Math.sin(s.yaw);D[i+6]=p.ax[0];D[i+7]=p.ax[1];D[i+8]=p.ax[2];D[i+9]=p.ang;D[i+10]=c[0]*paint;D[i+11]=c[1]*paint;D[i+12]=c[2]*paint;
-    // Reuse padding in each 64-byte instance. Zero length means a rigid hull.
-    if(s.race===21){
+    D[i]=center.x;D[i+1]=center.y;D[i+2]=center.z;D[i+3]=scale*s.slen/s.farHull.length;D[i+4]=Math.cos(s.yaw);D[i+5]=Math.sin(s.yaw);D[i+6]=p.ax[0];D[i+7]=p.ax[1];D[i+8]=p.ax[2];D[i+9]=p.ang;D[i+10]=c[0]*paint;D[i+11]=c[1]*paint;D[i+12]=c[2]*paint;
+    // Preserve the close-up animation on the shared hull. The spare
+    // three floats hold phase, scaled dimensions and a material/pose tag.
+    const anim=RACE_DEFS[s.race]?.anim;
+    if(anim===5){
       const length=Math.max(4,s.slen);
       D[i+13]=now*hiveTempo(length)+(s.wf||0);D[i+14]=length*scale;D[i+15]=hiveStrike(s,now);
-    }else if(s.race===27){
+    }else if(anim===7){
       D[i+13]=now*silkTempo(s.slen)+(s.wf||0);D[i+14]=-s.slen*scale;D[i+15]=0;
-    }else D[i+13]=D[i+14]=D[i+15]=0;
+    }else if(anim===3){
+      // The rotating section must match the geometry of this representative.
+      D[i+13]=(s.farHull.ringX||0)*D[i+3];D[i+14]=(s.farHull.ringW||0)*D[i+3];D[i+15]=-3;
+    }else if(anim){
+      const tentacles=anim===4;
+      const speed=tentacles?.85:Math.min(6,1.3+30/s.slen)*(anim===2?2:1);
+      D[i+13]=now*speed+(s.wf||0);
+      D[i+14]=Math.max(4,s.slen*(tentacles?1:.35))*scale;D[i+15]=-anim;
+    }else{
+      D[i+13]=D[i+14]=0;D[i+15]=s.race===26?-26:0;
+    }
   }}
   gl.useProgram(r.program);gl.uniformMatrix4fv(r.vp,false,m);
   const u=r.lights;
@@ -33249,7 +33390,24 @@ function drawDistantShips(m,now=flightRenderTime(battleTime)){
   gl.uniform3fv(u.bg,bgc);gl.uniform3fv(u.sky,palI===2?warLight.fogCol:bgc);gl.uniform1f(u.fog,.48/sceneR);
   applyTitanShadow(u.titan,now);
   gl.bindBuffer(gl.ARRAY_BUFFER,r.vbo);gl.bufferData(gl.ARRAY_BUFFER,r.data.subarray(0,offset*16),gl.STREAM_DRAW);
-  for(const g of r.groups.values()){if(!g.members.length)continue;gl.bindVertexArray(g.vao);gl.bindBuffer(gl.ARRAY_BUFFER,r.vbo);for(let k=1;k<=4;k++)gl.vertexAttribPointer(k,4,gl.FLOAT,false,64,g.offset*64+(k-1)*16);gl.drawElementsInstanced(gl.TRIANGLES,g.indices,gl.UNSIGNED_INT,0,g.members.length);}
+  gl.uniform1f(u.clock,now);
+  for(let cloak=0;cloak<2;cloak++){
+    let started=false;
+    for(const {members,mesh,offset} of r.batches[cloak]){
+      if(!members.length)continue;
+      if(!started){
+        gl.uniform1f(u.veil,cloak);
+        if(cloak){
+          gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+        }
+        started=true;
+      }
+      gl.bindVertexArray(mesh.vao);
+      for(let k=1;k<=4;k++)gl.vertexAttribPointer(k,4,gl.FLOAT,false,64,offset*64+(k-1)*16);
+      gl.drawElementsInstanced(gl.TRIANGLES,mesh.indices,gl.UNSIGNED_INT,0,members.length);
+    }
+    if(started&&cloak){gl.depthMask(true);gl.disable(gl.BLEND);}
+  }
   gl.bindVertexArray(null);gl.useProgram(shipProg);
 }
 function hullFinish(s){
@@ -33493,7 +33651,13 @@ function frame(nowMs){
   const T=renderNow-warT0;
   entryWakes.length=0;
   burnCount=0;
-  let alive=0;const far=distantShips();far.count=0;for(const g of far.groups.values())g.members.length=0;
+  let alive=0;const far=distantShips();far.count=0;
+  for(const pass of far.batches)for(const batch of pass)batch.members.length=0;
+  // Project with eye-space depth, including the silhouette lift. Retina
+  // displays should not force a 20 CSS-pixel hull to use a hero mesh.
+  if(perfOn)perf.lod={near:0,middle:0,far:0,cloaked:0};
+  const detailHeight=Math.min(cvs.height,innerHeight*1.25);
+  const dense=ships.length>500,detailBias=qualityTier==='low'?.78:qualityTier==='medium'?.9:1;
   for(const s of ships){
     if(!s.vao)continue;
     let center=s,air=null;
@@ -33504,25 +33668,40 @@ function frame(nowMs){
       alive++;
       if(s.id===pilotId)continue;
       if(!sphereVis(FRP,center.x,center.y,center.z,hullBerth(s)))continue;
-      const distance=Math.hypot(center.x-cam.ex,center.y-cam.ey,center.z-cam.ez),pixels=hullBerth(s)*cvs.height/Math.max(1,distance*.942);
+      const distance=Math.hypot(center.x-cam.ex,center.y-cam.ey,center.z-cam.ez);
       const depth=m[3]*center.x+m[7]*center.y+m[11]*center.z+m[15];
       s.hullScale=fleetHullScale(s,depth,innerHeight);
       queueFleetBurn(s,center,distance,renderNow);
-      // Low-detail geometry, never point substitutes. Selected/hero/damaged or
-      // cloaked hulls keep their individual mesh and its visual state.
-      // A level change crossfades: both meshes draw for 0.35 s while the full
-      // hull dithers in or out, so nothing pops.
-      const level=lodSelect(pixels,s.coarseHull?1:0,ships.length>500);
-      if((level>=1)!==!!s.coarseHull){s.coarseHull=level>=1;s.lodAt=now;}
+      const pixels=Math.max(s.slen,s.meta.beam||0,s.meta.height||0)*s.hullScale*detailHeight/Math.max(1,depth*.942);
+      const score=pixels*detailBias;
       air=entryState(s,renderNow);
-      const eligible=!gate&&s.farHull&&(!(s.scars?.length||air?.heat>.04)||pixels<16)&&s.id!==sel&&!s.hero&&!s.damageStage&&(s.cloakAmt||0)<.04&&T-s.delay>2;
-      // Crossfade around the transition distance only. After a camera cut
-      // a close-up must show the painted hull immediately, even while paused.
-      if(pixels>=84||warClock.rate===0)s.lodAt=null;
-      const fade=eligible&&s.lodAt!=null?lodCrossfade(s.lodAt,now):1;
-      if(eligible&&(s.coarseHull||fade<1)){s.farHull.members.push(s);far.count++;}
-      if(eligible&&s.coarseHull&&fade>=1)continue;
-      s.lodDither=eligible&&fade<1?(s.coarseHull?1-fade:fade):1;
+      const ck=s.cloakAmt||0,veiled=ck>=.98;
+      // Keep transient cloak changes, a gate cut, close-up damage and
+      // active surface effects on the individual hull. A stable cloak can
+      // use the same two shared levels with its own transparent pass.
+      const eligible=s.farHull&&!gate&&s.id!==sel&&!s.hero&&T-s.delay>=.3&&
+        (ck<=.04||veiled)&&(!s.damageStage||pixels<14)&&
+        (!(s.scars?.length||air?.heat>.04||fieldHits[2*s.id])||pixels<18||veiled);
+      const coarse=!!eligible&&lodSelect(score,s.coarseHull?1:0,dense)>=1;
+      // Fade only at an actual near/middle crossing. The first frame or a
+      // hard camera cut should never draw the entire fleet twice.
+      if(coarse!==s.coarseHull){
+        const edge=dense?48:28;
+        s.lodAt=eligible&&!veiled&&s.coarseHull!=null&&score>edge*.65&&score<edge*1.42?now:null;
+        s.coarseHull=coarse;
+      }
+      if(!eligible||veiled||score>=84||warClock.rate===0)s.lodAt=null;
+      const fade=s.lodAt!=null?lodCrossfade(s.lodAt,now):1;
+      if(fade>=1)s.lodAt=null;
+      if(coarse||fade<1)queueDistantHull(s,far,score,veiled);
+      if(perfOn){
+        if(!coarse)perf.lod.near++;
+        else if(s.tinyHull)perf.lod.far++;
+        else perf.lod.middle++;
+        if(veiled)perf.lod.cloaked++;
+      }
+      if(coarse&&fade>=1)continue;
+      s.lodDither=fade<1?(coarse?1-fade:fade):1;
     }else s.lodDither=1;
     const finish=s.finish||(s.finish=hullFinish(s));
     const paintGain=PAINT_GAIN[palI],fc=finish.color,ft=finish.trim;

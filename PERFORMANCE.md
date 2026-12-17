@@ -10,6 +10,35 @@ To produce the missing numbers on real hardware:
 NODE_PATH=$(npm root -g) node scripts/bench-tribute.cjs --headed --sizes 200,600,1200 --seconds 30 --tier high --out bench/gpu.json
 ```
 
+## Tribute New hull detail
+
+Run `node scripts/lod-scene.cjs` to measure three battles in the native frame
+loop with the real worker meshes. The test holds the formation steady, resets
+detail history on each camera cut and counts hull submissions before rasterisation.
+It covers 1.2, 4, 7 and 14 km views at 1600 × 900 on low, medium and high.
+The Federation versus Klingon scene runs twice, with the Klingon escorts
+visible and then fully cloaked. The camera sees the same ships in each run.
+
+Compared with commit `47a0157`, the 48 views submitted 7,125,405 hull
+triangles instead of 11,626,920 and used 3,575 hull draws instead of 6,603.
+Both runs drew 19,350 visible hulls across those views. The table shows
+the high tier. A split between middle and far meshes can add draws in a
+closer view, even when the triangle count falls.
+
+| View | Visible ships | Draws before → after | Triangles before → after |
+| --- | ---: | ---: | ---: |
+| Federation vs Klingons, cloaked, 14 km | 677 | 468 → 64 | 373,314 → 198,703 |
+| Federation vs Klingons, visible, 4 km | 400 | 90 → 111 | 215,696 → 146,485 |
+| Rebels vs Empire, 14 km | 572 | 67 → 67 | 415,050 → 202,547 |
+| Vogons vs Panspecifics, 14 km | 427 | 84 → 77 | 229,128 → 200,079 |
+
+The renderer groups ships by class. It builds up to two shared meshes
+per representative from the worker's coarse hull. The far tier reuses
+the middle mesh when simplifying it further would cost more triangles.
+Stable cloaks share a transparent pass. Partial cloaks, jump transitions,
+selected ships and featured ships keep their own geometry. The individual
+collision and damage meshes never change with screen size.
+
 ## Method
 
 `scripts/bench-tribute.cjs` runs every battle the same way:

@@ -1,6 +1,7 @@
 /* Executes the page's real setup, forge, combat and frame functions. WebGL and
    DOM calls are inert. The procedural forge supplies real hull dimensions,
-   mounts and classes; tessellation is replaced by boxes for fast physics runs.
+   mounts and classes. Set realHullMeshes for renderer submission tests.
+   The default uses boxes for faster physics runs.
    This is a simulation test, not a browser or GPU rendering test. */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -129,9 +130,10 @@ function loadBattle(options = {}) {
       if (!ctx) {
         ctx = vm.createContext({console,postMessage:out=>worker.onmessage({data:out})});
         vm.runInContext(worker.source,ctx);
-        // This harness substitutes solid boxes for concave hulls. Ray obstruction
-        // needs real triangles and is covered by self-obstruction/browser checks.
-        vm.runInContext(`forgeFireHull=()=>null;packMesh=function(ship,c){
+        // Draw benchmarks keep the actual packed hulls and skip fragment meshes.
+        // Ray obstruction has separate self-obstruction and browser checks.
+        if (options.realHullMeshes) vm.runInContext('forgeFireHull=()=>null;fractureMesh=()=>[];',ctx);
+        else vm.runInContext(`forgeFireHull=()=>null;packMesh=function(ship,c){
           const bb=[[Infinity,Infinity,Infinity],[-Infinity,-Infinity,-Infinity]],v=new Float32Array(24);
           for(const part of ship.parts)for(const [p,r] of partExtents(part))for(let d=0;d<3;d++){
             bb[0][d]=Math.min(bb[0][d],p[d]-r);bb[1][d]=Math.max(bb[1][d],p[d]+r);

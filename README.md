@@ -171,6 +171,10 @@ equal-power panning in Speakers mode. There is no music, stinger or coda. See
 captures. The before/after clips in [audio/scenes.html](audio/scenes.html) belong
 to that earlier audio campaign. `?` lists the keys, `?perf=1` shows where each
 frame goes, and `?quality=low|medium|high|ultra` overrides the automatic tier.
+The performance overlay counts near, middle and far hulls, plus how many are
+cloaked. Pan from an overview into the fleet to see the level of detail change.
+Each of the three levels uses a 3D ship. The simulation runs independently of
+which model the camera sees.
 See [DECISIONS.md](DECISIONS.md), [PERFORMANCE.md](PERFORMANCE.md) and
 [WRITEUP.md](WRITEUP.md).
 
