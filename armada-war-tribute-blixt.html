@@ -691,7 +691,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 }
 </style>
 <link rel="icon" href="assets/tribute/orbit.svg">
-<link rel="stylesheet" href="tribute-voyage.css">
+<link rel="stylesheet" href="tribute-voyage.css?v=siege-1">
 </head>
 <body class="menu-start">
 <canvas id="gl"></canvas>
@@ -838,6 +838,11 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
     <div class="flightRow"><button type="button" id="launch">Launch</button><button type="button" id="descend">Descend</button></div>
     <div class="flightRow"><button type="button" id="manual">Free flight</button><button type="button" id="return">Watch battle</button></div>
     <p>Drag to steer. Use WASD to fly and Q / E to change altitude. Pinch or scroll to move forward and back.</p>
+    <div id="fronts" hidden>
+      <label for="sector">Orbital battles</label>
+      <div class="flightRow"><select id="sector"></select><button type="button" id="goSector">Fly there</button></div>
+      <small id="sectorStatus"></small>
+    </div>
     <button type="button" id="browseWorlds">Browse homeworlds <span aria-hidden="true">→</span></button>
     <details id="studio"><summary>Shape the sky</summary>
       <p>Place a cloud of light ahead of your camera. Switch to free flight to move around it.</p>
@@ -862,6 +867,13 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
     <button type="button" id="atlasClose" aria-label="Close homeworlds">×</button></header>
   <div id="worldGrid" aria-label="Planet and fleet"></div>
   <footer><div><strong id="atlasWorld"></strong><p id="atlasCapital"></p></div>
+    <label for="launchFleet">Fleet size per side
+      <select id="launchFleet">
+        <option value="50">50</option><option value="100">100</option>
+        <option value="150">150</option><option value="250">250</option>
+        <option value="450">450</option><option value="600">600</option>
+      </select>
+    </label>
     <button type="button" id="warp">Fly to orbit</button><button type="button" id="atlasLaunch">Launch</button>
   </footer>
 </dialog>
@@ -879,7 +891,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
   </header>
   <div class="warMenuPanel">
     <h1 id="warMenuTitle">Blixt edition <img src="assets/tribute/wordmark.svg" alt="Tribute War"></h1>
-    <p id="warMenuMatch">Climb through the clouds of Yavin 4 and join the battle in orbit.</p>
+    <p id="warMenuMatch">Break through the siege of Yavin 4. Fly from the coast to the fleet fighting in orbit.</p>
     <div class="warMenuChoices">
       <button type="button" id="menuLaunch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14c1-6 6-11 11-11 0 5-5 10-11 11Zm0 0-4-4 6-1m-2 5 4 4 1-6M4 16l-2 5 5-2 1-3z"/><circle cx="16.5" cy="7.5" r="1"/></svg>Launch from Yavin 4</button>
       <button id="menuCurate" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 5 12-5-3-5 3zM5 12l3 9-4-2-3 2zM19 12l4 9-3-2-4 2z"></path></svg>Curate war</button>
@@ -959,14 +971,18 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="assets/tribute/score.js?v=threshold-1"></script>
 <script src="armada-audio-new.js?v=novel-fleets-1"></script>
 <script src="armada-cosmos-new.js?v=orbit-2"></script>
-<script src="tribute-splats.js"></script>
-<script src="tribute-surface.js"></script>
-<script src="tribute-weather.js"></script>
-<script src="tribute-battlefx.js"></script>
-<script src="tribute-room.js"></script>
-<script src="tribute-flight.js"></script>
-<script src="tribute-interceptor.js"></script>
-<script src="tribute-voyage.js"></script>
+<script src="tribute-splats.js?v=siege-1"></script>
+<script src="tribute-surface.js?v=siege-1"></script>
+<script src="tribute-clouds.js?v=siege-1"></script>
+<script src="tribute-weather.js?v=siege-1"></script>
+<script src="tribute-battlefx.js?v=siege-1"></script>
+<script src="tribute-room.js?v=siege-1"></script>
+<script src="tribute-flight.js?v=siege-1"></script>
+<script src="tribute-interceptor.js?v=siege-1"></script>
+<script src="tribute-raids.js?v=siege-1"></script>
+<script src="tribute-patrol.js?v=siege-1"></script>
+<script src="tribute-fronts.js?v=siege-1"></script>
+<script src="tribute-voyage.js?v=siege-1"></script>
 <script>
 "use strict";
 /* ===================== vector ===================== */
@@ -27663,7 +27679,7 @@ let surfaceBattery=null,surfaceSound=null,drawSurfaceLight=null;
 const surfaceEffects={
   charge(q){
     const a=audioOn();surfaceSound=a?.weapon?.("ion-charge",...q.center,.78);
-    if(pilotId==null&&!battleMenuOpen())toast(q.world+" · Planetary artillery");
+    if(pilotId==null&&!battleMenuOpen()&&!voyage?.opening)toast(q.world+" · Planetary artillery");
   },
   burst(q,point){
     surfaceSound?.cancel?.();surfaceSound=null;
@@ -27686,7 +27702,7 @@ const surfaceEffects={
     surfaceSound?.cancel?.();surfaceSound=null;
     if(!q.struck)return;
     const text=q.world+" · Planetary artillery · "+q.losses+(q.losses===1?" ship lost":" ships lost");
-    if(q.losses&&winner==null&&!battleMenuOpen())toast(text);
+    if(q.losses&&winner==null&&!battleMenuOpen()&&!voyage?.opening)toast(text);
     bcEvent('orbitalStrike',{name:q.world,side:q.side,text,losses:q.losses,
       x:q.center[0],y:q.center[1],z:q.center[2]});
   }
@@ -31809,7 +31825,7 @@ function broadcastTick(now,dt){
   if(!bc.log||warT0===Infinity)return;
   const T=now-warT0;
   if(bc.momentum.sample(T,BC.strength(ships,s=>s.vao&&T-s.delay>=0)))drawMomentum();
-  if(bc.ring){
+  if(bc.ring&&(now<bc.ring.lastT||now-bc.ring.lastT>=1/bc.ring.hz-1e-6)){
     bc.ring.record(now,ships,s=>!s.dead&&!!s.vao&&T-s.delay>=0,replaySegments());
   }
   // Broadcast: a big kill the camera missed gets "let's see that again".
@@ -33554,12 +33570,16 @@ function frame(nowMs){
   const previousAccumulator=battleAccumulator;
   if(warT0===Infinity)battleAccumulator=0;else battleAccumulator+=simElapsed;
   let stepped=0;const simulationStarted=performance.now();
-  const maxSteps=warClock.rate>1?Math.ceil(warClock.rate*2):2;
+  // While the camera is climbing, let the fleets assemble even when a
+  // slower display needs more than two fixed ticks between renders.
+  const assembling=voyage?.opening&&battleTime-warT0<12;
+  const maxSteps=assembling?5:warClock.rate>1?Math.ceil(warClock.rate*2):2;
+  const simBudget=assembling?Math.max(12,elapsed*330):warClock.rate>1?20:10;
   while(simElapsed>0&&battleAccumulator>=1/30&&stepped<maxSteps){
     capturePrevious();
     battleTime+=1/30;simStep(battleTime,1/30);introStep(battleTime,1/30);
     battleAccumulator-=1/30;stepped++;
-    if(performance.now()-simulationStarted>=(warClock.rate>1?20:10))break;
+    if(performance.now()-simulationStarted>=simBudget)break;
   }
   battleAccumulator=Math.min(battleAccumulator,1/30);
   if(perf.on)perf.acc.sim+=performance.now()-simulationStarted;
@@ -33698,7 +33718,7 @@ function frame(nowMs){
   // displays should not force a 20 CSS-pixel hull to use a hero mesh.
   if(perfOn)perf.lod={near:0,middle:0,far:0,cloaked:0};
   const detailHeight=Math.min(cvs.height,innerHeight*1.25);
-  const dense=ships.length>500,detailBias=qualityTier==='low'?.78:qualityTier==='medium'?.9:1;
+  const dense=ships.length>500||ships.length>250&&voyage?.opening,detailBias=qualityTier==='low'?.78:qualityTier==='medium'?.9:1;
   for(const s of ships){
     if(!s.vao)continue;
     let center=s,air=null;
@@ -33885,7 +33905,7 @@ function frame(nowMs){
   drawWorlds(m,now,true);
   if(COSMOS)COSMOS.drawTransparent(mSky);
   if(!voyage?.transparent(m,{starSystem,ships,eye,now:renderNow,qualityTier,reducedMotion,pilotId,rtH,FRP,hullLights,rayLights,
-      sphereVis,driveVisible,driveCenter,drivePose,driveIntensity,writeDrivePoint,liftDrivePoint,outletPower,wakeColor}))drawNebula(m);
+      flashes,flashPosition,tracers,missiles,plasmas,RACE_DEFS,camBasis,sphereVis,driveVisible,driveCenter,drivePose,driveIntensity,writeDrivePoint,liftDrivePoint,outletPower,wakeColor}))drawNebula(m);
   drawEngineHeat(renderNow,m,FRP,post);
   drawShields(renderNow,FRP,m,eye);
   drawTrails(now,FRP);
@@ -34279,10 +34299,11 @@ if(window.ArmadaCosmos&&!/[?&]cosmos=0/.test(location.search))COSMOS=window.Arma
 });
 if(COSMOS)voyage=TributeVoyage.create({
   gl,compile,cam,cosmos:COSMOS,camBasis,V,toast,mulberry32,playDeal,readDeal,showWarMenu,closeOptions,
-  cancelBattleInput,aspect:()=>cvs.width/cvs.height,ships:()=>ships,obstacles:()=>fieldBodies,
+  cancelBattleInput,launchSize:openingRate<1?150:250,aspect:()=>cvs.width/cvs.height,ships:()=>ships,obstacles:()=>fieldBodies,axes:s=>hullAxes(s,xPose(s,battleTime)),
   fleetName:i=>fleetTitle(RACE_DEFS[i].name),free:()=>setWatchView('free'),battle:()=>{camFrame=null;setWatchView('action');},
   state:()=>({quality:qualityTier,view:watchMode,selected:sel!=null,paused:warClock.paused,replay:!!replayState,menu:battleMenuOpen(),
-    sound:audioOn(),deal:currentDeal,frame:camFrame,reduced:reducedMotion,ready:Number.isFinite(warT0)})
+    combat:winner==null?Math.min(1,Math.max((bc.combat||0)/1.7,(tracers.length+beams.length)/120)):0,
+    age:battleTime-warT0,war:winner==null&&Number.isFinite(warT0),fleet:counts[0]+counts[1],sound:audioOn(),deal:currentDeal,frame:camFrame,reduced:reducedMotion,ready:Number.isFinite(warT0)})
 });
 else {document.getElementById("menuAtlas").hidden=true;document.getElementById("flightMenu").hidden=true;document.getElementById("menuLaunch").hidden=true;}
 applyPal();resize();makeStars();

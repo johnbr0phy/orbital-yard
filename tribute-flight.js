@@ -50,22 +50,115 @@ window.TributeFlight = (() => {
       };
     }
 
-    // Approach from the dark side of a large hull so the parent star
-    // passes behind it. Prefer the near edge of the formation.
-    function chooseHull(sun) {
-      let best=null,score=-Infinity;
+    // Size the approach from the core of each fleet. Give the two sides
+    // equal weight, excluding giants and stragglers from the camera fit.
+    function fleetPlan(sun) {
+      const wings=[[],[]];
+      const signX=sun[0]>0?-1:1,signZ=sun[2]>0?1:-1;
+      let keel=0,beam=0;
       for(const s of host.ships()) {
-        if(!s.vao||s.dead||s.reliefPending||!Number.isFinite(s.x+s.y+s.z))continue;
-        const size=Math.max(s.slen||20,s.meta?.height||0,s.meta?.beam||0);
-        // Photographing a 17 km flagship at the same framing distance as
-        // a cruiser would put the whole battle out of sight. Favour the
-        // large ships among the fleet over isolated giants.
-        const sizeFit=Math.log(Math.min(size,2100))-Math.max(0,Math.log(size/2100));
-        const rank=sizeFit-clamp(dot([s.x,s.y,s.z],sun)/7200,-.75,.75)-
-          Math.abs(s.y)/8000-(s.arr===false ? .25 : 0);
-        if(rank>score){best={ship:s,size};score=rank;}
+        if(!s.vao||s.dead||s.reliefPending||s.cloaked||
+           !Number.isFinite(s.x+s.y+s.z))continue;
+        if(s.slen>5000) {
+          if(signX*s.x>0) {
+            keel=Math.max(keel,-s.y+(s.exY||s.slen*.1));
+            beam=Math.max(beam,signZ*s.z+(s.exZ||s.slen*.15));
+          }
+          continue;
+        }
+        wings[s.side]?.push(s);
       }
-      return best;
+      if(wings.some(w=>w.length<3))return null;
+      const center=[],radii=[];
+      for(const axis of ["x","y","z"]) {
+        const spans=wings.map(w=>{
+          const q=w.map(s=>s[axis]).sort((a,b)=>a-b);
+          const lo=q[Math.floor(q.length*.08)],hi=q[Math.floor(q.length*.92)];
+          return [(lo+hi)/2,(hi-lo)/2];
+        });
+        center.push((spans[0][0]+spans[1][0])/2);
+        radii.push((spans[0][1]+spans[1][1]+Math.abs(spans[0][0]-spans[1][0]))/2);
+      }
+      // Shoot along the opposing lines on desktop, sweeping around to
+      // show the narrow axis of the formation on a portrait display.
+      const ar=aspect(),portrait=smooth(1.12,.52,ar);
+      const [width,height,depth]=radii;
+      const tx=Math.tan(.44)*Math.max(.32,ar);
+      const wide=Math.max(depth/tx,height/.47,width*1.35);
+      const tall=Math.max(width/tx,height/.47,depth*1.45);
+      const distance=clamp(mix(wide,tall,portrait)*1.14,2600,16000);
+      const angle=mix(clamp(1.03-Math.abs(Math.asin(sun[2])),.28,.95),1.42,portrait);
+      return {center,distance,angle,signX,signZ,keel,beam};
+    }
+
+    // A flight path through moving cruisers needs more precision than a
+    // collision sphere around the long axis. Check the nearest point of
+    // the oriented hull box and keep the camera outside its safety margin.
+    function avoidHulls(e) {
+      for(const s of host.ships()) {
+        if(!s.vao||s.dead||s.reliefPending||s.arr===false)continue;
+        const length=s.slen||20;
+        const dx=e[0]-s.x,dy=e[1]-s.y,dz=e[2]-s.z;
+        const bound=Math.max(length,s.meta?.beam||0,s.meta?.height||0)+420;
+        if(dx*dx+dy*dy+dz*dz>bound*bound)continue;
+        const axes=host.axes?.(s)||[[1,0,0],Y,[0,0,1]];
+        const ext=[s.exL||length*.5,s.exY||length*.18,s.exZ||length*.3];
+        const rel=[dx,dy,dz],margin=clamp(length*.18,32,380);
+        const q=axes.map(axis=>dot(axis,rel));
+        const gap=q.map((v,i)=>v-clamp(v,-ext[i],ext[i]));
+        const d=len(gap);
+        if(d>margin*2)continue;
+        if(d<.01) {
+          let k=0;
+          for(let i=1;i<3;i++)if(ext[i]-Math.abs(q[i])<ext[k]-Math.abs(q[k]))k=i;
+          const slide=(q[k]<0?-1:1)*(ext[k]+margin)-q[k];
+          for(let i=0;i<3;i++)e[i]+=axes[k][i]*slide;
+        } else {
+          const shift=(2*margin-d)**2/(4*margin*d);
+          for(let i=0;i<3;i++)for(let j=0;j<3;j++)e[j]+=axes[i][j]*gap[i]*shift;
+        }
+      }
+    }
+
+    // Bank around the approaching edge of the capital line, then stay on
+    // the exchange for the last five seconds as the lens climbs past it.
+    function approach(p,shot,seconds) {
+      if(!p.plan && seconds>=9)p.plan=fleetPlan(p.sun)||p.fleet;
+      const plan=p.plan||p.fleet;
+      const {center,distance:d,angle,signX,signZ,beam,keel}=plan;
+      const clearSun=clamp(.98-Math.abs(Math.asin(p.sun[2])),.5,.95);
+      const bank=curve(seconds,[0,0,10,0,12,.23,14,Math.max(.54,clearSun*.82),
+        16,Math.max(clearSun,angle*.6),18,angle,21,angle+.19]);
+      const range=curve(seconds,[0,21000,10,16000,12,11200,14,7900,16,5900,18,4350,21,3280]);
+      const zoom=mix(1,d/4300,smooth(11,17,seconds));
+      const height=curve(seconds,[0,-15500,10,-11100,12,-7200,14,-3400,16,-1250,18,-480,21,840]);
+      const goal=add(center,[signX*range*zoom*Math.cos(bank),height*zoom,signZ*range*zoom*Math.sin(bank)]);
+      // The longest ships span much of an approach. Bank below their
+      // keels, then round the outer wing before climbing above the deck.
+      const pass=smooth(10,12.4,seconds)*smooth(16,13,seconds);
+      goal[1]-=pass*clamp(keel-5400,0,6000);
+      goal[2]+=pass*signZ*clamp((beam-2450)*1.65,0,8000);
+      const blend=smooth(9,12.5,seconds);
+      if(p.ground[1]<.75&&blend>0&&blend<1) {
+        // A free pilot can start on the other hemisphere. Follow the
+        // sphere around to the battle rather than cutting through it.
+        const finish=sub(goal,p.center),n=norm(finish);
+        let tangent=norm(planar(n,shot.up));
+        if(!len(tangent))tangent=U.tangent(shot.up)[0];
+        const arc=Math.acos(clamp(dot(shot.up,n),-1,1));
+        shot.eye=add(p.center,mul(combine(shot.up,tangent,arc*blend),
+          mix(p.R+shot.height,len(finish),blend)));
+      } else {
+        for(let i=0;i<3;i++)shot.eye[i]=mix(shot.eye[i],goal[i],blend);
+      }
+      if(seconds>9) {
+        avoidHulls(shot.eye);
+        avoidField(p,1,shot.eye);
+        const relative=sub(shot.eye,p.center);
+        shot.up=norm(relative);
+        shot.height=len(relative)-p.R;
+      }
+      return center;
     }
 
     function start(kind,system=cosmos?.near||U.galaxy().systems[cosmos?.site]) {
@@ -83,12 +176,13 @@ window.TributeFlight = (() => {
       const remote=system.i!==cosmos.site;
       const nearby=down&&len(sub(radial,mul(coast,R+180)))<1500;
       const localLine=frame(ground,0)(line,true);
+      const fleet=!down&&!remote&&fleetPlan(sun);
       path={
         kind,down,resume,remote,nearby,site:cosmos.site,system,R,sun,center,
-        duration:nearby?3:(down?15:17)+(remote?3:0),
+        duration:fleet?21:nearby?3:(down?15:17)+(remote?3:0),
         ground,line,side:cross(line,ground),low:resume?h:Math.max(180,minimum+65),
         baseYaw:Math.atan2(localLine[2],localLine[0]),
-        startEye:e,yaw:cam.yaw,pitch:cam.pitch,hull:down||remote?null:chooseHull(sun)
+        startEye:e,yaw:cam.yaw,pitch:cam.pitch,fleet
       };
       progress=speed=0;
       host.free();
@@ -103,14 +197,7 @@ window.TributeFlight = (() => {
         const radial=norm(add(add(mul(sunward,.47),mul(side,.75)),mul(Y,.55)));
         return {end:add(p.center,mul(radial,p.R*2.8)),radial};
       }
-      const s=p.hull?.ship;
-      const hero=s?[s.x,s.y,s.z]:[0,0,0];
-      const range=s?Math.max(870,p.hull.size*1.85):8300;
-      const right=norm(cross(p.sun,Y));
-      const end=sub(hero,mul(p.sun,range));
-      const offset=mix(.025,.14,smooth(.48,.95,aspect()));
-      const aim=add(hero,add(mul(right,-offset*range),mul(Y,-.09*range)));
-      return {end,aim};
+      return {end:p.fleet?[0,0,0]:mul(p.sun,-6500)};
     }
 
     // Pass below the field on approach. Ease into the detour before the
@@ -166,13 +253,16 @@ window.TributeFlight = (() => {
       const floor=alt<2200?(window.TributeSurface?.height(system,up)||0)+55:0;
       const height=Math.max(floor,alt);
       const eye=add(center,mul(up,R+height));
-      avoidField(p,t,eye);
+      if(!p.fleet)avoidField(p,t,eye);
       return {eye,up,height,az};
     }
 
     function pose(u) {
-      const p=path,t=p.down?1-u:u,{end,aim,radial}=destination(p);
+      const p=path,seconds=u*p.duration,{end,radial}=destination(p);
+      const chase=p.fleet?clamp(seconds/17):u;
+      const t=p.down?1-u:chase;
       const shot=position(p,t,end);
+      const aim=p.fleet?approach(p,shot,seconds):!p.down&&!p.remote?[0,0,0]:null;
       const local=frame(shot.up,shot.height/p.R);
       let yaw=p.baseYaw+shot.az+(p.down?PI:0);
       let pitch=p.down?
@@ -184,7 +274,7 @@ window.TributeFlight = (() => {
         pitch=curve(t,[0,-.135,.14,-.08,.25,.055,.35,.28,.42,.22,
           .56,-.16,.72,-1.05,.96,-Math.asin(radial[1]),1,-Math.asin(radial[1])]);
       } else if(aim) {
-        const target=local(sub(aim,shot.eye),true),lock=smooth(.54,.75,t);
+        const target=local(sub(aim,shot.eye),true),lock=smooth(.50,.69,t);
         yaw=pan(yaw,Math.atan2(target[2],target[0]),lock);
         pitch=mix(pitch,Math.atan2(target[1],Math.hypot(target[0],target[2])),lock);
       }
@@ -201,7 +291,7 @@ window.TributeFlight = (() => {
       const forward=local(combine([Math.cos(yaw),0,Math.sin(yaw)],Y,pitch));
       const right=local([-Math.sin(yaw),0,Math.cos(yaw)]);
       const up=cross(right,forward);
-      escort=p.nearby?null:wingman(shot.eye,forward,right,up,u,p.down);
+      escort=p.nearby?null:wingman(shot.eye,forward,right,up,chase,p.down);
     }
 
     // The fighter pitches up ahead of its chase camera, then breaks away
@@ -248,6 +338,7 @@ window.TributeFlight = (() => {
     return {start,update,cancel,seek,
       get active(){return !!path;}, get kind(){return path?.kind;},
       get duration(){return path?.duration||0;}, get progress(){return progress;},
+      get escortProgress(){return path?.fleet?clamp(progress*path.duration/17):progress;},
       get speed(){return speed;}, get escort(){return escort;}
     };
   }

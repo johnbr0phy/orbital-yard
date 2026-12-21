@@ -11,7 +11,7 @@ window.TributeSurface = (() => {
   const ramp = (a,b,x) => smooth(Math.max(0,Math.min(1,(x-a)/(b-a))));
   const ports = new WeakMap();
   // Surface materials shared by the near-ground shaders. Industrial worlds
-  // have a landing strip and a skyline in place of the tidal inlet.
+  // have a city and elevated transit lines in place of the tidal inlet.
   const materials={desert:1,mars:1,lava:2,hive:2,dead:2,ice:3,city:4,forge:4,machine:5};
 
   // Search the sunset arc near the battle pole for a bay clear of city meshes.
@@ -74,16 +74,10 @@ window.TributeSurface = (() => {
     }
     let mask=1;
     for (const c of s.cities) mask=Math.min(mask,ramp(1.25,1.7,len(sub(p,mul(c.dir,s.R)))/c.core));
-    if(bay.material>=4&&r<5000) {
-      const x=dot(p,bay.right)*.01, y=dot(p,bay.toward)*.01;
-      const i=Math.round(x),j=Math.round(y);
-      if(Math.abs(i)>=3&&Math.abs(i)<=22&&Math.abs(j)<=40) {
-        const t=.5+.5*Math.sin(i*1.781+j*1.167+s.seed);
-        const roof=35+220*t**3;
-        return roof*(1-ramp(.39,.5,Math.max(Math.abs(x-i),Math.abs(y-j))));
-      }
-    }
-    return Math.min(1750,Math.max(0,h*b.rough))*mask;
+    const ground=Math.min(1750,Math.max(0,h*b.rough))*mask;
+    if(bay.material>=4&&r<12400)
+      return Math.max(ground,district(s,bay).clearance(dot(p,bay.right),dot(p,bay.toward)));
+    return ground;
   }
 
   const VS=`#version 300 es
@@ -152,6 +146,24 @@ void main() {
   gl_Position.z-=gl_Position.w*3.58e-7;
 }`;
 
+  const WAR_LIGHT=`
+uniform vec4 plumes[5];
+vec3 siegeLight(vec3 p,vec3 n){
+  vec3 reflection=reflect(normalize(p),n),lit=vec3(0.);
+  for(int i=0;i<5;i++){
+    float r=plumes[i].w;
+    if(r<=0.)continue;
+    vec3 delta=plumes[i].xyz-p;
+    float d=max(length(delta),.01);
+    vec3 l=delta/d;
+    float diffuse=1.-smoothstep(0.,r,d);
+    float glint=pow(max(0.,dot(l,reflection)),112.)*min(1.,r*1.9/d);
+    vec3 light=i==4?vec3(.13,.75,1.):vec3(1.,.28,.056);
+    lit+=light*(diffuse*(.17+.52*max(0.,dot(n,l)))+.55*glint);
+  }
+  return lit;
+}`;
+
   const FS=`#version 300 es
 precision highp float;
 precision highp int;
@@ -164,10 +176,13 @@ in float opacity;
 uniform sampler3D field;
 uniform vec3 water, lowland, highland, peak, glow, sky, sun, light;
 uniform vec3 right,toward,cityLight;
+uniform vec4 bolt;
+uniform vec3 strike;
 uniform int material;
 uniform float time, glowStrength, haze;
 out vec4 color;
 float noiseAt(vec3 q) { return texture(field,q/64.).r; }
+${WAR_LIGHT}
 void main() {
   vec3 radial=normalize(point), dir=normalize(rel);
   vec3 n=normalize(slope);
@@ -212,17 +227,18 @@ void main() {
     lit*=vec3(.37,.53,.70)*(.54+pebble*.18+grass*.28)*(.25+day);
     lit+=sunColor*(.12+shine*.82)*(.15+grain)*day+glow*(1.-frost)*.48;
   }else if(material>=4) {
+    // Patchwork of maintenance decks underneath the inhabited districts.
     vec2 grid=vec2(dot(point,right),dot(point,toward));
     vec2 w=max(fwidth(grid),vec2(.9));
-    vec2 line=abs(fract(grid/100.)-.5)*100.;
-    vec2 lanes=(1.-smoothstep(vec2(1.),w+2.,line))*min(vec2(1.),3./w);
-    float avenue=max(lanes.x,lanes.y)*(1.-.8*smoothstep(4100.,8500.,length(grid)));
-    float runway=1.-smoothstep(1.,3.+w.x,abs(abs(grid.x)-115.));
-    runway*=1.-smoothstep(3250.,4150.,abs(grid.y));
-    float blink=.33+.67*smoothstep(-.25,.75,cos(grid.y*.09-time*2.7));
-    lit=mix(lowland,peak,.04+.18*grain)*(.26+.4*day*pebble);
-    lit+=cityLight*(avenue*(.19+grain*.4)+runway*blink);
-    lit+=sunColor*.26*pow(glare,18.)*day;
+    vec2 line=abs(fract(grid/83.)-.5)*83.;
+    vec2 lanes=(1.-smoothstep(vec2(.7),w+1.,line))*min(vec2(1.),2./w);
+    float avenue=max(lanes.x,lanes.y)*smoothstep(.38,.61,grain);
+    lit=mix(lowland,peak,.04+.18*grain)*(.1+.28*day*pebble);
+    lit+=cityLight*(avenue*.25+smoothstep(.67,.81,pebble)*grain*.42);
+    float mist=1.-exp(-distanceM*.00053);
+    vec3 haze=mix(vec3(.12,.16,.27),vec3(.68,.38,.27),pow(glare,9.));
+    haze+=vec3(1.,.55,.23)*pow(glare,62.)*.64;
+    lit=mix(lit,haze,mist);
   }else if(h<0.) {
     // Three differently travelling wave trains. Angular glints survive
     // oblique viewing and become a continuous reflection in the distance.
@@ -244,6 +260,12 @@ void main() {
     lit+=sunColor*day*(pow(reflection,740.)*3.8+pow(reflection,72.)*.35);
     float foam=1.-smoothstep(.25,2.8,abs(h+2.1+5.*wave+4.*swell+sin(time*1.64)));
     lit+=vec3(.66,.82,.88)*foam*(.2+.65*pebble)*day;
+    if(bolt.w>0.){
+      // Disturb the sky reflection with the same waves as the sunset.
+      vec3 flashDir=normalize(bolt.xyz-rel);
+      float reflection=clamp(dot(reflect(dir,normal),flashDir),0.,1.);
+      lit+=vec3(.43,.67,1.)*bolt.w*(.77*pow(reflection,26.)+4.*pow(reflection,184.));
+    }
   } else {
     float cliff=smoothstep(.035,.36,1.-dot(n,radial));
     float wet=smoothstep(0.,9.,h);
@@ -258,7 +280,14 @@ void main() {
     float seam=abs(pebble-.54+.12*grain);
     lit+=glow*glowStrength*smoothstep(.62,.84,grain)*(1.-smoothstep(.01,.08,seam))*1.9;
   }
+  if(bolt.w>0.) {
+    float hit=1.-smoothstep(20.,1770.,length(strike-rel));
+    float lambert=max(0.,dot(n,normalize(bolt.xyz-rel)));
+    lit+=vec3(.34,.63,1.)*bolt.w*(.11+hit*.87)*(.17+.83*lambert);
+  }
   float mist=1.-exp(-distanceM*(.000052+.000030*sunset)*haze);
+  if(plumes[0].w+plumes[1].w+plumes[4].w>0.)
+    lit+=siegeLight(rel,h<0.?normalize(radial+.026*(grain-.5)*right):n);
   if(opacity<.001)discard;
   color=vec4(mix(lit,horizon,mist),opacity);
 }`;
@@ -301,62 +330,533 @@ void main() {
     return {vao,count:idx.length,dispose(){gl.deleteVertexArray(vao);gl.deleteBuffer(v);gl.deleteBuffer(e);}};
   }
 
-  // An industrial approach has a clear lane between rows of towers. The
-  // building floor used by height() above follows the same footprint grid.
-  const BLOCK_VS=`#version 300 es
+  // A city is built once in metres in the landing frame. Each record is a
+  // tapered section of a tower, a roof, a projecting gallery or a transit
+  // span. Store the same footprints in neighbourhoods for the flight floor.
+  function district(s,bay) {
+    if(bay.district)return bay.district;
+    const rand=U.random(Math.imul(s.i+1,0x1f2d335));
+    const machine=bay.material===5, foundry=s.def.biome==='forge';
+    const data=[],lights=[],cells=new Map();
+    const cell=(i,j)=>i+256*j;
+    // Finish: 0 glass, 1 infrastructure, 2 illuminated belt, 3 mast, 4 rail.
+    function section(x,y,z,h,a,b,t,angle,corner,finish,seed) {
+      const c=Math.cos(angle),d=Math.sin(angle),top=z+h;
+      data.push(x,y,z,top,a,b,t,corner,c,d,finish,seed);
+      const extent=Math.max(1,t);
+      const w=(Math.abs(c)*a+Math.abs(d)*b)*extent+45;
+      const l=(Math.abs(c)*b+Math.abs(d)*a)*extent+45;
+      const bounds={x,y,c,d,a:a*extent,b:b*extent,top};
+      for(let i=Math.floor((x-w)/128);i<=Math.floor((x+w)/128);i++)
+      for(let j=Math.floor((y-l)/128);j<=Math.floor((y+l)/128);j++) {
+        const key=cell(i,j);
+        if(!cells.has(key))cells.set(key,[]);
+        cells.get(key).push(bounds);
+      }
+    }
+    function clearance(x,y) {
+      const list=cells.get(cell(Math.floor(x/128),Math.floor(y/128)));
+      let top=0;
+      if(list)for(const v of list) {
+        const dx=x-v.x,dy=y-v.y;
+        const u=Math.abs(dx*v.c+dy*v.d)-v.a;
+        const w=Math.abs(dy*v.c-dx*v.d)-v.b;
+        top=Math.max(top,v.top*(1-ramp(4,43,Math.max(u,w))));
+      }
+      return top;
+    }
+
+    function tower(x,y,r,h,kind,hero=false) {
+      const seed=rand(), angle=rand()*1.75, deep=.67+rand()*.43;
+      const corner=machine?.91:kind===1||kind===3?.415:.62+rand()*.23;
+      function stage(z,d,w,t=1,f=0,angleOffset=0) {
+        section(x,y,z*h,d*h,r*w,r*w*deep,t,angle+angleOffset,corner,f,seed);
+      }
+      function belt(z,w) {stage(z,.013,w,1,2);}
+      // Wide inhabited podium, a recessed foot and a separate crown.
+      stage(-.06,.31,1.16,.89,1);
+      if(kind===0) {
+        stage(.24,.51,.93,.72);
+        stage(.735,.17,.58,.82);
+        stage(.90,.1,.37,.48,1);
+        belt(.725,.74);
+        if(hero)for(let i=0;i<4;i++) {
+          const a=i*Math.PI*.5+angle;
+          section(x+Math.cos(a)*r*.66,y+Math.sin(a)*r*.66,0,h*(.66+.13*(i%2)),
+            r*.28,r*.24,.4,angle,.77,1,seed);
+        }
+      } else if(kind===1) {
+        // Observation decks flare out from a narrow central shaft.
+        stage(.20,.57,.68,.52);
+        stage(.67,.1,.40,2.25,1);
+        stage(.77,.085,1.03,.95);
+        belt(.846,1.04);
+        stage(.859,.047,1.1,.64,1);
+        stage(.906,.094,.56,.22);
+        if(hero)belt(.47,.66);
+      } else if(kind===2) {
+        // Bundled vertical shafts, each ending at a different height.
+        stage(.19,.81,.54,.83);
+        for(let i=0;i<3;i++) {
+          const a=i*2.0944+angle;
+          section(x+Math.cos(a)*r*.53,y+Math.sin(a)*r*.53,0,h*(.59+.135*i),
+            .43*r,.32*r,machine?1:.7,a,.79,i===0?1:0,rand());
+        }
+        belt(.93,.5);
+      } else {
+        stage(.18,.46,.8,.92);
+        stage(.64,.02,.95,1,2);
+        stage(.66,.22,.79,.88);
+        stage(.88,.063,.72,.81,1);
+        stage(.943,.057,.59,.24,1);
+        if(hero)for(let i=0;i<3;i++)belt(.26+.098*i,.87);
+      }
+      if(hero||rand()<.24) {
+        const mast=h*(.08+.11*rand());
+        section(x,y,h-3,mast+3,r*.043,r*.043,.24,angle,.5,3,seed);
+        lights.push([x,y,h+mast,rand()]);
+        if(hero)stage(.991,.039,.14,.56,1);
+      }
+    }
+
+    // Architectural accents placed along the camera's winding approach.
+    // A break in the high-rise district admits the low sun between spires.
+    const anchors=[
+      [-153,345,52,405,2],[240,388,56,229,1],[-214,708,67,321,1],
+      [430,960,85,438,0],[-426,1240,112,517,3],[740,1370,90,349,1],
+      [-308,2010,105,655,1],[615,2570,134,828,2],[-985,2290,121,753,1],
+      [-248,-290,70,413,1],[119,-500,56,310,0],[-514,-682,78,456,3],
+      [280,-928,95,534,2],[-733,-1500,122,528,0],[520,-1770,103,681,1]
+    ];
+    for(const [x,y,w,h,kind] of anchors)
+      tower(x,y,w,h,machine?(kind%2)*2:foundry?(kind+2)%4:kind,true);
+    // Break up city blocks with a loose, uneven halo of secondary towers.
+    for(let i=-15;i<=15;i++)for(let j=-23;j<=23;j++) {
+      const x=(i+rand()*.85)*173,y=(j+rand()*.85)*173;
+      const range=Math.hypot(x,y);
+      if(range>4350 || rand()<.17)continue;
+      const r=29+rand()*41;
+      if(anchors.some(([a,b,w])=>Math.hypot(a-x,b-y)<w+r+25))continue;
+      const inner=range<2050;
+      const lane=Math.abs(x-.14*y);
+      if(inner&&lane<r+128+.00009*y*y)continue;
+      const sunGap=y>0&&Math.abs(x)<y*.103+r;
+      const high=rand()**3;
+      let h=95+rand()*131+high*(120+range*.18);
+      if(sunGap)h=Math.min(204,h*.42);
+      if(y>0&&x>0&&x<y*.32)h*=.72;
+      if(y<0&&inner&&lane<480)h=Math.min(h,280);
+      if(inner&&rand()<.68) tower(x,y,r,h,Math.floor(rand()*4));
+      else {
+        const theta=rand()*2,w=r*(.6+rand()*.41),t=machine?1:.51+rand()*.45;
+        section(x,y,-4,h+4,r,w,t,theta,machine?.87:.41+rand()*.37,0,rand());
+        if(h>310)section(x,y,h-3,h*.14,r*t*.72,w*t*.72,.55,theta,.55,1,rand());
+      }
+    }
+
+    // In the foreground the flight threads between the high buildings,
+    // above closely packed lower levels, tracks and maintenance platforms.
+    for(let i=-12;i<=12;i++)for(let j=-22;j<=22;j++) {
+      const x=(i+rand()*.42)*72,y=(j+rand()*.42)*72;
+      const r=18+rand()*17,h=14+rand()**2*74;
+      const angle=(i%4===0?.23:-.16)+rand()*.12;
+      section(x,y,-4,h+4,r,33,1,angle,.73,1,rand());
+      if(rand()<.34)section(x,y,h-1,10+rand()*27,r*.47,17,.85,angle,.53,0,rand());
+    }
+    for(const [x,y,angle,z] of [[0,268,.23,77],[0,766,-.31,119],[0,1340,.24,95],
+          [0,-360,-.23,103],[0,-897,.15,116],[-315,0,1.76,82],[398,0,1.42,104]]) {
+      section(x,y,z,12,1200,14,.998,angle,.996,4,rand());
+      section(x,y,z-9,10,1200,9,1,angle,.996,1,rand());
+      for(let i=-6;i<=6;i++) {
+        const q=i*186+75;
+        section(x+q*Math.cos(angle),y+q*Math.sin(angle),-3,z,15,13,.62,angle,.6,1,rand());
+      }
+    }
+    // Beyond the landing district only the silhouettes of large arcologies
+    // remain visible through haze. Keep a valley open toward the sunrise.
+    for(let i=0;i<670;i++) {
+      const az=rand()*Math.PI*2,d=4400+rand()*7220;
+      const x=d*Math.cos(az),y=d*Math.sin(az),w=79+rand()*140;
+      if(y>0&&Math.abs(x)<d*.07+w)continue;
+      const h=Math.min(1750,445+Math.pow(rand(),1.8)*d*.186);
+      section(x,y,-45,h+45,w,w*.79,.72,az,.54,0,rand());
+      if(h>860)section(x,y,h-3,14+h*.11,w*.55,w*.38,.37,az,.5,1,rand());
+    }
+    // Low waterfront blocks close the far side of the central basin.
+    for(let i=0;i<128;i++){
+      const x=rand()*1340-670,y=2310+rand()*1990,h=105+rand()*161;
+      section(x,y,-3,h,31+rand()*74,62,.88,rand()*1.5,.72,0,rand());
+    }
+    return bay.district={data:new Float32Array(data),lights,clearance};
+  }
+
+  // The siege belongs to the current battle only. Establish each site once
+  // on a physical roof, a ridge or a beach. Emitter positions stay fixed as
+  // the player turns, reverses the flight or takes control over the coast.
+  function batteries(s,bay) {
+    if(bay.front)return bay.front;
+    const urban=bay.material>=4;
+    const roofs=urban?district(s,bay).data:null;
+    function site(x,y,size) {
+      let h=-1;
+      if(roofs){
+        let tx=x,ty=y,best=Infinity;
+        // Centre small fires on actual decks, avoiding narrow aerials.
+        for(let i=0;i<roofs.length;i+=12) {
+          if(roofs[i+4]>185 || roofs[i+4]<9 || roofs[i+10]===3)continue;
+          const d=(roofs[i]-x)**2+(roofs[i+1]-y)**2;
+          if(d>best || (d===best&&roofs[i+3]<=h))continue;
+          best=d;tx=roofs[i];ty=roofs[i+1];h=roofs[i+3];
+        }
+        x=tx;y=ty;
+      } else {
+        const axis=mul(bay.up,s.R);
+        const probe=(u,v)=>height(s,norm(add(axis,add(mul(bay.right,u),mul(bay.toward,v)))));
+        // Search outward if a different coastline puts a battery underwater.
+        for(let k=0;k<46;k++){
+          const d=Math.floor((k+1)/2)*83;
+          const u=x+(k%2?1:-1)*d;
+          if(Math.abs(u)<.09*y)continue;
+          h=probe(u,y);
+          if(h>9){x=u;break;}
+        }
+        if(h<9)return null;
+      }
+      const pos=add(mul(bay.up,h-(x*x+y*y)/(2*s.R)),add(mul(bay.right,x),mul(bay.toward,y)));
+      return {pos,size,x,y};
+    }
+    // The closest fire is low in the street canyon and the distant columns
+    // rise against the sky. A ridge-top battery covers the gap between them.
+    const fire=urban?[[-214,708,13],[302,1480,21],[625,2570,35],[-297,2240,32]]:
+      [[-285,631,13],[880,1660,24],[-495,2120,26],[-540,3860,39]];
+    const guns=urban?[[540,2130,2.5],[-162,1080,1.33],[225,1250,1.63],[-270,1720,2.1]]:
+      [[-312,1160,1.5],[912,1490,1.9],[-298,2490,2.4],[1040,1930,2.1]];
+    return bay.front={fire:fire.map(p=>site(...p)).filter(Boolean),guns:guns.map(p=>site(...p)).filter(Boolean)};
+  }
+
+  function siege(splats,state,bay,relative,alt,hotspots) {
+    hotspots.fill(0);
+    if(!state.war||!splats||alt>4700)return;
+    const {system:s,eye,warTime=0,quality,reduced}=state;
+    const t=warTime,low=quality==='low',port=sub(mul(bay.up,s.R),relative);
+    const cover=(1-ramp(2300,4700,alt))*(1-ramp(4300,7350,len(port)));
+    if(cover<=0)return;
+    const {up,right,toward}=bay,front=batteries(s,bay);
+    const ember=[12,1.36,.053],flame=[5.8,.34,.012],white=[15,6,.97];
+    const offset=(p,x,y,z)=>add(p,add(mul(right,x),add(mul(toward,y),mul(up,z))));
+    function puff(p,w,h,col,k,noise) {
+      splats.add(p,mul(right,w),mul(toward,w),mul(up,h),col,k*cover,noise);
+    }
+    for(let i=0;i<front.fire.length;i++){
+      const {pos,size:r}=front.fire[i],rel=add(port,pos),origin=add(eye,rel);
+      const k=ramp(r*4,r*14,len(rel));
+      const flicker=reduced?.87:.92+.12*Math.sin(13*t+i*17)+.07*Math.sin(24*t+3*i);
+      hotspots.set([...add(rel,mul(up,r)),r*6.2*k*cover*flicker],i*4);
+      if(k<.01||dot(rel,state.forward)<0)continue;
+      // Fresh soot carries orange light up from the fire, cooling to dark
+      // charcoal as the plume rises and expands downwind.
+      const count=low?18:31;
+      for(let j=0;j<count;j++){
+        const seed=j*4.618+i*6.63;
+        const u=(j/count+t*.093)%1;
+        const x=(4.6+2.4*Math.sin(i*2.56))*u*u+Math.sin(seed+u*4)*(.34+1.16*u);
+        const y=.67*Math.sin(seed*7)+.94*u;
+        const z=.68+u*(9.7+2.7*Math.cos(i*4.31))+.54*Math.cos(seed*.31);
+        const smoke=offset(origin,x*r,y*r,z*r);
+        const width=r*(.54+1.43*u)*(.87+.23*Math.cos(seed+3*u));
+        const firelight=Math.exp(-u*14)*flicker;
+        const soot=[.012+.055*u+firelight*.63,.012+.046*u+firelight*.073,.021+.061*u+firelight*.007];
+        puff(smoke,width,width*1.23,soot,k*(low?.68:.51)*(1-ramp(.54,1,u)),j/count);
+      }
+      puff(origin,2.35*r,1.84*r,flame,.29*k*flicker);
+      for(let j=0;j<(low?10:17);j++){
+        const a=j*7.91+i*.43,u=(j*.417+t*(.74+.26*Math.sin(a)))%1;
+        const p=offset(origin,r*(Math.sin(a)*1.04+u*.44),r*Math.cos(4*a)*.77,r*(.13+(2.4+Math.cos(a*6))*u));
+        const w=r*(.3-.19*u);
+        puff(p,w,w*2.49,u<.32?white:u<.65?ember:flame,k*flicker*(1-u*u),j*.04);
+      }
+      for(let j=0;j<(low?6:17);j++){
+        const a=j*2.4+i,u=(j*.618+t*.55)%1;
+        const p=offset(origin,r*Math.cos(a)*2.6*u,r*Math.sin(a)*2.6*u,r*(7*u-4*u*u));
+        puff(p,.036*r,.09*r,ember,k*(1-u));
+      }
+    }
+    // Layered armoured emplacements make the source of each shot visible
+    // even during cooldown. The bore tracks that battery's next firing angle.
+    if(!front.guns.length)return;
+    const cadence=.59,beat=t+.14,index=Math.floor(beat/cadence);
+    const aim=(x,n)=>norm(offset([0,0,0],-Math.sign(x)*(.79+.34*Math.sin(n*19.7)),
+      .37+.38*Math.sin(n*7),1));
+    for(let i=0;i<front.guns.length;i++){
+      const {pos,size:r,x}=front.guns[i],base=add(eye,add(port,pos));
+      const n=index+(i-index%front.guns.length+front.guns.length)%front.guns.length;
+      const barrel=aim(x,n);
+      for(let j=0;j<4;j++)puff(add(base,mul(up,j*2*r)),(10-j*1.9)*r,2.6*r,[.016,.021,.036],.98);
+      const hub=add(base,mul(up,6*r));
+      for(const side of [-1,1]){
+        const mount=add(hub,mul(toward,side*2.1*r));
+        splats.add(add(mount,mul(barrel,5*r)),mul(right,1.3*r),mul(toward,1.1*r),mul(barrel,4.8*r),
+          [.029,.052,.077],cover);
+        puff(add(mount,mul(barrel,10.5*r)),.82*r,.82*r,[.26,2.1,5.8],.9);
+      }
+    }
+    if(reduced)return;
+    // A staggered volley. Each thin core and its surrounding ionised air
+    // are split into short, depth-sorted lengths to pass behind buildings.
+    const age=beat-index*cadence;
+    const {pos,size:r,x}=front.guns[index%front.guns.length];
+    const dir=aim(x,index);
+    const rel=add(add(port,pos),add(mul(up,6*r),mul(dir,10.5*r))),start=add(eye,rel);
+    const strength=cover*ramp(0,.048,age)*(1-ramp(.22,.355,age));
+    if(strength<=0||dot(rel,state.forward)<0)return;
+    const side=norm(cross(dir,toward)),depth=cross(side,dir);
+    const core=[4.2,12,16],halo=[.022,1.82,5.6];
+    hotspots.set([...rel,r*93*strength],16);
+    const tip=Math.min(3400,age*16900),base=Math.max(0,(age-.23)*16900);
+    const n=Math.ceil((tip-base)/96),segment=(tip-base)/n;
+    const long=mul(dir,.51*segment);
+    for(let j=0;j<n;j++){
+      const p=add(start,mul(dir,base+(j+.5)*segment));
+      splats.add(p,long,mul(side,r*4.4),mul(depth,r*4.4),halo,.23*strength);
+      splats.add(p,long,mul(side,r),mul(depth,r),core,.97*strength);
+    }
+    puff(start,5*r,5*r,core,.93*strength);
+    puff(start,21*r,18*r,halo,.44*strength);
+  }
+
+  // One indexed octagonal shell serves everything from rounded towers to
+  // long chamfered spans. The top and bottom caps also keep flybys solid.
+  const CITY_VS=`#version 300 es
+layout(location=0) in vec4 position;
+layout(location=1) in vec4 shape;
+layout(location=2) in vec4 style;
 uniform mat4 vp;
 uniform vec3 origin, up, right, toward;
-uniform float seed, radius, machine;
+uniform float radius;
 out vec2 uv;
-out float rangeM;
-flat out vec2 facade;
-const int order[6]=int[6](0,1,2,2,1,3);
-const vec2 corner[4]=vec2[4](vec2(-1,-1),vec2(-1,1),vec2(1,1),vec2(1,-1));
+out vec3 ray;
+out vec3 normal;
+out vec2 elevation;
+flat out vec3 finish;
+const vec2 corner[8]=vec2[8](vec2(1,-1),vec2(1,1),vec2(1,1),vec2(-1,1),
+  vec2(-1,1),vec2(-1,-1),vec2(-1,-1),vec2(1,-1));
+vec2 outline(int i){
+  return corner[i]*((i&2)==0?vec2(1,shape.w):vec2(shape.w,1));
+}
+vec2 rotate(vec2 p){return mat2(style.x,style.y,-style.y,style.x)*p;}
 void main(){
-  int col=gl_InstanceID%40,face=gl_VertexID/6;
-  float i=float(col<20?col-22:col-17),j=float(gl_InstanceID/40-40);
-  float t=.5+.5*sin(i*1.781+j*1.167+seed);
-  float height=35.+220.*t*t*t;
-  float width=21.+16.*fract(i*.759+j*.39+seed);
-  int k=order[gl_VertexID%6];
-  vec2 q=vec2(k&1,k>>1);
-  vec2 plan=face==4?q*2.-1.:mix(corner[face&3],corner[(face+1)&3],q.x);
-  float level=face==4?1.:q.y;
-  vec2 foot=vec2(i,j)*100.+plan*width*(1.-level*.19*(1.-machine));
-  float rise=mix(-4.,height,level)-dot(foot,foot)/(2.*radius);
-  vec3 p=origin+right*foot.x+toward*foot.y+up*rise;
-  rangeM=length(p);
-  uv=q*vec2(width*2.,face==4?width*2.:height);
-  facade=vec2(float(face),t);
-  gl_Position=vp*vec4(p,1.);
+  int id=gl_VertexID,face=id<32?id/4:id%8;
+  vec2 p0=outline(face),p1=outline((face+1)%8);
+  float level=id>=32?float(id/40):float(id%4/2);
+  float t=id>=32?0.:float(id&1);
+  vec2 local=mix(p0,p1,t);
+  vec2 v=shape.xy*local;
+  vec2 foot=position.xy+rotate(v*mix(1.,shape.z,level));
+  float h=mix(position.z,position.w,level);
+  float height=position.w-position.z;
+  vec2 edge=(p1-p0)*shape.xy;
+  vec2 n=normalize(vec2(edge.y,-edge.x));
+  n=normalize(mix(n,normalize(local/shape.xy),.79*(1.-smoothstep(.42,.74,shape.w))));
+  float drop=dot(foot,foot)/max(1.,2.*radius);
+  ray=origin+right*foot.x+toward*foot.y+up*(h-drop);
+  vec2 dir=rotate(n);
+  normal=right*dir.x+toward*dir.y+up*dot(n,v)*(1.-shape.z)/height;
+  uv=vec2(t*length(edge),level*height);
+  elevation=vec2(h,level);
+  finish=vec3(style.zw,0.);
+  if(id>=32){
+    normal=up*(2.*level-1.);
+    uv=v;
+    finish.z=2.*level-1.;
+  }
+  gl_Position=vp*vec4(ray,1.);
   gl_Position.z-=gl_Position.w*3.58e-7;
 }`;
-  const BLOCK_FS=`#version 300 es
+  const CITY_FS=`#version 300 es
 precision highp float;
 in vec2 uv;
-in float rangeM;
-flat in vec2 facade;
-uniform vec3 lamp,metal;
-uniform float cameraFade, machine;
+in vec3 ray;
+in vec3 normal;
+in vec2 elevation;
+flat in vec3 finish;
+uniform vec3 up, sun, lamp, metal;
+uniform vec4 bolt;
+uniform float cameraFade, machine, time;
 out vec4 color;
+${WAR_LIGHT}
+float hash(vec2 p){
+  vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
+  v+=dot(v,v.yxz+33.33);
+  return fract((v.x+v.y)*v.z);
+}
+// Analytic footprint filtering keeps lit bands and window rows stable
+// when an entire apartment or a whole block shrinks below a pixel.
+float stripe(float coord,float width,float pixel){
+  float d=abs(fract(coord)-.5);
+  float line=1.-smoothstep(width-.5*pixel,width+.5*pixel,d);
+  return mix(line,2.*width,smoothstep(.35,1.,pixel));
+}
 void main(){
-  float face=facade.x,t=facade.y;
-  vec2 cell=uv/vec2(5.,6.),pix=fwidth(cell);
-  vec2 pane=abs(fract(cell)-.5);
-  float windowMask=(1.-smoothstep(.21,.37,pane.x))*(1.-smoothstep(.11,.31,pane.y));
-  float lights=fract(sin(dot(floor(cell),vec2(19.78,31.57))+t)*4375.21);
-  float occupied=windowMask*smoothstep(.52,.66,lights);
-  occupied=mix(occupied,.082,smoothstep(.45,1.2,max(pix.x,pix.y)));
-  vec3 base=metal*(.18+.23*t);
-  vec3 side=base*(face==1.?1.34:.64)+lamp*occupied*(.27+.65*t);
-  float strip=1.-smoothstep(.02,.06,abs(fract(uv.x/16.)-.5));
-  side+=lamp*strip*.18*machine;
-  vec3 roof=metal*vec3(.91,.58,.34)*(1.+t*.49);
-  vec3 lit=face==4.?roof:side;
-  float haze=1.-exp(-rangeM*.00029);
-  lit=mix(lit,vec3(.49,.28,.21),haze);
-  color=vec4(lit,cameraFade*(1.-smoothstep(3000.,6200.,rangeM)));
+  float seed=finish.y,kind=finish.x,cap=finish.z;
+  float altitude=elevation.x,level=elevation.y,range=length(ray);
+  vec3 dir=ray/range,n=normalize(normal);
+  float glare=max(0.,dot(dir,sun));
+  vec3 reflected=reflect(dir,n);
+  float horizon=dot(reflected,up);
+  float spec=max(0.,dot(reflected,sun));
+  float light=max(0.,dot(sun,n));
+  float occlusion=.32+.68*smoothstep(4.,235.,altitude);
+  float air=.7+.3*smoothstep(.01,.44,level);
+  float fresnel=pow(1.-abs(clamp(dot(n,dir),-1.,1.)),3.);
+  vec3 copper=vec3(1.,.48,.21);
+  vec3 dusk=mix(vec3(.22,.32,.50),vec3(.11,.36,.31),machine);
+  vec3 glass=mix(vec3(.025,.042,.071),dusk,.33+.53*smoothstep(-.12,.57,horizon));
+  glass+=copper*(.12*pow(spec,3.)+.8*pow(spec,36.)+3.4*pow(spec,240.));
+  vec3 alloy=mix(vec3(.042,.064,.105),metal*(.28+.41*seed),.58);
+  alloy*=vec3(.54,.65,.91)+copper*light*2.2;
+  vec3 lampColor=mix(vec3(1.,.51,.21),vec3(.26,.67,1.),smoothstep(.36,.69,seed));
+  lampColor=mix(lampColor,lamp,.21+.6*machine);
+  vec3 accent=mix(vec3(.14,.69,1.),vec3(1.,.26,.07),step(.57,seed));
+  accent=mix(accent,lamp,.14+.83*machine);
+
+  vec2 metric=max(fwidth(uv),vec2(.005));
+  vec2 unit=mix(vec2(2.3,3.6),vec2(3.8,5.1),seed);
+  vec2 cell=uv/unit,pixel=metric/unit;
+  float px=max(pixel.x,pixel.y);
+  float w=stripe(cell.x,.37,pixel.x)*stripe(cell.y,.19,pixel.y);
+  float strips=stripe(cell.y/8.,.044,pixel.y/8.);
+  float ribs=stripe(cell.x/4.+.5,.034,pixel.x/4.);
+  float wing=hash(floor(cell/vec2(4.,6.))+seed*31.);
+  float rooms=hash(floor(cell)+seed*197.);
+  float floorLight=hash(vec2(floor(cell.y),seed*7.));
+  float apartment=smoothstep(.41,.85,rooms*.34+wing*.45+.33*floorLight);
+  apartment=mix(apartment,.04+.41*wing,smoothstep(.4,1.15,px));
+  apartment=mix(apartment,.24,smoothstep(1.3,3.,px));
+  vec3 finishCol=mix(alloy,glass,(.16+.63*w+.11*wing)*(1.-.62*ribs));
+  vec3 bulbs=lampColor*w*apartment*(.65+seed*1.4)*(1.-ribs);
+  if(kind==1.){
+    // Service panels, maintenance hatches and glowing ducts.
+    float vent=stripe(cell.x/2.,.31,pixel.x/2.)*stripe(cell.y*2.,.21,pixel.y*2.);
+    finishCol=mix(alloy,glass,.11+.15*wing+.09*vent);
+    bulbs*=.46;
+    bulbs+=accent*.26*strips*smoothstep(.63,.92,wing);
+  }
+  finishCol*=1.-.56*strips-.26*ribs;
+  finishCol+=glass*(.096+fresnel*.33);
+  if(kind==2.) {
+    bulbs=accent*(.34+1.86*smoothstep(.45,.57,level))*(1.-.46*ribs);
+    finishCol*=.5;
+  } else if(kind==3.) {
+    bulbs=vec3(2.,.052,.018)*smoothstep(.9,.95,level);
+  } else if(kind==4.) {
+    float train=stripe((uv.x+time*121.)/376.,.16,metric.x/376.);
+    bulbs=accent*(.15+.93*strips)+lampColor*w*(.71+1.21*train);
+  }
+  if(abs(cap)>.5){
+    float panel=hash(floor(uv/9.)+seed);
+    float tracks=stripe(uv.x/9.,.035,metric.x/9.)+stripe(uv.y/9.,.035,metric.y/9.);
+    finishCol=(alloy+glass*.37)*(.44+panel*.47-.21*tracks);
+    bulbs=lampColor*tracks*.28*smoothstep(.79,.92,panel);
+    if(kind==4.){
+      float rail=stripe(uv.y/12.,.047,metric.y/12.);
+      float train=stripe((uv.x+time*113.)/205.,.11,metric.x/205.);
+      bulbs=accent*rail*(.47+train*2.4);
+      finishCol*=.62;
+    }
+  }
+  vec3 lit=finishCol*air*occlusion+bulbs;
+  if(plumes[0].w+plumes[1].w+plumes[4].w>0.)lit+=siegeLight(ray,n);
+  if(bolt.w>0.) {
+    vec3 fromCloud=normalize(bolt.xyz-ray);
+    float specular=pow(max(0.,dot(reflected,fromCloud)),24.);
+    lit+=vec3(.38,.6,1.)*bolt.w*(.04+.33*max(0.,dot(n,fromCloud))+specular*.83)*occlusion;
+  }
+  // Blue shadows in the canyons, warm sun through the distant towers.
+  float low=1.-smoothstep(18.,315.,altitude);
+  float haze=1.-exp(-range*(.00035+.00028*low));
+  vec3 fog=mix(dusk*.57,vec3(.84,.42,.29),pow(glare,9.));
+  fog+=vec3(1.,.55,.23)*pow(glare,62.)*1.13;
+  fog=mix(fog,vec3(.154,.19,.33),low*.31);
+  color=vec4(mix(lit,fog,haze),cameraFade);
 }`;
+
+  function createDistrictRenderer(gl) {
+    const p=buildProgram(gl,CITY_VS,CITY_FS),u={};
+    u.plumes=gl.getUniformLocation(p,"plumes[0]");
+    for(const key of ['vp','origin','up','right','toward','sun','radius','machine','lamp','metal','cameraFade','time','bolt'])
+      u[key]=gl.getUniformLocation(p,key);
+    const vao=gl.createVertexArray(),v=gl.createBuffer(),e=gl.createBuffer();
+    const indices=[];
+    for(let i=0;i<8;i++){
+      const k=4*i;
+      indices.push(k,k+1,k+2,k+2,k+1,k+3);
+      if(i>0&&i<7)indices.push(32,33+i,32+i,40,40+i,41+i);
+    }
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,e);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint8Array(indices),gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER,v);
+    for(let i=0;i<3;i++){
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i,4,gl.FLOAT,false,48,i*16);
+      gl.vertexAttribDivisor(i,1);
+    }
+    let world=null;
+    function draw(s,bay,vp,relative,alt,time,splats,eye,bolt,hotspots) {
+      const origin=sub(mul(bay.up,s.R),relative);
+      const fade=(1-ramp(4900,8800,alt))*(1-ramp(6200,12400,len(origin)));
+      if(fade<=0)return;
+      const city=district(s,bay);
+      gl.bindVertexArray(vao);
+      if(world!==s){
+        gl.bindBuffer(gl.ARRAY_BUFFER,v);
+        gl.bufferData(gl.ARRAY_BUFFER,city.data,gl.STATIC_DRAW);
+        world=s;
+      }
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(u.vp,false,vp);
+      gl.uniform3fv(u.origin,origin);
+      gl.uniform3fv(u.up,bay.up);
+      gl.uniform3fv(u.right,bay.right);
+      gl.uniform3fv(u.toward,bay.toward);
+      gl.uniform3fv(u.sun,s.sunDir);
+      gl.uniform1f(u.radius,s.R);
+      gl.uniform1f(u.machine,bay.material===5?1:0);
+      gl.uniform3fv(u.lamp,s.def.light);
+      gl.uniform3fv(u.metal,s.def.arch.col);
+      gl.uniform1f(u.cameraFade,fade);
+      gl.uniform1f(u.time,time);
+      gl.uniform4fv(u.bolt,bolt);
+      gl.uniform4fv(u.plumes,hotspots);
+      gl.drawElementsInstanced(gl.TRIANGLES,indices.length,gl.UNSIGNED_BYTE,0,city.data.length/12);
+      if(!splats||alt>3400)return;
+      const base=add(eye,origin),alpha=fade*(1-ramp(1400,3400,alt));
+      const at=(x,y,z)=>add(base,add(mul(bay.up,z-(x*x+y*y)/(2*s.R)),add(mul(bay.right,x),mul(bay.toward,y))));
+      const glow=(pos,w,h,d,col,k)=>splats.add(pos,mul(bay.right,w),mul(bay.up,h),mul(bay.toward,d),col,k*alpha);
+      for(const [x,y,z,seed] of city.lights){
+        const pos=at(x,y,z+2),pulse=.17+.8*ramp(.54,1,Math.cos(4*time+25*seed));
+        glow(pos,2,2,2,[6,.026,.012],pulse);
+        glow(pos,10,6,8,[3,.015,.004],.26*pulse);
+      }
+      // Cross-town traffic runs on stacked air lanes, behind the main ship.
+      for(let lane=0;lane<12;lane++) {
+        const sign=lane%2?1:-1;
+        const z=[134,147,225,256,93,112][lane%6];
+        const y=(lane<8?256+lane*156:-214-(lane-8)*201);
+        const col=sign>0?[2.4,.23,.076]:[.56,1.55,3.8];
+        for(let i=0;i<15;i++) {
+          const x=sign*((i*93+57*Math.sin(i*77+lane*13)+time*(71+lane*2)+2200)%1480-740);
+          const pos=at(x,y+.23*x,z+9*Math.sin(lane+x*.003));
+          const fade=ramp(67,225,len(sub(pos,eye)));
+          glow(pos,2.65,.76,.81,col,.86*fade);
+          glow(add(pos,mul(bay.right,-sign*5)),6,.52,.62,col,.29*fade);
+        }
+      }
+    }
+    return {draw,dispose(){
+      gl.deleteProgram(p);gl.deleteVertexArray(vao);gl.deleteBuffer(v);gl.deleteBuffer(e);
+    }};
+  }
 
   // Depth-writing silhouettes anchor soft leaf and bioluminescence splats.
   // One instanced strip carries the trunk and crown of each plant.
@@ -383,6 +883,7 @@ void main(){
 precision highp float;
 precision highp sampler3D;
 uniform sampler3D field;
+uniform float flash;
 in vec2 shape;
 flat in vec4 pigment;
 flat in vec4 tip;
@@ -409,7 +910,7 @@ void main(){
     col=pigment.rgb*(x>0.?.43:.88);
     col+=tip.rgb*(.23+.77*leaves)*smoothstep(.55,.92,y);
   }
-  color=vec4(col,abs(tip.w));
+  color=vec4(col+flash*vec3(.038,.088,.17)*(.51+leaves),abs(tip.w));
 }`;
 
   // Plant in stable, jittered cells of a cube face. Visiting another cell
@@ -531,6 +1032,7 @@ void main(){
     const fine=rings(gl,200,288), coarse=rings(gl,116,160);
     const plant=buildProgram(gl,PLANT_VS,PLANT_FS), instances=new Float32Array(6400*12);
     const plantVP=gl.getUniformLocation(plant,"vp"), plantUp=gl.getUniformLocation(plant,"up");
+    const plantFlash=gl.getUniformLocation(plant,"flash");
     const strip=gl.createVertexArray(), stream=gl.createBuffer();
     gl.bindVertexArray(strip);
     gl.bindBuffer(gl.ARRAY_BUFFER,stream);
@@ -552,38 +1054,19 @@ void main(){
     gl.bindTexture(gl.TEXTURE_3D,previousTexture);
 
     let last=null;
-    let blocks=null;
-    function skyline(s,bay,vp,relative,alt) {
-      const origin=sub(mul(bay.up,s.R),relative);
-      if(alt>=4000||len(origin)>=10000)return;
-      if(!blocks) {
-        const p=buildProgram(gl,BLOCK_VS,BLOCK_FS);
-        blocks={p};
-        for(const key of ['vp','origin','up','right','toward','seed','radius','machine','lamp','metal','cameraFade'])
-          blocks[key]=gl.getUniformLocation(p,key);
-      }
-      const b=blocks;
-      gl.useProgram(b.p);
-      gl.uniformMatrix4fv(b.vp,false,vp);
-      gl.uniform3fv(b.origin,origin);
-      gl.uniform3fv(b.up,bay.up);
-      gl.uniform3fv(b.right,bay.right);
-      gl.uniform3fv(b.toward,bay.toward);
-      gl.uniform1f(b.seed,s.seed);
-      gl.uniform1f(b.radius,s.R);
-      gl.uniform1f(b.machine,bay.material===5?1:0);
-      gl.uniform3fv(b.lamp,s.def.light);
-      gl.uniform3fv(b.metal,s.def.arch.col);
-      gl.uniform1f(b.cameraFade,1-ramp(2700,4000,alt));
-      gl.bindVertexArray(null);
-      gl.drawArraysInstanced(gl.TRIANGLES,0,30,40*81);
-    }
+    let skyline=null;
     const cities=new Float32Array(16*4), vegetation=groves();
-    function draw(splats,{system:s,center,eye,vp,forward,time,quality}) {
+    const hotspots=new Float32Array(5*4);
+    function draw(splats,state) {
+      const {system:s,center,eye,vp,forward,time,quality,flash=0,lightning}=state;
       if(!s||s.biome.gas)return;
       const relative=sub(eye,center), alt=len(relative)-s.R;
       if (alt>=21500||alt<=0) return;
       const up=norm(relative), [east,north]=U.tangent(up), bay=coast(s);
+      const light=lightning?.position?sub(lightning.position,eye):add(mul(forward,4000),mul(up,3200));
+      const strike=lightning?.ground?sub(lightning.ground,eye):sub(mul(forward,4000),mul(up,alt));
+      const bolt=[...light,flash];
+      siege(splats,state,bay,relative,alt,hotspots);
       const vao=gl.getParameter(gl.VERTEX_ARRAY_BINDING), shader=gl.getParameter(gl.CURRENT_PROGRAM);
       const buffer=gl.getParameter(gl.ARRAY_BUFFER_BINDING);
       const active=gl.getParameter(gl.ACTIVE_TEXTURE);
@@ -602,6 +1085,9 @@ void main(){
         gl.uniform1f(u.altitude,alt);
         gl.uniform1f(u.spread,Math.max(24,alt*.55));
         gl.uniform1f(u.time,time);
+        gl.uniform4fv(u.bolt,bolt);
+        gl.uniform4fv(u.plumes,hotspots);
+        gl.uniform3fv(u.strike,strike);
         if (s!==last) {
           const b=s.biome;
           gl.uniform3fv(u.port,mul(bay.up,s.R));
@@ -640,12 +1126,16 @@ void main(){
         gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
         gl.depthFunc(gl.LEQUAL);
         gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
-        if(bay.material>=4)skyline(s,bay,vp,relative,alt);
+        if(bay.material>=4&&alt<8800) {
+          if(!skyline)skyline=createDistrictRenderer(gl);
+          skyline.draw(s,bay,vp,relative,alt,time,splats,eye,bolt,hotspots);
+        }
         const plants=vegetation(instances,splats,s,center,eye,forward,up,alt,quality);
         if (plants) {
           gl.useProgram(plant);
           gl.uniformMatrix4fv(plantVP,false,vp);
           gl.uniform3fv(plantUp,up);
+          gl.uniform1f(plantFlash,flash);
           gl.bindVertexArray(strip);
           gl.bindBuffer(gl.ARRAY_BUFFER,stream);
           gl.bufferSubData(gl.ARRAY_BUFFER,0,instances,0,plants*12);
@@ -665,11 +1155,11 @@ void main(){
     function dispose() {
       fine.dispose();coarse.dispose();
       gl.deleteBuffer(stream);gl.deleteVertexArray(strip);gl.deleteProgram(plant);
-      if(blocks)gl.deleteProgram(blocks.p);
+      if(skyline)skyline.dispose();
       gl.deleteTexture(texture);gl.deleteProgram(program);
     }
     return {draw,dispose};
   }
 
-  return {create,height,landing:s=>coast(s).up.slice()};
+  return {create,height,landing:s=>coast(s).up.slice(),batteries:s=>batteries(s,coast(s))};
 })();

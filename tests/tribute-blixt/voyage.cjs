@@ -64,8 +64,36 @@ const captures=process.env.CAPTURE_DIR;
     assert.match(await p.locator("#voyageWorld").innerText(),/Yavin 4/i);
     await click("flightClose");
     await p.setViewportSize({width:720,height:420});
+    // The resize handler can clear a manually stepped frame after it renders.
+    await p.waitForFunction(()=>cvs.style.width==="720px"&&cvs.style.height==="420px");
     await frame("clouds",.35);
     await frame("orbit",.62);
+    await click("flightMenu");
+    const sectors=await p.locator("#sector option").allTextContents();
+    assert.ok(sectors.length>=20);
+    await p.locator("#sector").selectOption({index:sectors.length-1});
+    await click("goSector");
+    await frame("sector-trip");
+    assert.ok((await p.locator("#altPhase").textContent()).includes(sectors.at(-1)));
+    await p.evaluate(()=>{
+      const target=voyage.course.sector;
+      for(let i=0;i<135 && voyage.course;i++) {
+        voyage.update(.1);COSMOS.update(110+i*.1,.1);voyage.aim();voyage.clearance();
+        if(COSMOS.debug().nearAlt<0)throw Error("underground during sector transfer");
+      }
+      const delta=V.sub(target.pos,[cam.ex,cam.ey,cam.ez]);
+      if(voyage.course||V.len(delta)>target.span*7000||V.dot(camBasis()[0],V.norm(delta))<.999)
+        throw Error("sector arrival failed");
+    });
+    assert.equal((await frame("sector-arrival")).mode,"free");
+    assert.ok((await p.locator("#altPhase").textContent()).includes(sectors.at(-1)));
+    assert.ok(await p.evaluate(()=>voyage.fronts.drawn>0));
+    await click("flightMenu");
+    await p.locator("#sector").selectOption({index:0});
+    await click("goSector");
+    await frame("sector-return");
+    await click("takeStick");
+    assert.equal(await p.evaluate(()=>voyage.course),null);
     await click("flightMenu");
     await click("browseWorlds");
     await p.locator('#worldGrid button[value="10"]').click();
@@ -76,7 +104,9 @@ const captures=process.env.CAPTURE_DIR;
     }});
     assert.equal((await frame("earth")).world,"Earth");
     assert.equal(await p.evaluate(()=>COSMOS.site),6);
-    await click("flightMenu");await click("descend");
+    await click("flightMenu");
+    assert.ok(await p.locator("#fronts").isHidden());
+    await click("descend");
     assert.ok((await frame("descent",.97)).alt<1500);
     await click("takeStick");
     await click("flightMenu");

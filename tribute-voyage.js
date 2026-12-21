@@ -20,13 +20,16 @@ window.TributeVoyage = (() => {
     const flight=TributeFlight.create({...host,done(kind) {
       if(kind==="launch" && cosmos.site===cosmos.near?.i) handoff=true;
     }});
-    let surface,splats,interceptor,battleFX,weather,view,course,pending=false,handoff=false,failed=false;
+    let surface,splats,interceptor,battleFX,weather,raids,fronts,view,course,pending=false,handoff=false,failed=false;
+    let opening=false;
     let lastRoomUpdate=0,roomName="",layers=[],instances=0,active=true;
 
     function init() {
       if(interceptor||failed)return;
       try {
-        weather=TributeWeather.create();
+        weather=TributeWeather.create(gl);
+        raids=TributeRaids.create();
+        fronts=TributeFronts.create(gl,host.compile);
         battleFX=TributeBattleFX.create();
         splats=TributeSplats.create(gl);
         surface=TributeSurface.create(gl);
@@ -144,6 +147,51 @@ window.TributeVoyage = (() => {
       }
     }
 
+    let arrived=null,listed=null;
+    function sectors(state) {
+      return active&&state.war&&!state.replay&&cosmos.near?.i===cosmos.site&&fronts?.sectors?.length
+        ?fronts.sectors:null;
+    }
+    function showSectors(state) {
+      const choices=sectors(state),select=el("sector");
+      visible("fronts",!!choices);
+      if(!choices){listed=null;return;}
+      if(listed!==choices){
+        select.replaceChildren(...choices.map((s,i)=>new Option(s.name,i)));
+        listed=choices;
+      }
+      const sector=choices[select.selectedIndex];
+      if(!sector)return;
+      const live=[0,0];
+      for(const s of sector.ships)if(s.hp>0)live[s.side]++;
+      field("sectorStatus",live[0]+" attackers · "+live[1]+" defenders · "+(sector.losses[0]+sector.losses[1])+" lost");
+    }
+    function visitSector() {
+      const sector=sectors(host.state())?.[el("sector").selectedIndex];
+      if(!sector)return toast("This battle is no longer active");
+      const initial=camBasis()[0],from=cosmos.near;
+      cancel(); close(); host.free();
+      const center=sub(from.planet,cosmos.debug().origin),start=eye(),target=sector.pos;
+      const {up,along,across,span}=sector;
+      // Enter from the near side of the battle so the fleet stays ahead
+      // of the lens. Sweep toward a broadside as we reach the formation.
+      const offset=sub(start,target),x=dot(offset,across),y=dot(offset,along);
+      const heading=Math.atan2(y,x),side=x<0?Math.PI:0;
+      const turn=Math.atan2(Math.sin(side-heading),Math.cos(side-heading));
+      const sweep=turn+(turn>=0?1:-1)*.55;
+      const range=3350*span*Math.max(1,Math.min(2,.86/host.aspect()));
+      const arc=u=>{
+        const angle=heading+u*sweep;
+        const dir=add(mul(across,Math.cos(angle)),mul(along,Math.sin(angle)));
+        return add(target,add(mul(dir,(1.85-.85*u)*range),mul(up,(1950-1070*u)*span)));
+      };
+      const entry=arc(0),distance=len(sub(entry,start));
+      const transit=Math.min(7.5,2.5+Math.log1p(distance/18000));
+      course={from,to:from,start,center,up:norm(sub(start,center)),radial:norm(sub(entry,center)),
+        entry,sector,arc,initial,time:0,transit,duration:transit+4.5,target,
+        lift:Math.min(from.R*.12,distance*.12)};
+    }
+
     // Smoothly cross interstellar distances. The middle leg covers most of
     // the distance, preserving several seconds of motion near either world.
     function travel(to) {
@@ -179,6 +227,26 @@ window.TributeVoyage = (() => {
         return add(center,mul(n,r0+(r1-r0)*v));
       };
       let p;
+      if(q.sector) {
+        // Same-world travel uses the battle origin throughout. Gain height
+        // over the limb instead of travelling along a chord through terrain.
+        const v=smooth(q.time/q.transit);
+        p=q.time<q.transit
+          ?orbital(up,radial,v,q.center,len(sub(start,q.center)),len(sub(q.entry,q.center)))
+          :q.arc(smooth((q.time-q.transit)/4.5));
+        const normal=norm(sub(p,q.center));
+        p=add(p,mul(normal,4*v*(1-v)*q.lift));
+        [cam.ex,cam.ey,cam.ez]=p;
+        // The destination may be below the horizon for most of the trip.
+        // Keep the limb in view until there is a direct sightline.
+        const look=sub(target,p),h=dot(look,normal),flat=sub(look,mul(normal,h));
+        const dip=Math.acos(Math.min(1,from.R/len(sub(p,q.center))));
+        const floor=-len(flat)*Math.tan(Math.min(1.12,dip+.14));
+        q.aim=norm(add(flat,mul(normal,Math.max(h,floor))));
+        q.blend=smooth(q.time/2.5);
+        q.progress=t;
+        return;
+      }
       if(from===to) p=orbital(up,radial,smooth(t),target,len(sub(start,target)),len(sub(end,target)));
       else if(t<.24)p=orbital(up,q.exit,smooth(t/.24),from.planet,len(sub(start,from.planet)),len(sub(a,from.planet)));
       else if(t<.64) {
@@ -197,10 +265,13 @@ window.TributeVoyage = (() => {
       const local=v=>F?[0,1,2].map(i=>F[i]*v[0]+F[i+3]*v[1]+F[i+6]*v[2]):v;
       const a=local(initial),b=local(aim);
       const yaw=Math.atan2(a[2],a[0]),d=Math.atan2(b[2],b[0])-yaw;
-      cam.yaw=yaw+blend*Math.atan2(Math.sin(d),Math.cos(d));
+      // Unwrap heading across the ±π seam while the local frame turns.
+      const last=course.turn||0;
+      course.turn=last+Math.atan2(Math.sin(d-last),Math.cos(d-last));
+      cam.yaw=yaw+blend*course.turn;
       const pitch=v=>Math.atan2(v[1],Math.hypot(v[0],v[2]));
       cam.pitch=pitch(a)*(1-blend)+pitch(b)*blend;
-      if(progress>=1)course=null;
+      if(progress>=1){arrived=course.sector;course=null;}
     }
 
     function close() {
@@ -210,28 +281,37 @@ window.TributeVoyage = (() => {
     function open(){
       host.closeOptions(); host.cancelBattleInput();
       visible("voyage",true);
+      showSectors(host.state());
       if(cosmos.near)field("voyageWorld",cosmos.near.name+" · "+U.fmtDist(Math.max(0,cosmos.debug().nearAlt)));
       el("flightMenu").setAttribute("aria-expanded","true");
       el("flightClose").focus();
     }
     function cancel() {
-      course=null; handoff=false;
+      course=null; arrived=null; handoff=false; opening=false;
       flight.cancel();
     }
     function reset() {
       close(); cancel(); pending=false;
-      weather?.dispose(); battleFX?.reset();
+      weather?.dispose(); battleFX?.reset(); fronts?.reset();
       visible("courseControls",false); visible("altimeter",false);
       document.body.classList.remove("travelling");
     }
+    const launchFleet=el("launchFleet");
+    const requested=new URLSearchParams(location.search).get("size");
+    const launchSize=/^\d+$/.test(requested)?Math.max(1,Math.min(+requested,600)):host.launchSize;
+    if(![...launchFleet.options].some(o=>+o.value===launchSize)){
+      launchFleet.add(new Option(launchSize,launchSize));
+    }
+    launchFleet.value=launchSize;
     function start(deal) {
-      host.playDeal(deal||host.readDeal("12,50,5,6,-1,-1,6"));
+      host.playDeal(deal||host.readDeal("12,"+launchFleet.value+",5,6,-1,-1,6"));
+      field("musterHint","Open Explore during the battle to fly to another front.");
       pending=true;
     }
     function ready() {
       if(!pending) return;
       pending=false;
-      flight.start("launch",systems[cosmos.site]);
+      opening=flight.start("launch",systems[cosmos.site]);
     }
     function watch() { close(); cancel(); host.battle(); }
     function manual() { close(); cancel(); host.free(); }
@@ -243,7 +323,7 @@ window.TributeVoyage = (() => {
     // The system index is the native fleet index. A new launch puts the
     // local faction on defence. Travelling instead preserves the live war.
     function home(i) {
-      const deal=host.readDeal("12,50,"+(i===6?5:i===5?6:-1)+","+i+",-1,-1,"+i);
+      const deal=host.readDeal("12,"+launchFleet.value+","+(i===6?5:i===5?6:-1)+","+i+",-1,-1,"+i);
       start(deal);
     }
     const atlas=el("atlas"),worldGrid=el("worldGrid");
@@ -289,6 +369,7 @@ window.TributeVoyage = (() => {
     el("return").onclick=el("toBattle").onclick=watch;
     el("launch").onclick=()=>begin("launch");
     el("descend").onclick=()=>begin("descend");
+    el("goSector").onclick=visitSector;
     el("flightHome").onclick=()=>host.showWarMenu();
     document.addEventListener("pointerdown",e=>{
       if(!el("voyage").hidden&&!e.target.closest("#voyage,#flightMenu"))close();
@@ -307,9 +388,18 @@ window.TributeVoyage = (() => {
       const state=host.state();
       if(state.replay||!state.ready) { cancel(); return false; }
       if(handoff) {watch();return false;}
+      if(course?.sector&&!sectors(state))cancel();
+      if(arrived&&(!sectors(state)||state.view!=="free"||len(sub(eye(),arrived.pos))>12000*arrived.span))arrived=null;
       if(state.view!=="free" && (flight.active||course))cancel();
       if(state.paused||state.menu)dt=0;
       if(course) {advance(dt);return true;}
+      // A slow GPU can otherwise fly us straight past an empty muster.
+      // Ease the ascent until both fleets have had time to jump in. Keep
+      // moving even at the lowest simulation speed and leave re-launches alone.
+      if(opening && state.age<10) {
+        const lead=flight.duration*flight.progress-1.35*state.age;
+        dt*=1-.7*smooth((lead-.6)/2.8);
+      }
       return flight.update(dt);
     }
     function clearance() {
@@ -330,11 +420,17 @@ window.TributeVoyage = (() => {
       visible("takeStick",!!mode);visible("altTrack",!!mode);
       if(free) {
         field("altWorld",here);field("altHeight",height);
-        const stage=course?"In transit · "+course.to.name:flight.kind==="launch"?"Ascent":flight.kind==="descend"?"Descent":"Free flight";
-        field("altPhase",mode&&state.paused?"Paused":stage);
+        const launch=opening&&active&&fronts?.sectors.length&&flight.escortProgress>.36&&flight.progress<=.52
+          ?fronts.sectors.length+" orbital battles":"Ascent";
+        const stage=course?.sector?(course.time<course.transit?"Approach · ":"Flyby · ")+course.sector.name:
+          course?"In transit · "+course.to.name:flight.kind==="launch"?launch:
+          flight.kind==="descend"?"Descent":arrived?"Free flight · "+arrived.name:"Free flight";
+        const contact=opening&&flight.progress>.52&&state.combat>0;
+        field("altPhase",mode&&state.paused?"Paused":contact?"Main fleet · "+state.fleet+" ships":stage);
         el("altTrack").firstElementChild.style.transform="scaleX("+(course?.progress??flight.progress)+")";
       }
       if(!el("voyage").hidden) {
+        showSectors(state);
         field("voyageWorld",here+" · "+height);
         if(performance.now()-lastRoomUpdate>1200) { roomInfo(room.mode);lastRoomUpdate=performance.now(); }
       }
@@ -346,13 +442,25 @@ window.TributeVoyage = (() => {
       init();
       const center=sub(system.planet,origin),forward=camBasis()[0];
       const h=len(sub(eye,center))-system.R;
-      view={system,origin,center,eye,forward,vp,time,quality:state.quality,speed:flight.active?flight.speed:speed};
+      view={system,origin,center,eye,forward,vp,time,quality:state.quality,speed:flight.active?flight.speed:speed,
+        audio:state.view==="free"&&!state.paused?state.sound:null,
+        war:state.war&&!state.replay&&system.i===cosmos.site,warTime:Math.max(0,state.age),seed:state.deal?.seed,
+        reduced:state.reduced,flightKind:flight.kind,progress:flight.progress,escortProgress:flight.escortProgress,
+        escort:flight.escort,combat:system.i===cosmos.site?state.combat:0};
       hud(state,h);
       if(failed){view=null;return;}
       splats.begin();
       const batch=active?splats:null;
+      view.flash=active?weather.flash(view):0;
       if(h<.05*system.R)surface.draw(batch,view);
-      if(flight.escort)interceptor.draw(batch,view,flight.escort);
+      if(view.war&&batch){
+        if(h<.05*system.R)raids.draw(batch,view,interceptor);
+        fronts.draw(batch,view);
+      }
+      if(flight.escort){
+        interceptor.draw(batch,view,flight.escort);
+        if(flight.kind==="launch")interceptor.formation(batch,view,camBasis(),host.aspect());
+      }
       if(!state.replay)visitors(batch);
       weather.ambience(state.sound,state.view==="free"&&!state.paused&&!state.replay?view:null);
     }
@@ -364,7 +472,8 @@ window.TributeVoyage = (() => {
       return true;
     }
     return {opaque,transparent,update,aim,clearance,reset,ready,close,cancel,key,start,home,
-      flight,room,get instances(){return instances;},get course(){return course;}};
+      flight,room,get fronts(){return fronts;},get opening(){return opening;},
+      get instances(){return instances;},get course(){return course;}};
   }
   return {create};
 })();
