@@ -1,0 +1,109 @@
+/* The flight menu shares the fleet controls and remains reachable on phones. */
+#warMenu .warMenuChoices #menuLaunch {background:var(--gold);border-color:transparent;color:#111720}
+#warMenu .warMenuChoices #menuLaunch:hover {background:#ffda98}
+#warMenu.initial-focus #menuLaunch:focus {outline:none}
+#warMenu .warMenuChoices #menuCurate {color:#eef6ff;background:#0b1929cb;border:1px solid #b7d6ee52}
+#warMenu .warMenuChoices #menuCurate:hover {background:#1a3147;border-color:#b3d7efaa}
+#warMenu .warMenuChoices #menuCurate::after {border-width:2px 2px 0 0}
+#warMenu h1 {font-size:clamp(12px,1.1vw,16px);letter-spacing:.36em}
+#warMenu {overflow:auto}
+#warMenu .warMenuPanel p {max-width:24em}
+#quickBar #flightMenu {--glyph:url("assets/tribute/orbit.svg");color:#ffd599}
+#quickBar #flightMenu[aria-expanded=true] {background:#3e3028}
+#voyage,#altimeter,#courseControls {position:fixed;z-index:14;font:14px/1.4 system-ui;color:#edf5ff;letter-spacing:0;box-sizing:border-box}
+#voyage[hidden],#voyage [hidden],#courseControls[hidden],#courseControls [hidden],#altimeter[hidden],#altTrack[hidden],#flightMenu[hidden],
+body:is(.menu-start,.replaying,.ending,.piloting,.noui) :is(#voyage,#courseControls,#altimeter),body.replaying #flightMenu,
+body:has(#pick.on,#battleOptions[open],#bcHelp:not([hidden])) :is(#courseControls,#altimeter) {display:none!important}
+body.travelling :is(#bcTop,#bcFeed,#bcTicker,#bcCaption,#bcTags,#bcPlan,#bcObjective,#wasd,#bcReplayChip,#bcMomentum,#bcMomentumLabel) {display:none!important}
+#voyage {left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));width:min(324px,calc(100vw - 24px));max-height:calc(100dvh - 112px - env(safe-area-inset-bottom) - env(safe-area-inset-top));overflow:auto;overscroll-behavior:contain;background:#071322f5;border:1px solid #b5d6ed42;border-radius:10px;box-shadow:0 10px 70px #0008;z-index:16}
+#voyage header {display:flex;align-items:center;justify-content:space-between;background:#0a1828;position:sticky;top:0;border-bottom:1px solid #b5d6ed33;padding:6px 10px 6px 18px}
+#voyage h2 {font:600 18px system-ui;letter-spacing:0;margin:0;color:inherit}
+#voyage button,#voyage select,#voyage input:not([type=checkbox]),#courseControls button {border:1px solid #b5d6ed42;border-radius:5px;min-height:42px;min-width:0;padding:0 12px;box-sizing:border-box;font:600 14px system-ui;letter-spacing:0;background:#142739;color:#edf5ff;cursor:pointer}
+#voyage #flightClose {font-size:22px;background:none;border:0}
+#voyage .flightBody {padding:18px}
+#voyage #voyageWorld,#altimeter strong {font:600 13px/1.45 ui-monospace,monospace;letter-spacing:.1em;color:#ffd699;text-transform:uppercase}
+#voyage .flightRow {display:flex;gap:7px;margin:9px 0}
+#voyage .flightRow>* {flex:1;padding:0 6px}
+#voyage .flightRow #system {flex:1.25}
+#voyage #launch,#voyage #place {background:#ffc16d;color:#08131e}
+#voyage button:hover,#courseControls button:hover {background:#285072;filter:brightness(1.1)}
+#voyage details {border-bottom:1px solid #b5d6ed33}
+#voyage summary {padding:13px 0;cursor:pointer;font-weight:600}
+#voyage p,#voyage label {color:#b9cadd;font:13px/1.55 system-ui}
+#voyage p {margin:8px 0 16px}
+#voyage select,#voyage input:not([type=checkbox]) {background:#091624;font-size:16px;font-weight:400}
+#voyage .flightCheck {display:flex;gap:8px;align-items:center;margin:14px 0;cursor:pointer}
+#voyage input[type=checkbox] {accent-color:#ffbd66;height:18px;width:18px}
+#voyage #flightHome {width:100%;background:transparent}
+#altimeter {left:max(24px,env(safe-area-inset-left));top:calc(20px + env(safe-area-inset-top));text-shadow:0 1px 6px #000,0 0 18px #000;pointer-events:none}
+#altimeter strong {color:white}
+#altHeight,#altPhase {font:500 12px/1.8 ui-monospace,monospace}
+#altHeight {margin-left:14px}
+#altTrack {height:2px;background:#ffffff47;margin-top:6px;width:158px}
+#altTrack i {display:block;background:#ffc16d;height:100%;transform-origin:left}
+#courseControls {display:flex;gap:6px;right:max(18px,env(safe-area-inset-right));top:calc(18px + env(safe-area-inset-top))}
+#courseControls button {background:#06111dbd;font-size:13px}
+@media(max-width:820px),(max-height:500px),(pointer:coarse) {
+  #quickBar {grid-template-columns:repeat(5,minmax(0,1fr));max-width:480px}
+  #quickBar>button,#quickBar>details>summary,#quickBar>#bCurate {padding:0;font-size:clamp(10px,2.85vw,12px)}
+  #altimeter {left:12px}
+  #altTrack {width:112px}
+  #courseControls {right:10px}
+  #courseControls button {padding:0 9px;font-size:12px}
+}
+@media(max-width:500px) {
+  #courseControls {flex-direction:column}
+  #altimeter {max-width:50vw}
+  #altHeight {display:block;margin:0}
+  #warMenu .warMenuPanel {padding-top:19vh}
+  #warMenu .warMenuChoices button {min-height:48px}
+}
+#warMenu .yardHead #menuAtlas {gap:8px;width:auto;padding:0 14px;font:600 14px system-ui;border-radius:24px}
+#voyage #browseWorlds {width:100%;display:flex;align-items:center;justify-content:space-between;color:#ffd599}
+#voyage #browseWorlds span {font-size:20px}
+#atlas {width:min(1050px,94vw);height:min(806px,90dvh);max-width:none;max-height:none;padding:0;margin:auto;border-radius:14px;border:1px solid #b2d7ee45;box-sizing:border-box;color:#f3f8ff;background:#060e1b;letter-spacing:normal;font:14px/1.3 system-ui;overflow:hidden}
+#atlas[open] {display:flex;flex-direction:column}
+#atlas::backdrop {background:#02070eda;backdrop-filter:blur(5px)}
+#atlas header,#atlas footer {display:flex;align-items:center;gap:12px;background:#0d1b2b;padding:16px 22px;flex:none}
+#atlas header>div,#atlas footer>div {margin-right:auto}
+#atlas h2 {font:600 24px system-ui;letter-spacing:-.02em;margin:0}
+#atlas p {font:14px/1.4 system-ui;margin:3px 0 0;color:#b6c6d6}
+#atlas button {background:transparent;border:1px solid #a4caec50;border-radius:6px;color:inherit;min-height:44px;padding:0 16px;cursor:pointer;font:600 14px system-ui;letter-spacing:normal}
+#atlas #atlasClose {font-size:24px;padding:0;width:44px;flex:none}
+#atlas #atlasLaunch {background:#ffc16d;color:#08131e}
+#atlas button:hover {background:#132b43;filter:brightness(1.1)}
+#atlas button:focus-visible {outline:2px solid #a6ddff;outline-offset:1px}
+#worldGrid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;padding:14px;overflow:auto;overscroll-behavior:contain;align-content:start;flex:auto}
+#atlas #worldGrid button {display:flex;align-items:center;flex-direction:column;padding:4px 3px 10px;min-height:0;border-color:transparent;text-align:center}
+#atlas #worldGrid button[aria-pressed=true] {border-color:#ffcb84;background:#ffd09710}
+#worldGrid .planet {display:block;width:min(96px,100%,12vh);aspect-ratio:1;background:url("assets/tribute/blixt-worlds.webp") no-repeat;background-size:700% 400%}
+#worldGrid strong {font:600 14px/1.2 system-ui}
+#worldGrid small {font:12px/1.25 system-ui;color:#b6c6d6;margin-top:4px;overflow-wrap:anywhere}
+@media(max-width:950px) {#worldGrid {grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:720px) {
+  #worldGrid {grid-template-columns:repeat(3,minmax(0,1fr));padding:8px;gap:4px}
+  #atlas {width:96vw;height:94dvh}
+  #atlas header,#atlas footer {padding:10px 12px}
+  #atlas footer {flex-wrap:wrap;gap:8px}
+  #atlas footer>div {width:100%}
+  #atlas h2 {font-size:20px}
+  #atlas p {font-size:13px}
+  #atlas footer button {padding:0 5px;flex:1;font-size:13px}
+  #warMenu .yardHead .crew-link {display:none}
+}
+@media(max-width:460px) {
+  #worldGrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #warMenu .yardHead #menuAtlas {font-size:12px;padding-inline:9px}
+  #warMenu .yardHead #menuAtlas svg {display:none}
+}
+@media(max-width:385px) {#warMenu .yardMark img {display:none}#warMenu .yardMark {letter-spacing:.055em;font-size:11px}}
+/* Let long fleet names grow each row and scroll inside the fixed dialog. */
+#worldGrid {min-height:0;grid-auto-rows:max-content}
+#worldGrid .planet {flex:none}
+@media(min-width:951px) {
+  #worldGrid .planet {width:min(92px,100%,max(66px,22.5dvh - 104px))}
+  #atlas #worldGrid button {padding-bottom:6px}
+  #worldGrid {gap:4px;padding:10px}
+}
+#voyage #meetPilot {width:100%;margin-bottom:8px}
+body:has(#voyage:not([hidden])) :is(#altimeter,#courseControls) {visibility:hidden}
