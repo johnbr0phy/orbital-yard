@@ -911,7 +911,7 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="assets/tribute/flightdeck.js?v=novel-fleets-1"></script>
 <script src="armada-battle-ai-new.js?v=marine-pass-1"></script>
 <script src="armada-combat-camera-new.js?v=thruster-combat-2"></script>
-<script src="armada-post-new.js?v=drive-heat-1"></script>
+<script src="armada-post-new.js?v=depth-light-1"></script>
 <script src="armada-broadcast-new.js?v=phone-pace-1"></script>
 <script src="armada-replay-new.js?v=inertial-replay-1"></script>
 <script src="assets/tribute/score.js?v=threshold-1"></script>
@@ -16206,7 +16206,7 @@ function buildField(Rr){
   }
 }
 let nebulaProg=null,nebulaVao=null,NU=null;
-function drawNebula(m){
+function drawNebula(m,post=null){
   if(!nebulaPuffs.length)return;
   if(!nebulaProg){
     nebulaProg=compile(`#version 300 es
@@ -16214,27 +16214,44 @@ layout(location=0) in vec2 aC;
 uniform mat4 uVP;uniform vec3 uCenter,uRight,uUp;uniform float uR;out vec2 vUV;
 void main(){vUV=aC;gl_Position=uVP*vec4(uCenter+(uRight*aC.x+uUp*aC.y)*uR,1.0);}`,`#version 300 es
 precision highp float;
-in vec2 vUV;uniform vec4 uCol;uniform float uSeed,uFade;out vec4 o;
+in vec2 vUV;uniform vec4 uCol;uniform float uSeed,uFade,uR;uniform vec2 uSun,uView;uniform float uBack;
+uniform highp sampler2D uDepth;out vec4 o;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y);}
 void main(){float r=length(vUV);if(r>1.0)discard;
-  float q=n(vUV*2.3+uSeed)*.55+n(vUV*5.1+3.0)*.30+n(vUV*11.0+7.0)*.15;
-  float a=smoothstep(1.0,.10,r)*smoothstep(.22,.78,q)*uCol.a*uFade;
-  o=vec4(uCol.rgb*(.75+.5*q),a);}`);
-    NU={vp:gl.getUniformLocation(nebulaProg,"uVP"),center:gl.getUniformLocation(nebulaProg,"uCenter"),right:gl.getUniformLocation(nebulaProg,"uRight"),up:gl.getUniformLocation(nebulaProg,"uUp"),r:gl.getUniformLocation(nebulaProg,"uR"),col:gl.getUniformLocation(nebulaProg,"uCol"),seed:gl.getUniformLocation(nebulaProg,"uSeed"),fade:gl.getUniformLocation(nebulaProg,"uFade")};
+  // Warp the billows so neighbouring puffs never repeat a blob, then look a
+  // little way toward the star: thin gas there means this side is lit.
+  vec2 w=vUV+.22*vec2(n(vUV*1.7+uSeed),n(vUV*1.7+uSeed+9.0))-.11;
+  float q=n(w*2.3+uSeed)*.55+n(w*5.1+3.0)*.30+n(w*11.0+7.0)*.15;
+  vec2 s=w+uSun*.16;
+  float toward=n(s*2.3+uSeed)*.62+n(s*5.1+3.0)*.38;
+  float a=smoothstep(1.0,.10,r)*smoothstep(.34,.80,q)*uCol.a*uFade;
+  // Gas thins out where it meets a rock or a hull instead of slicing it.
+  if(uView.x>0.0){
+    float solid=.6/max(1.0-texture(uDepth,gl_FragCoord.xy/uView).r,3e-8);
+    a*=clamp((solid-.6/max(1.0-gl_FragCoord.z,3e-8))/(uR*.45),0.0,1.0);
+  }
+  float lit=clamp(.5+(q-toward)*2.6,0.0,1.0),rim=lit*lit*(1.0-smoothstep(.40,.72,q));
+  o=vec4(uCol.rgb*(.34+.92*lit)+vec3(1.0,.90,.80)*rim*(.12+.42*uBack),a);}`);
+    NU={vp:gl.getUniformLocation(nebulaProg,"uVP"),center:gl.getUniformLocation(nebulaProg,"uCenter"),right:gl.getUniformLocation(nebulaProg,"uRight"),up:gl.getUniformLocation(nebulaProg,"uUp"),r:gl.getUniformLocation(nebulaProg,"uR"),col:gl.getUniformLocation(nebulaProg,"uCol"),seed:gl.getUniformLocation(nebulaProg,"uSeed"),fade:gl.getUniformLocation(nebulaProg,"uFade"),sun:gl.getUniformLocation(nebulaProg,"uSun"),back:gl.getUniformLocation(nebulaProg,"uBack"),view:gl.getUniformLocation(nebulaProg,"uView"),depth:gl.getUniformLocation(nebulaProg,"uDepth")};
     nebulaVao=gl.createVertexArray();const vb=gl.createBuffer();gl.bindVertexArray(nebulaVao);gl.bindBuffer(gl.ARRAY_BUFFER,vb);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,8,0);gl.bindVertexArray(null);
   }
   const [f,r,u]=camBasis();
   const list=nebulaPuffs.map(p=>({p,d:Math.hypot(p.x-cam.ex,p.y-cam.ey,p.z-cam.ez)})).sort((a,b)=>b.d-a.d);
   gl.useProgram(nebulaProg);gl.uniformMatrix4fv(NU.vp,false,m);gl.uniform3fv(NU.right,r);gl.uniform3fv(NU.up,u);
+  const star=warLight.sunDir;
+  gl.uniform2f(NU.sun,V.dot(star,r),V.dot(star,u));gl.uniform1f(NU.back,Math.max(0,V.dot(star,f)));
+  gl.uniform2f(NU.view,post?.sceneDepth?post.width:0,post?.sceneDepth?post.height:0);
+  gl.uniform1i(NU.depth,0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,post?.sceneDepth||null);
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.bindVertexArray(nebulaVao);
   for(const {p,d} of list){
     gl.uniform3f(NU.center,p.x,p.y,p.z);gl.uniform1f(NU.r,p.r);gl.uniform4f(NU.col,p.col[0],p.col[1],p.col[2],p.a);gl.uniform1f(NU.seed,p.seed);
     // Inside a puff the camera would be blinded; thin it as the lens enters.
-    gl.uniform1f(NU.fade,Math.max(.12,Math.min(1,(d-p.r*.2)/(p.r*.9))));
+    gl.uniform1f(NU.fade,Math.max(.05,Math.min(1,(d-p.r*.35)/(p.r*1.3))));
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   }
+  gl.bindTexture(gl.TEXTURE_2D,null);
   gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
 }
 function drawWorlds(m,now,transparent){
@@ -31481,6 +31498,10 @@ function finishQualityProbe(wall){
    old direct-to-canvas path instead of a black page */
 const postParam=typeof location!=="undefined"?new URLSearchParams(location.search):null;
 let denseSingleSample=false;
+// Contact shading and sun shafts. ?depthlight=0 turns them off to compare.
+// They rest while a slow GPU is already at its lowest render scale.
+const depthLight=postParam?.get("depthlight")!=="0";
+let depthLightResting=false;
 let image=null,imageFailed=!PX||postParam?.get("post")==="0",renderScale=1,scaleRaiseAt=0,rtH=1;
 function imagePipeline(){
   if(image||imageFailed)return image;
@@ -31507,6 +31528,8 @@ function adjustRenderScale(wall){
   const next=PX.nextScale(renderScale,ms,budget,quality.minScale,wall>=scaleRaiseAt);
   if(next<renderScale)scaleRaiseAt=wall+8;
   renderScale=next;
+  if(next<=quality.minScale&&ms>budget*1.12)depthLightResting=true;
+  else if(next>=.95&&ms<budget*1.05)depthLightResting=false;
   // After a dense battle has exhausted its resolution budget, use the tier's
   // existing FXAA alone until there is enough headroom for multisampling again.
   const dense=ships.length>500&&Number.isFinite(warT0);
@@ -33859,12 +33882,14 @@ function frame(nowMs){
   gl.uniform1f(SU.inz,1.0);
   gl.uniform1f(SU.tone,0.42);
 
+  const depthLit=post&&depthLight&&!depthLightResting;
+  if(depthLit)post.occlude(mSky,[Math.tan(.44)*cvs.width/cvs.height,Math.tan(.44)]);
   window.ArmadaLifeboats?.draw({gl,compile,m,eye,ships,pods,now:renderNow,height:rtH,
     planes:FRP,sphereVis,hullAxes,compact:modestBlasts(),reduced:reducedMotion,replay:replayState,
     colors:RACE_DEFS,sideRace,light:starSystem?.light,liveTime:battleTime,boatPose});
   drawWorlds(m,now,true);
   if(COSMOS)COSMOS.drawTransparent(mSky);
-  drawNebula(m);
+  drawNebula(m,depthLit?post:null);
   drawEngineHeat(renderNow,m,FRP,post);
   drawShields(renderNow,FRP,m,eye);
   drawTrails(now,FRP);

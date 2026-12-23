@@ -18,10 +18,10 @@
 
   /* --------------------------- quality tiers --------------------------- */
   const TIERS = {
-    low:    {name: 'Low',    msaa: 0, fxaa: true,  bloomLevels: 3, nebula: 0, grain: false, vignette: false,  dprCap: 1,    minScale: .6,  fleet: 50,  eclipse: true,  dust: 0},
-    medium: {name: 'Medium', msaa: 2, fxaa: true,  bloomLevels: 4, nebula: 2, grain: true,  vignette: true,  dprCap: 1.25, minScale: .65, fleet: 100, eclipse: true,  dust: 1},
-    high:   {name: 'High',   msaa: 4, fxaa: true,  bloomLevels: 5, nebula: 3, grain: true,  vignette: true,  dprCap: 1.5,  minScale: .7,  fleet: 150, eclipse: true,  dust: 1},
-    ultra:  {name: 'Ultra',  msaa: 4, fxaa: true,  bloomLevels: 5, nebula: 4, grain: true,  vignette: true,  dprCap: 2,    minScale: .75, fleet: 300, eclipse: true,  dust: 1}
+    low:    {name: 'Low',    msaa: 0, fxaa: true,  bloomLevels: 3, nebula: 0, grain: false, vignette: false,  dprCap: 1,    minScale: .6,  fleet: 50,  eclipse: true,  dust: 0, ao: 0, shafts: 0},
+    medium: {name: 'Medium', msaa: 2, fxaa: true,  bloomLevels: 4, nebula: 2, grain: true,  vignette: true,  dprCap: 1.25, minScale: .65, fleet: 100, eclipse: true,  dust: 1, ao: 6, shafts: 14},
+    high:   {name: 'High',   msaa: 4, fxaa: true,  bloomLevels: 5, nebula: 3, grain: true,  vignette: true,  dprCap: 1.5,  minScale: .7,  fleet: 150, eclipse: true,  dust: 1, ao: 10, shafts: 24},
+    ultra:  {name: 'Ultra',  msaa: 4, fxaa: true,  bloomLevels: 5, nebula: 4, grain: true,  vignette: true,  dprCap: 2,    minScale: .75, fleet: 300, eclipse: true,  dust: 1, ao: 14, shafts: 32}
   };
   const ORDER = ['low', 'medium', 'high', 'ultra'];
 
@@ -114,6 +114,7 @@ void main(){ivec2 sz=textureSize(uSmall,0);float s=0.0;for(int y=0;y<4;y++)for(i
   float avg=exp2(s/16.0),prev=texelFetch(uPrev,ivec2(0),0).r;if(prev<=0.0||prev!=prev)prev=avg;o=vec4(mix(prev,avg,avg>prev?uUp:uDown),0,0,1);}`;
   const COMPOSITE = `#version 300 es
 precision highp float;in vec2 vUv;uniform sampler2D uScene,uBloom,uLum;
+uniform sampler2D uShafts;uniform float uShaftK;uniform vec3 uShaftCol;
 uniform float uExposure,uBloomK,uVignette,uGrain,uTime,uSat,uCon,uKey,uToScreen,uCurve;uniform vec3 uLift,uGain;uniform vec2 uRes;out vec4 o;
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.0,1.0);}
 // A broad neutral shoulder preserves plate contrast on brightly lit decks.
@@ -122,6 +123,12 @@ vec3 neutral(vec3 c){float peak=max(c.r,max(c.g,c.b));
   if(peak<.58)return c;float d=.42,np=1.0-d*d/(peak+d-.58);c*=np/peak;float g=1.0-1.0/(.075*(peak-np)+1.0);return mix(c,vec3(np),g);}
 void main(){
   vec3 c=pow(max(texture(uScene,vUv).rgb,0.0),vec3(2.2));
+  if(uShaftK>0.0){
+    // Four taps clear the sampling noise of the quarter-size gather.
+    vec2 h=1.0/vec2(textureSize(uShafts,0));
+    vec2 ray=.25*(texture(uShafts,vUv+h*vec2(.5,1.5)).rg+texture(uShafts,vUv+h*vec2(-1.5,.5)).rg+texture(uShafts,vUv+h*vec2(-.5,-1.5)).rg+texture(uShafts,vUv+h*vec2(1.5,-.5)).rg);
+    c=c*(1.0-uShaftK*.62*ray.g)+uShaftCol*ray.r*uShaftK*.12;
+  }
   c+=texture(uBloom,vUv).rgb*uBloomK;
   // Auto-exposure only darkens: normal space reads at the base exposure,
   // a sky full of fire is pulled down and recovers slowly.
@@ -138,6 +145,78 @@ void main(){
   c+=(n-.5)*uGrain;
   c=clamp(c,0.0,1.0);
   o=vec4(c,uToScreen>.5?1.0:dot(c,vec3(.299,.587,.114)));
+}`;
+  // Contact shading from the opaque depth. The radius follows distance, so a
+  // fighter's wing root and a capital's hangar both get a few dozen pixels.
+  // Depth is 24-bit with the near plane at NEAR and, in effect, no far plane.
+  const VIEW = `
+uniform sampler2D uDepth;uniform vec2 uTan;
+const float NEAR=0.6;
+float dist(vec2 uv){return NEAR/max(1.0-texture(uDepth,uv).r,3e-8);}
+// Rebuild a point from the centre of the texel its depth came from. Half-size
+// passes sample on texel corners, where any mismatch bands a flat deck.
+vec3 texel(ivec2 t){ivec2 n=textureSize(uDepth,0);t=clamp(t,ivec2(0),n-1);
+  float z=NEAR/max(1.0-texelFetch(uDepth,t,0).r,3e-8);return vec3(((vec2(t)+.5)/vec2(n)*2.0-1.0)*uTan*z,z);}`;
+  const AO = `#version 300 es
+precision highp float;precision highp sampler2D;in vec2 vUv;uniform float uTaps;out vec4 o;${VIEW}
+void main(){
+  vec2 size=vec2(textureSize(uDepth,0));ivec2 at=ivec2(gl_FragCoord.xy)*2;
+  vec3 p=texel(at);
+  float fade=1.0-smoothstep(5000.0,14000.0,p.z);
+  if(fade<=0.0){o=vec4(1.0);return;}
+  // Take each slope from the nearer neighbour: no dark halo at silhouettes.
+  vec3 l=p-texel(at-ivec2(1,0)),r=texel(at+ivec2(1,0))-p;
+  vec3 b=p-texel(at-ivec2(0,1)),t=texel(at+ivec2(0,1))-p;
+  vec3 n=normalize(cross(abs(t.z)<abs(b.z)?t:b,abs(r.z)<abs(l.z)?r:l));
+  if(dot(n,p)>0.0)n=-n;
+  float R=p.z*uTan.y*.13,bias=R*.03+p.z*p.z*2e-7;
+  // 4x4 ordered rotation, removed exactly by the 4x4 blur that follows.
+  ivec2 c=ivec2(gl_FragCoord.xy)&3;float turn=float((c.x*5+c.y*7+((c.x^c.y)&1)*8)&15)/16.0;
+  float sum=0.0;
+  for(int i=0;i<16;i++){
+    if(float(i)>=uTaps)break;
+    float k=(float(i)+.35+.6*turn)/uTaps,a=float(i)*2.399963+turn*6.2831853;
+    vec3 v=texel(at+ivec2(round(vec2(cos(a),sin(a))*k*.065*size.y)))-p;
+    float d=dot(v,v),g=max(0.0,1.0-d/(R*R));
+    sum+=max(0.0,dot(v,n)-bias)/sqrt(d+1e-6)*g;
+  }
+  o=vec4(mix(1.0,pow(max(0.0,1.0-2.9*sum/uTaps),1.35),fade));
+}`;
+  // Depth-aware box blur, laid over the scene with a multiply blend.
+  const AO_APPLY = `#version 300 es
+precision highp float;precision highp sampler2D;in vec2 vUv;uniform sampler2D uAo;uniform vec2 uTexel;uniform float uStrength;out vec4 o;${VIEW}
+void main(){
+  float z=dist(vUv);if(z>14000.0)discard;
+  float s=0.0,w=0.0;
+  for(int y=0;y<4;y++)for(int x=0;x<4;x++){
+    vec2 uv=vUv+(vec2(x,y)-1.5)*uTexel;
+    float k=max(1e-4,1.0-abs(dist(uv)-z)/(z*.02));s+=texture(uAo,uv).r*k;w+=k;
+  }
+  // Shade keeps a little of the sky's blue instead of turning to soot.
+  float a=mix(1.0,s/w,uStrength);o=vec4(mix(vec3(a),vec3(1.0),(1.0-a)*vec3(.0,.04,.12)),1.0);
+}`;
+  // The star's glare, cut into lanes. March toward the star and count how much
+  // of the way is open: a hull, rock or wreck on that line casts a dark lane
+  // away from the light. The glare goes out when the disc itself is covered.
+  const SHAFTS = `#version 300 es
+precision highp float;precision highp sampler2D;in vec2 vUv;uniform sampler2D uScene;uniform vec2 uSun;uniform float uTaps;out vec4 o;${VIEW}
+float lit(vec2 uv){return smoothstep(.7,1.4,dot(texture(uScene,uv).rgb,vec3(.2126,.7152,.0722)))*step(1e6,dist(uv));}
+void main(){
+  vec2 ar=vec2(uTan.x/uTan.y,1.0),d=uSun-vUv;
+  float len=length(d*ar),glare=exp(-len*4.6);
+  vec2 r=.012/ar,edge=clamp(uSun,.004,.996);
+  float disc=(lit(edge)*2.0+lit(edge+vec2(r.x,0))+lit(edge-vec2(r.x,0))+lit(edge+vec2(0,r.y))+lit(edge-vec2(0,r.y)))/6.0;
+  if(glare*disc<.004){o=vec4(0);return;}
+  float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  float open=0.0,w=0.0;
+  for(int i=0;i<32;i++){
+    if(float(i)>=uTaps)break;
+    float t=(float(i)+j)/uTaps,k=.35+t;
+    open+=k*step(1e6,dist(vUv+d*t));w+=k;
+  }
+  open/=w;
+  // Red adds glare along open lines; green deepens the shaded ones.
+  o=vec4(glare*open*open*open,min(1.0,glare*1.5)*(1.0-open*open),0,0)*disc;
 }`;
   // FXAA (after Lottes' console variant), luma in alpha from the composite.
   const FXAA = `#version 300 es
@@ -196,7 +275,8 @@ void main(){
     const maxSamples = floatOk ? gl.getParameter(gl.MAX_SAMPLES) : 0;
     const P = {
       down: compile(gl, FS_VERT, DOWN), up: compile(gl, FS_VERT, UP), adapt: compile(gl, FS_VERT, ADAPT),
-      comp: compile(gl, FS_VERT, COMPOSITE), fxaa: compile(gl, FS_VERT, FXAA), sky: compile(gl, FS_VERT, SKY)
+      comp: compile(gl, FS_VERT, COMPOSITE), fxaa: compile(gl, FS_VERT, FXAA), sky: compile(gl, FS_VERT, SKY),
+      ao: compile(gl, FS_VERT, AO), aoApply: compile(gl, FS_VERT, AO_APPLY), shafts: compile(gl, FS_VERT, SHAFTS)
     };
     const vao = gl.createVertexArray();
     const S = {w: 0, h: 0, samples: 0, levels: 0, tex: [], fbo: []};
@@ -217,7 +297,7 @@ void main(){
     };
     const api = {
       floatOk, maxSamples, width: 0, height: 0, scale: 1, error: null,
-      settings: {tier: 'high', exposure: 1.08, bloom: .31, grain: .012, vignette: .25, key: .16, curve: 'neutral'},
+      settings: {tier: 'high', exposure: 1.08, bloom: .31, grain: .012, vignette: .25, key: .16, curve: 'neutral', ao: 1, shafts: 1},
       grade: GRADES[1], sky: {a: [0, 0, 0], b: [0, 0, 0], k: 0, sun: [0, 1, 0], sunCol: [1, 1, 1], seed: 0},
       // Allocate targets at scale × canvas size.
       resize(scale, tier, multisample = true) {
@@ -250,6 +330,7 @@ void main(){
         }
         S.ldr = tex(w, h, gl.RGBA8, gl.UNSIGNED_BYTE, gl.LINEAR); S.tex.push(S.ldr);
         S.ldrF = fbo(S.ldr); S.fbo.push(S.ldrF);
+        S.depth = null; api.sceneDepth = null;
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       },
       begin() {
@@ -278,12 +359,69 @@ void main(){
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(null);
       },
+      // Depth targets are made on first use, so pages that never ask for
+      // them (and the Low tier) pay nothing.
+      depthTargets() {
+        if (S.depth) return;
+        S.depth = gl.createTexture(); S.tex.push(S.depth); gl.bindTexture(gl.TEXTURE_2D, S.depth);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, S.w, S.h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        S.depthF = gl.createFramebuffer(); S.fbo.push(S.depthF); gl.bindFramebuffer(gl.FRAMEBUFFER, S.depthF);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, S.depth, 0);
+        gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+        S.aoW = Math.max(1, S.w >> 1); S.aoH = Math.max(1, S.h >> 1);
+        S.ao = tex(S.aoW, S.aoH, gl.RGBA8, gl.UNSIGNED_BYTE, gl.LINEAR); S.tex.push(S.ao); S.aoF = fbo(S.ao); S.fbo.push(S.aoF);
+        S.shaftW = Math.max(1, S.w >> 2); S.shaftH = Math.max(1, S.h >> 2);
+        S.shaft = tex(S.shaftW, S.shaftH, hdrFormat, hdrType, gl.LINEAR); S.tex.push(S.shaft); S.shaftF = fbo(S.shaft); S.fbo.push(S.shaftF);
+      },
+      // Call once, after the opaque hulls and before anything translucent, so
+      // smoke and engine light are never darkened by the ship behind them.
+      // vp is the camera-relative sky matrix, tan the half-angle tangents.
+      occlude(vp, tan) {
+        api.sceneDepth = null; api.sunAt = null;
+        const T = TIERS[api.settings.tier] || TIERS.high;
+        if (!T.ao || !floatOk) return;
+        api.depthTargets();
+        const scene = S.msaa || S.resolve;
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, scene); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, S.depthF);
+        gl.blitFramebuffer(0, 0, S.w, S.h, 0, 0, S.w, S.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+        api.sceneDepth = S.depth; api.tan = tan;
+        const d = api.sky.sun, w = vp[3] * d[0] + vp[7] * d[1] + vp[11] * d[2];
+        if (w > .05) {
+          const x = (vp[0] * d[0] + vp[4] * d[1] + vp[8] * d[2]) / w, y = (vp[1] * d[0] + vp[5] * d[1] + vp[9] * d[2]) / w;
+          // The rays outlive the disc by a little as it leaves the frame.
+          const k = 1 - Math.max(0, Math.min(1, (Math.max(Math.abs(x), Math.abs(y)) - .85) / .35));
+          if (k > 0) api.sunAt = [x * .5 + .5, y * .5 + .5, k];
+        }
+        gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND); gl.bindVertexArray(vao);
+        const pass = (p, w2, h2) => {
+          gl.useProgram(p.p); if (w2) gl.uniform2f(p.u.uTexel, 1 / w2, 1 / h2); gl.uniform2f(p.u.uTan, tan[0], tan[1]);
+          gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.depth); gl.uniform1i(p.u.uDepth, 0);
+        };
+        gl.bindFramebuffer(gl.FRAMEBUFFER, S.aoF); gl.viewport(0, 0, S.aoW, S.aoH);
+        pass(P.ao); gl.uniform1f(P.ao.u.uTaps, T.ao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, scene); gl.viewport(0, 0, S.w, S.h);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+        pass(P.aoApply, S.aoW, S.aoH); gl.uniform1f(P.aoApply.u.uStrength, api.settings.ao);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.ao); gl.uniform1i(P.aoApply.u.uAo, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(null);
+      },
       end(wallDt, time, extra = {}) {
         const T = TIERS[api.settings.tier] || TIERS.high;
         gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.bindVertexArray(vao);
         if (S.msaa) {
           gl.bindFramebuffer(gl.READ_FRAMEBUFFER, S.msaa); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, S.resolve);
           gl.blitFramebuffer(0, 0, S.w, S.h, 0, 0, S.w, S.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        }
+        const rays = api.sceneDepth && api.sunAt;
+        if (rays) {
+          const p = P.shafts; gl.useProgram(p.p); gl.bindFramebuffer(gl.FRAMEBUFFER, S.shaftF); gl.viewport(0, 0, S.shaftW, S.shaftH);
+          gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.depth); gl.uniform1i(p.u.uDepth, 1);
+          gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.color); gl.uniform1i(p.u.uScene, 0);
+          gl.uniform2f(p.u.uSun, rays[0], rays[1]); gl.uniform2f(p.u.uTan, api.tan[0], api.tan[1]); gl.uniform1f(p.u.uTaps, T.shafts);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
         }
         // Bloom down chain (first level prefilters and carries log-luminance).
         let src = S.color, sw = S.w, sh = S.h;
@@ -326,6 +464,11 @@ void main(){
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.bloom[0].t); gl.uniform1i(c.u.uBloom, 1);
         gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, lum[lumI]); gl.uniform1i(c.u.uLum, 2);
         gl.uniform1f(c.u.uExposure, api.settings.curve === 'aces' ? api.settings.exposure * .8 : api.settings.exposure); gl.uniform1f(c.u.uCurve, api.settings.curve === 'aces' ? 1 : 0); gl.uniform1f(c.u.uBloomK, api.settings.bloom);
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, rays ? S.shaft : null); gl.uniform1i(c.u.uShafts, 3); gl.activeTexture(gl.TEXTURE0);
+        gl.uniform1f(c.u.uShaftK, rays ? api.settings.shafts * rays[2] : 0); gl.uniform3fv(c.u.uShaftCol, api.sky.sunCol);
+        // The next frame must ask again: a page that stops calling occlude()
+        // must not keep last frame's rays.
+        api.sceneDepth = null;
         // RGBA8 cannot carry negative log luminance, so retain fixed
         // exposure on hardware without floating-point colour attachments.
         gl.uniform1f(c.u.uKey, floatOk ? api.settings.key : 1);
