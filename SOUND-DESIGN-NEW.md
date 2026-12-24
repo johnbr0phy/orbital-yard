@@ -5,6 +5,39 @@ design and asset-generation record. Current and historical measurements are
 labelled separately in [AUDIO.md](AUDIO.md). The complete release is described in
 [CURATED-WAR.md](CURATED-WAR.md).
 
+## Tribute New sound bank
+
+`armada-war-tribute-new.html` loads [audio/tribute-new.js](audio/tribute-new.js).
+It contains 144 edited mono MP3 clips made from original Sound effects, including
+14 loops. The 228 roles share decoded clips across all 28 fleets. A deferred
+script carries the audio so the browser can load it without fetching a JSON
+manifest or individual audio files. Playback starts after a user gesture.
+Three and Total War retain their previous sound setup. The existing score and saved music level stay independent of the effects.
+
+- A fighter bolt, rail slug and heavy battery have separate attacks and tails.
+  The recordings play directly. The old discharge builder still covers missing
+  weapon assets. Beam loops follow their emitters until the beam stops.
+- The ion cannon plays a charge timed to its initial lock. Each side can lose
+  its target or fire independently. Only a strike triggers the blast.
+- Six engine loops cover the different sizes and drive types. Fleet tuning,
+  thrust, approach speed and the direction of the exhaust shape each pass.
+  Maneuvering jets sit below the hull rumble on big ships.
+- Cockpit and interior views keep the ship's own weapons clear while muffling
+  outside fire. Sustained pilot bursts settle after the first shot. On pause
+  the world fades out while interface switches still work. A new war clears
+  the old voices, pending blasts and cooldowns and keeps the decoded clips.
+- The mixer limits simultaneous jumps. Metal, energy shields and debris have
+  separate contact sounds. Capital deaths layer a pressure wave, secondary
+  blasts and falling material according to the failure type.
+
+The committed bank is ready to play. For a new edit, run
+`python3 scripts/build-tribute-sounds.py /path/to/takes` with the original
+48 kHz stereo WAVs, NumPy, SciPy and FFmpeg. The script names the takes,
+edits the layers, crossfades and pads each loop, and writes the bank.
+As in earlier builds the raw recordings stay outside the repository.
+Run `node --test tests/tribute-new/sound-bank.test.cjs` to check coverage,
+decoded memory, deduplication and loop alignment.
+
 ## Orchestral performances and impact mix, 15 December 2026
 
 [Music credits and source recordings](assets/tribute/music/credits.html)

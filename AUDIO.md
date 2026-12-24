@@ -1,6 +1,17 @@
 # Tribute War audio: current release and historical measurements
 
-## Tribute New, 15 December 2026
+## Tribute New sound bank
+
+The [Tribute New mix](SOUND-DESIGN-NEW.md) uses 144 original effects across
+28 fleets. The game loads all 144 clips into about 36 MiB of decoded memory
+at 48 kHz, within its 64 MiB budget. The existing score has its own volume control.
+
+An 18-second Chromium capture of the Vogon and Panspecific fleets in action
+view decoded all 144 clips with no errors. With the phone mix selected and
+music off, the stereo render measured −15.8 LUFS integrated and −1.4 dBTP
+with zero clipped samples. This tests the digital output before the speakers.
+
+## Earlier release, 15 December 2026
 
 The current soundtrack uses twelve edits from six orchestral pieces.
 See the [recording credits](assets/tribute/music/credits.html) and the

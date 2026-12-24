@@ -21,10 +21,11 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
     const dec = off.decodeAudioData.bind(off); off.decodeAudioData = (...a) => track(dec(...a));
     const f0 = window.fetch.bind(window); window.fetch = (...a) => track(f0(...a));
     const settle = async () => { for (let i = 0; i < 50 && inflight.size; i++) await Promise.allSettled([...inflight]); };
-    bc.audio = ArmadaAudio.create({context: off, maxVoices: quality.name === 'Low' ? 12 : 24, quality: quality.name, ...opts});
+    bc.audio = ArmadaAudio.create({tribute: typeof loadTributeSounds === 'function', battleBed: typeof loadTributeSounds === 'function', context: off, maxVoices: quality.name === 'Low' ? 12 : 24, quality: quality.name, ...opts});
     const A = bc.audio; A.unlock(); syncAudioSliders?.();
     if (scene.focus != null) audioFocusId = scene.focus;  // the subject a wide shot frames (the page's listener blend)
-    const roles = await A.loadSamples?.('audio/manifest.json'); await settle();
+    const roles = await (typeof loadTributeSounds === 'function' ? loadTributeSounds(A) : A.loadSamples?.('audio/manifest.json'));
+    await settle();
     const subj = scene.subject != null ? ships[scene.subject] : null, log = [], seenEv = new Set(bc.log.events);
     let renderMs = 0, resumedAt = 0, jsMs = 0;
     const q = t => Math.round(t * rate / 128) * 128 / rate;

@@ -491,3 +491,61 @@ test('dense nearby volleys clear space without suppressing an isolated or cockpi
  assert.equal(volume.events.at(-1)[1],1);
  assert.equal([...a._debug.EM.values()].find(e=>e.inside).voice.lp.connections[0],a._debug.graph().insideSfx);
 });
+
+test('a new battle retires cockpit loops, emitters and scheduled attacks before reusing ship IDs',()=>{
+ const {a,ctx}=setup({tribute:true});a.useSamples({'cockpit-f':buf(3),'combat-rcs':buf(2)});
+ const ship=fighter(1,0,-35,{throttle:1});step(ctx,a,[ship],30);
+ a.cockpit(ship);const charge=a.weapon('ion-charge',0,0,-120);
+ a.explosion(2,0,0,-3000);a.shot('laser',0,0,-30,5,14,1,{ship:1});a.ships([ship]);a.update(.03);
+ assert.ok(a.stats().cockpit&&a.stats().engines&&a.stats().weapons&&charge.active);
+ a.setVolume('master',.42);a.beginBattle([]);
+ assert.ok(!a.stats().cockpit&&!charge.active);
+ assert.equal(a.stats().emitters,0);assert.equal(a.stats().voices,0);
+ assert.ok(ctx.sources.every(s=>s.stopAt<=ctx.currentTime+.56),'all previous battle sources stop after their short fade');
+ assert.equal(a.volumes().master,.42);assert.ok(a.hasSamples);
+ assert.ok(a.shot('laser',0,0,-30,5,14,1,{ship:1}),'no stale cooldown on the same gun ID');
+ step(ctx,a,[{...ship,throttle:0}]);assert.equal(a._debug.EM.get('n1').burn,0);
+});
+
+test('Tribute New uses edited recordings directly, without synthesized attacks or duplicate voices',()=>{
+ const {a,ctx}=setup({tribute:true,hrtf:false});
+ const clips={'weapon-laser-5':buf(.39),'launch-torpedo':buf(1),'artillery-rail':buf(1.06),
+  'ion-charge':buf(2.2),'ion-fire':buf(3.2),intake:buf(.67),'ui-tick':buf(.12),'hit-heavy':buf(.51)};
+ a.useSamples(clips);
+ const one=(play,role)=>{
+  const n=ctx.sources.length;assert.ok(play(),role);
+  assert.equal(ctx.sources.length,n+1,role);assert.equal(ctx.sources.at(-1).buffer,clips[role],role);
+ };
+ one(()=>a.ui('tick'),'ui-tick');
+ one(()=>a.precharge(5,0,0,-15,220),'intake');
+ one(()=>a.ordnance('torpedo',0,0,-50,5,20),'launch-torpedo');
+ one(()=>a.ordnance('rail',0,0,-500,5,800,true),'artillery-rail');
+ const charge=a.weapon('ion-charge',0,0,-120,1,5,800,5);
+ assert.ok(charge.active);
+ assert.equal(ctx.sources.at(-1).buffer,clips['ion-charge']);
+ assert.equal(ctx.sources.at(-1).playbackRate.value,clips['ion-charge'].duration/5);
+ charge.cancel();assert.equal(charge.active,false);
+ one(()=>a.weapon('ion-fire',0,0,-30),'ion-fire');
+ one(()=>{a.shot('laser',0,0,-30,5,14);a.update(.03);return true;},'weapon-laser-5');
+ one(()=>{a.impact('heavy',0,0,-30,30);a.update(.03);return true;},'hit-heavy');
+ assert.equal(a.stats().preparedBytes,0);
+ assert.equal(ctx.created.osc||0,0);
+});
+
+test('Tribute New routes cockpit beams and ordnance inside and moves held beams outside on exit',()=>{
+ const {a,ctx}=setup({tribute:true});
+ const g=a._debug.graph(),beam={key:'pilot',ax:0,ay:0,az:-20,bx:0,by:0,bz:-300,fleet:5,len:15,own:true};
+ a.cockpit(fighter(1,0,-20));a.beams([beam]);a.update(.03);
+ const held=a._debug.EM.get('bpilot'),attack=[...a._debug.EM.values()].find(e=>e.id.startsWith('a'));
+ const old=held.voice;
+ for(const e of [held,attack]){
+  assert.ok(e.inside);assert.ok(e.voice.lp.connections.includes(g.insideSfx));
+ }
+ const missile=buf(.8);a.useSamples({'launch-missile':missile});
+ assert.ok(a.ordnance('missile',0,0,-10,5,15,false,true));
+ const src=ctx.sources.at(-1);assert.equal(src.buffer,missile);
+ assert.ok(src.connections[0].connections[0].connections.includes(g.insideSfx));
+ ctx.currentTime+=.04;a.cockpit(null);a.beams([{...beam,own:false}]);a.update(.04);
+ assert.ok(old.dying);assert.ok(held.voice.pn);assert.ok(!held.inside);
+ assert.equal(a.stats().beams,1);
+});

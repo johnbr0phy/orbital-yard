@@ -915,7 +915,8 @@ body.noui:not(.uiPeek) #uiBack:not(:focus-visible){pointer-events:none}
 <script src="armada-broadcast-new.js?v=phone-pace-1"></script>
 <script src="armada-replay-new.js?v=inertial-replay-1"></script>
 <script src="assets/tribute/score.js?v=threshold-1"></script>
-<script src="armada-audio-new.js?v=novel-fleets-1"></script>
+<script src="armada-audio-new.js?v=tribute-sound-1"></script>
+<script defer src="audio/tribute-new.js?v=1"></script>
 <script src="armada-cosmos-new.js?v=orbit-2"></script>
 <script>
 "use strict";
@@ -31581,7 +31582,7 @@ function perfFrameEnd(wall){
    a tug-of-war strength bar, a kill feed, a ticker of big moments, the
    followed pilot's thoughts as captions, a momentum graph, an event-driven
    Broadcast director with slow motion on big kills, instant replay from a
-   snapshot ring, highlights, the end-of-battle card, and procedural audio.
+   snapshot ring, highlights, the end-of-battle card, and battle audio.
    None of it touches combat randomness or the simulation's state. */
 const SIDE_SHAPE=["▲","◆"];
 const bc={log:BC?BC.createLog():null,feed:BC?BC.createFeed():null,momentum:BC?BC.createMomentum():null,director:BC?BC.createDirector():null,
@@ -32707,7 +32708,7 @@ const SHIELD_SOUND={5:"shield-crackle",6:"shield-ring",10:"shield-ring",19:"shie
 let audioFocusId=null;// scripted captures may name the subject a wide shot frames
 function audio(){
   if(bc.audio!==null)return bc.audio;
-  bc.audio=typeof ArmadaAudio!=="undefined"?ArmadaAudio.create({score:window.ArmadaScore,battleBed:true,maxVoices:quality.name==="Low"?12:24,quality:quality.name}):false;
+  bc.audio=typeof ArmadaAudio!=="undefined"?ArmadaAudio.create({tribute:true,score:window.ArmadaScore,battleBed:true,maxVoices:quality.name==="Low"?12:24,quality:quality.name}):false;
   return bc.audio;
 }
 const audioOn=()=>{const A=bc.audio;return A&&A.unlocked?A:null;};
@@ -32723,8 +32724,15 @@ function audioForEvent(ev){
     // A fighter's death style (the screaming engine cut off) is not a destroyer's.
     const boom=RACE_DEFS[ev.race]?.boom,sig=boom==="tie"&&tier>0?null:boom;
     A.explosion(tier,ev.x,ev.y,ev.z,sig,ships[ev.ship]?.ruptureStyle);}
-  else if(ev.type==="ionCharge"){if(bc.ionHandle)bc.ionHandle.cancel?.();const h=A.weapon("ion-charge",ev.x,ev.y,ev.z,1);bc.ionHandle=h||null;}
-  else if(ev.type==="ionStrike"){if(bc.ionHandle)bc.ionHandle.cancel?.();bc.ionHandle=null;A.weapon("ion-fire",ev.x,ev.y,ev.z,1);}
+  else if(ev.type==="ionCharge"){
+    const handles=bc.ionHandles??=[];
+    handles[ev.side]?.cancel?.();
+    handles[ev.side]=A.weapon("ion-charge",ev.x,ev.y,ev.z,1,ev.race,ev.size,(ev.until-ev.t)/Math.max(.25,warClock.rate));
+  }else if(ev.type==="ionStrike"){
+    bc.ionHandles?.[ev.side]?.cancel?.();
+    if(bc.ionHandles)bc.ionHandles[ev.side]=null;
+    A.weapon("ion-fire",ev.x,ev.y,ev.z,1);
+  }
 }
 // Every new round and bolt is offered to the mix (the engine voices the most audible, within its
 // weapons budget); coherent beams are held emitters, sent per frame. Fire beyond hearing is counted
@@ -32732,7 +32740,7 @@ function audioForEvent(ev){
 const audioVoiced=new WeakSet();
 function audioShots(now){
   const A=audioOn();if(!A)return;
-  let n=0,far=0;const own=pilotId;
+  let n=0,far=0;const own=audioInterior()?.id;
   const offer=(style,x,y,z,g,race,from,barrel)=>{n++;const size=ships[from]?.slen,mine=from!=null&&from===own;
     const d=Math.hypot(x-bc.ear[0],y-bc.ear[1],z-bc.ear[2]);if(!mine&&d>=A.range(style==="beam"||style==="phaser"?"beam":"gun",size)){far++;return;}
     if(A.shot)A.shot(style,x,y,z,race,size,g,{own:mine,category:style,ship:from,barrel,hero:!!ships[from]?.hero});else A.weapon(style,x,y,z,g,race,size);};
@@ -32744,7 +32752,7 @@ function audioShots(now){
   }
   for(const pool of [missiles,tracers,plasmas])for(const m of pool){
     if(!m.payload||m.quiet||m.pending||m.launch||m.dead||now<m.t0||now-m.t0>(m.life||(pool===missiles?8:pool===plasmas?6:1.4))||audioVoiced.has(m))continue;audioVoiced.add(m);n++;
-    const size=ships[m.from]?.slen,mine=m.from===own,d=Math.hypot(m.x-bc.ear[0],m.y-bc.ear[1],m.z-bc.ear[2]);
+    const size=ships[m.from]?.slen,mine=m.from!=null&&m.from===own,d=Math.hypot(m.x-bc.ear[0],m.y-bc.ear[1],m.z-bc.ear[2]);
     if(!mine&&d>=A.range(m.artillery?"artillery":"gun",size)){far++;continue;}
     A.ordnance?.(m.payload,m.x,m.y,m.z,m.race,size,m.artillery,mine,m.style);
   }
@@ -32786,9 +32794,9 @@ function audioFlybys(A,dt,layer){
   [flyCam[0],flyCam[1],flyCam[2]]=bc.ear;
   if(cut){flyPrev=new WeakMap();bc.flyAt=0;}
   if(!(dt>0&&dt<.2))return;
-  const w=performance.now();
+  const w=performance.now(),own=audioInterior()?.id;
   for(const s of ships){
-    if(s.dead||s.id===pilotId)continue;
+    if(s.dead||s.id===own)continue;
     const rx=s.x-bc.ear[0],ry=s.y-bc.ear[1],rz=s.z-bc.ear[2],R=A.range("flyby",s.slen),f=flyPrev.get(s);
     if(rx*rx+ry*ry+rz*rz>R*R*25){if(f)flyPrev.delete(s);continue;}
     if(!f){flyPrev.set(s,{x:rx,y:ry,z:rz,at:0});continue;}
@@ -32880,12 +32888,12 @@ function audioEmitters(A,now){
     const len=ships[b.from]?.slen||20,R=A.range("beam",len)*1.1,ax=b.a[0]-ex,ay=b.a[1]-ey,az=b.a[2]-ez,bx=b.b[0]-ex,by=b.b[1]-ey,bz=b.b[2]-ez;
     if(Math.min(ax*ax+ay*ay+az*az,bx*bx+by*by+bz*bz)>R*R*4)continue;
     const key=b.mountKey!=null&&b.from!=null?b.from+":"+b.mountKey:(audioBeamId.get(b)??(audioBeamId.set(b,++audioBeamSeq),audioBeamSeq));
-    bl.push({key,ax:b.a[0],ay:b.a[1],az:b.a[2],bx:b.b[0],by:b.b[1],bz:b.b[2],fleet:b.race,len,own:b.from!=null&&b.from===pilotId});
+    bl.push({key,ax:b.a[0],ay:b.a[1],az:b.a[2],bx:b.b[0],by:b.b[1],bz:b.b[2],fleet:b.race,len,own:b.from!=null&&b.from===inside?.id});
   }
   A.beams(bl);
   // Bolts and rounds passing within a few ship-lengths of the ear whizz by along their path.
   if(!(bc.whizzAt>now))for(const t of tracers){
-    if(t.dead||t.launch||t.whz||now<t.t0||t.from===pilotId)continue;
+    if(t.dead||t.pending||t.launch||t.whz||now<t.t0||inside&&t.from===inside.id)continue;
     const px=t.x-ex,py=t.y-ey,pz=t.z-ez,v2=t.vx*t.vx+t.vy*t.vy+t.vz*t.vz;if(v2<1)continue;
     const tca=-(px*t.vx+py*t.vy+pz*t.vz)/v2;if(tca<.05||tca>.6)continue;
     const L=ships[t.from]?.slen||20,miss=Math.hypot(px+t.vx*tca,py+t.vy*tca,pz+t.vz*tca);
@@ -32902,6 +32910,10 @@ function audioEmitters(A,now){
 }
 function updateAudio(wall,dt){
   const A=audio();if(!A||!A.unlocked)return;
+  // A destroyed or disabled cannon can lose its lock before the strike.
+  bc.ionHandles?.forEach((h,side)=>{
+    if(h&&!ionState[side]){h.cancel?.();bc.ionHandles[side]=null;}
+  });
   const [f,,u]=camBasis(),subject=audioSubject(),mic=audioPerspective(A,subject);
   A.setSubject?.(subject?.id);
   bc.ear=[mic.x,mic.y,mic.z];bc.earBlend=mic.k;
@@ -32963,6 +32975,14 @@ function refreshSound(){
     A.ui?.("confirm");
   }
 }
+// Let the gesture unlock Web Audio synchronously, even if the deferred
+// bank is still loading. Classic scripts work on file:// as well as HTTP.
+async function loadTributeSounds(A){
+  if(!window.TributeSounds&&(document.readyState==="loading"||document.readyState==="interactive"))
+    await new Promise(resolve=>addEventListener("load",resolve,{once:true}));
+  if(bc.audio!==A)return [];
+  return A.loadSamples?.(window.TributeSounds??"audio/manifest.json?v=cinema-combat-3");
+}
 function unlockAudio(e){
   // The dedicated controls handle their own activation so an unlock on
   // touchend cannot turn into a mute on the subsequent click.
@@ -32979,7 +32999,7 @@ function unlockAudio(e){
   A.unlock?.();
   if(first&&A.unlocked){
     bc.audioRaces=null;
-    A.loadSamples?.("audio/manifest.json?v=cinema-combat-3");
+    loadTributeSounds(A);
     if(ships.length||Number.isFinite(warT0))A.beginBattle?.(warRaces);
   }
   refreshSound();
@@ -33073,6 +33093,8 @@ function syncPauseButton(){
 }
 function setRate(r){warClock.setRate(r);syncPauseButton();ui("tick");updateHud(0,battleTime);}
 function bcReset(){
+  bc.ionHandles=null;
+  bc.whizzAt=bc.flyAt=bc.popAt=0;
   if(!bc.log)return;
   bc.flights.length=0;bc.log.clear();bc.feed.clear();bc.momentum.reset();bc.director.reset();bc.ticker.length=0;bc.shownFeed="";bc.duelSeen.clear();bc.cloakSeen.clear();
   bc.lastBigEvent=null;bc.pendingClips.length=0;bc.caption=null;bc.captionQueue=[];bc.captionSeen=new Map();bc.flashLog.length=0;bc.endShownAt=null;bc.endDone=false;bc.afterReplayCard=false;bc.summary=null;bc.combat=0;

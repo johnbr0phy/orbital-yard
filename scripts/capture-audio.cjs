@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Records the page's synthesized battle audio to a WAV, in real time.
+/* Records the page's battle audio to a WAV, in real time.
    node scripts/capture-audio.cjs [--matchup 5,6] [--seed 77] [--size 50] [--seconds 40] [--skip 20] [--out audio.wav]
 
    Headless Chromium plays the real Web Audio graph; the connection to the
@@ -80,7 +80,7 @@ function wav(left, right, rate) {
     while (battleTime - warT0 < skip) step();
     window.__step = step;
   }, skip);
-  const started = await page.evaluate(async () => { const A = audio(); A.unlock(); syncAudioSliders?.(); window.__roles = await A.loadSamples?.("audio/manifest.json"); return A.unlocked; });
+  const started = await page.evaluate(async () => { const A = audio(); A.unlock(); syncAudioSliders?.(); window.__roles = await loadTributeSounds(A); return A.unlocked; });
   if (!started) throw new Error('audio did not unlock');
   // Real-time loop in the page: one sim step per 1/30 s of wall time, camera and audio updated as in frame().
   await page.evaluate(seconds => new Promise(done => {

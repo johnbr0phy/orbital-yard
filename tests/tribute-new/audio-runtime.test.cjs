@@ -148,3 +148,62 @@ test('ancient audio follows the hunter, strike point and clock without opening s
  })()`);
  assert.ok(r);
 });
+
+test('Tribute New holds both ion charges independently through a strike and a lost lock',()=>{
+  const b=setup('native');
+  const result=b.run(`(()=>{
+    const calls=[],canceled=[];
+    bc.audio.weapon=(style,x,y,z,g,race,size,duration)=>{
+      calls.push([style,duration]);
+      return {cancel(){canceled.push(x);}};
+    };
+    warClock.rate=2;
+    for(const side of [0,1]){
+      ionState[side]={};
+      audioForEvent({type:'ionCharge',side,t:3,until:7+side,x:side,y:0,z:0});
+    }
+    updateAudio(1,1/60);const before=canceled.length;
+    audioForEvent({type:'ionStrike',side:1,x:0,y:0,z:0});
+    ionState[1]=null;updateAudio(2,1/60);const after=canceled.slice();
+    ionState[0]=null;updateAudio(3,1/60);updateAudio(4,1/60);
+    return JSON.stringify({before,after,calls,canceled});
+  })()`);
+  assert.deepEqual(JSON.parse(result),{
+    before:0,after:[1],calls:[['ion-charge',2],['ion-charge',2.5],['ion-fire',null]],canceled:[1,0]});
+});
+
+test('the filmed cockpit owns its guns, launches and beams and hears only incoming rounds pass',()=>{
+  const b=setup('native');
+  const result=b.run(`(()=>{
+    watchMode='action';sel=pilotId=null;actionCamera={kind:'cockpit',subject:0};
+    let passes=0;bc.audio.whizz=()=>{passes++;return true;};
+    for(const from of [0,1]){
+      const round={from,race:5,t0:battleTime,x:-120,y:0,z:0,vx:600,vy:0,vz:0};
+      tracers.push({...round,energy:true});missiles.push({...round,payload:'missile'});
+      beams.push({...round,coherent:true,a:[-120,0,0],b:[10,0,0]});
+    }
+    audioShots(battleTime);audioEmitters(bc.audio,battleTime);
+    return JSON.stringify([audioCalls.shots.map(x=>x[7].own),audioCalls.ordnance.map(x=>x[7]),
+      audioCalls.beams.map(x=>x.own),passes,tracers[0].whz??false]);
+  })()`);
+  assert.deepEqual(JSON.parse(result),[[true,false],[true,false],[true,false],1,false]);
+});
+
+test('a gesture unlocks immediately and loads the deferred Tribute bank exactly once',async()=>{
+  const b=loadBattle({modules:true,interactive:true,coarse:true});
+  b.run(`bc.audio=null;document.readyState='interactive';
+    window.loads=[];window.ArmadaScore={};
+    window.ArmadaAudio={create(opts){
+      window.audioOptions=opts;
+      return {unlocked:false,running:false,volumes:()=>({master:.8}),
+        unlock(){this.unlocked=this.running=true;},loadSamples(bank){loads.push(bank);}};
+    }};`);
+  b.dispatch('pointerdown',{});
+  assert.equal(b.run('bc.audio.running'),true);
+  assert.ok(b.run('audioOptions.tribute&&audioOptions.battleBed&&audioOptions.score===ArmadaScore'));
+  assert.equal(b.run('loads.length'),0);
+  b.run('window.TributeSounds={files:{}};document.readyState="complete"');
+  b.dispatch('load');await new Promise(resolve=>setImmediate(resolve));b.dispatch('touchend',{});
+  assert.equal(b.run('loads.length'),1);
+  assert.equal(b.run('loads[0]===TributeSounds'),true);
+});

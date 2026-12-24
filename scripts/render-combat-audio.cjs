@@ -20,11 +20,13 @@ function wav(buffer){
  const context=new OfflineAudioContext(2,Math.round(rate*seconds),rate);
  // The harness owns the offline render clock. Runtime unlock must not resume it.
  const facade=new Proxy(context,{get(target,key){if(key==='resume'||key==='suspend')return()=>Promise.resolve();const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;}});
- const a=Audio.create({context:facade,quality:'High',hrtf:false,limiter:false,farHall:true});
+ const tribute=!args.includes('--source');
+ const a=Audio.create({tribute,context:facade,quality:'High',hrtf:false,limiter:false,farHall:true});
  a.unlock();a.setVolume('music',0);a.setListener(0,0,0,0,0,-1);
  const previousFetch=global.fetch;
  global.fetch=async file=>{const p=path.resolve(root,file),b=await fs.promises.readFile(p);return{ok:true,json:async()=>JSON.parse(b),arrayBuffer:async()=>b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)};};
- await a.loadSamples('audio/manifest.json');await a.prepare([5,6]);
+ if(tribute)require('../audio/tribute-new.js');
+ await a.loadSamples(tribute?globalThis.TributeSounds:'audio/manifest.json');await a.prepare([5,6]);
  // Optional hardware streams are warmed before rendering. No network is involved.
  for(const k of ['hull','heavy','shield-ring','debris','sparks'])a.impact(k,0,0,-50000,25);
  a.flyby(0,0,-50000,0,0,0,5,12,.2,{layer:true});
