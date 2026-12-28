@@ -7,6 +7,8 @@
 
    --planetary requires the full homeworld renderer and reports its CPU submission time.
    --from 38 advances the real simulation to mid-battle before timing the camera path.
+   --depthlight 0 or 1 with a fixed --tier locks render scale for a lighting A/B.
+   Omit --depthlight for a normal run with adaptive resolution and lighting.
 
    Fixed seed, fixed fleets (default Empire vs Rebels), battle size = total
    ships requested (perFleet = size/2, the report shows the real count), and a
@@ -36,6 +38,10 @@ const seed = +arg('seed', 1234);
 const label = arg('label', 'run');
 const planetary = process.argv.includes('--planetary'), from = +arg('from', 0);
 const tier = arg('tier', '');
+const depthlight = arg('depthlight', null);
+if (depthlight !== null && (!['0','1'].includes(depthlight) || !['medium','high','ultra'].includes(tier))) {
+  throw new Error('Use --depthlight 0 or 1 with --tier medium, high or ultra');
+}
 const cdp = arg('cdp', null);
 const root = path.resolve(__dirname, '..');
 
@@ -74,14 +80,17 @@ async function runOne(page, base, size) {
   // Fonts come from Google; a blocked network must not stall the page.
   await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await page.route(/goatcounter|gc\.zgo\.at/, r => r.abort());
-  const q = new URLSearchParams({bench: '1', ...(tier ? {quality: tier} : {})});
-  await page.goto(base + '?' + q.toString());
+  const url = new URL(base);
+  url.searchParams.set('bench','1');
+  if(tier)url.searchParams.set('quality',tier);
+  if(depthlight!==null)url.searchParams.set('depthlight',depthlight);
+  await page.goto(url.href);
   await page.waitForFunction(() => typeof startWar === 'function' && typeof simStep === 'function');
-  const info = await page.evaluate(({a, b, per, seed, planetary}) => {
+  const info = await page.evaluate(({a, b, per, seed, planetary, depthlight}) => {
     const gl = document.getElementById('gl').getContext('webgl2');
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-    const B = window.__bench = {t0: performance.now(), frames: [], firstShip: null, playable: null, longTasks: [],
+    const B = window.__bench = {t0: performance.now(), frames: [], firstShip: null, playable: null, longTasks: [], depthPasses:0,
       split: {frameJs: 0, sim: 0, collide: 0, traffic: 0, ai: 0, worker: 0, planetary: 0, targeting: 0, projectile: 0}, planetDraws: 0, splitFrames: 0, heap: [], camPhase: ''};
     try { new PerformanceObserver(l => { for (const e of l.getEntries()) B.longTasks.push({t: e.startTime - B.t0, d: e.duration}); }).observe({type: 'longtask', buffered: false}); } catch (e) {}
     const wrap = (name, key) => {
@@ -90,6 +99,18 @@ async function runOne(page, base, size) {
     };
     wrap('simStep', 'sim'); wrap('collide', 'collide'); wrap('trafficPilot', 'traffic'); wrap('prepareTraffic', 'traffic'); wrap('debrisPilot', 'traffic');
     wrap('fighterFireTarget','targeting'); wrap('weaponSegmentHit','projectile');
+    if(depthlight!==null){
+      // Only the comparison run pins quality. Count actual depth resolves,
+      // since the pipeline may fall back on hardware without float targets.
+      window.adjustRenderScale=()=>{};
+      const post=imagePipeline();
+      if(!post)throw new Error('Post-processing unavailable for lighting comparison');
+      const occlude=post.occlude;
+      post.occlude=function(...args){
+        occlude.apply(this,args);
+        if(B.sampling&&this.sceneDepth)B.depthPasses++;
+      };
+    }
     if(planetary){
       if(!COSMOS)throw new Error('Planetary rendering is disabled');
       for(const key of ['drawSky','drawOpaque','drawTransparent']){
@@ -138,7 +159,7 @@ async function runOne(page, base, size) {
     startWar(false);
     return {renderer, timer: !!gl.getExtension('EXT_disjoint_timer_query_webgl2'), dpr: devicePixelRatio, w: innerWidth, h: innerHeight,
       userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints};
-  }, {a: matchup[0], b: matchup[1], per: Math.round(size / 2), seed, planetary});
+  }, {a: matchup[0], b: matchup[1], per: Math.round(size / 2), seed, planetary, depthlight});
   // Worker messages captured the original onWorkerMsg reference; re-point them.
   await page.evaluate(() => { for (const w of (window.workers || (typeof workers !== 'undefined' ? workers : []))) w.onmessage = e => onWorkerMsg(e); });
   await page.waitForFunction(() => Number.isFinite(warT0), null, {timeout: 600000, polling: 250});
@@ -164,15 +185,21 @@ async function runOne(page, base, size) {
     const planet=typeof COSMOS==='object'&&COSMOS?COSMOS.debug():null;
     return {planet, homeworldDraws:planet?.homeworldDraws!=null?planet.homeworldDraws-B.startHomeworldDraws:null, planetDraws:B.planetDraws, startAlive:B.startAlive, warTimeStart:B.bt0-warT0, frames: f, split: B.split, firstShip: B.firstShip, playable: B.playable, warStart: B.warStart,
       longTasks: B.longTasks, heap: B.heap, ships: ships.length, alive: ships.filter(s => !s.dead).length,
-      simSeconds: battleTime - B.bt0, stats: typeof perfStats === 'function' ? perfStats() : null};
+      simSeconds: battleTime - B.bt0, stats: typeof perfStats === 'function' ? perfStats() : null,
+      depthPasses:B.depthPasses, scale:renderScale, tier:qualityTier};
   });
   if(planetary && (!r.planet?.ok || r.planet.broken || r.planet.site==null || !r.planet.near || !r.planetDraws || r.homeworldDraws===0))
     throw new Error('Planetary renderer did not complete the run');
   const d = r.frames.map(x => x.d), byPhase = {};
   for (const ph of ['wide', 'medium', 'close']) { const a = r.frames.filter(x => x.phase === ph).map(x => x.d); byPhase[ph] = {n: a.length, p50: pct(a, .5), p95: pct(a, .95), p99: pct(a, .99)}; }
   const wall = d.reduce((a, b) => a + b, 0);
+  if(!d.length||!wall)throw new Error('No complete battle frames sampled');
+  if(depthlight!==null && (r.scale!==1||r.tier!==tier||!!r.depthPasses!==(depthlight==='1')))
+    throw new Error('Lighting comparison did not run at the requested settings');
   const arrivalsLong = r.longTasks.filter(x => x.t >= r.warStart && x.t < r.warStart + 15000);
   return {size, ships: r.ships, alive: r.alive, arrivedAtStart:r.startAlive, warTimeStart:r.warTimeStart, planet:planetary?r.planet.near:null, planetaryPasses:r.planetDraws, homeworldDraws:r.homeworldDraws, frames: d.length, fps: d.length / (wall / 1000),
+    lighting:depthlight===null?null:{enabled:depthlight==='1',passes:r.depthPasses,scale:r.scale,tier:r.tier},
+    frameBudgets:[60,30].map(target=>({target,ms:1000/target,missed:d.filter(ms=>ms>1000/target+.5).length})),
     p50: pct(d, .5), p95: pct(d, .95), p99: pct(d, .99), byPhase,
     simSecondsPerWallSecond: r.simSeconds / (wall / 1000),
     splitMsPerFrame: Object.fromEntries(Object.entries(r.split).map(([k, v]) => [k, v / Math.max(1, d.length)])),
