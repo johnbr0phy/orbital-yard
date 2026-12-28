@@ -17480,7 +17480,7 @@ class SweptIndex{
     return out;
   }
 }
-const sweptIndex={5:new SweptIndex(),16:new SweptIndex()},sweptBuilt={5:-1,16:-1};
+const sweptIndex={2:new SweptIndex(),5:new SweptIndex(),16:new SweptIndex()},sweptBuilt={2:-1,5:-1,16:-1};
 function sweptCandidates(horizon,now,lo,hi){
   const index=sweptIndex[horizon];
   // Ships already moved this tick are at most one step ahead of the indexed
@@ -17488,11 +17488,36 @@ function sweptCandidates(horizon,now,lo,hi){
   if(sweptBuilt[horizon]!==now){index.build(trafficObjects,trafficBodies,horizon,trafficSpeed/15+5);sweptBuilt[horizon]=now;}
   return index.query(lo,hi);
 }
+// At 30 Hz the ordinary 5 Hz scan fits 72 pilots per tick up to 432
+// active ships. Beyond that, rotate the long forecasts through the live
+// roster. Use ship IDs as the cursor so losses cannot skip the next pilot.
+// Only the long forecast has a budget. New arrivals and imminent hazards
+// still get a safety scan, and collide() always sweeps every solid hull.
+const TRAFFIC_LONG_PER_TICK=72,trafficLong=new Set();
+let trafficCursor=0;
+function scheduleTraffic(objects,count,now){
+  trafficLong.clear();
+  if(count<=6*TRAFFIC_LONG_PER_TICK){trafficCursor=0;return;}
+  if(now<=trafficPreparedAt||simFrame===1)trafficCursor=0;
+  // Align the rounds to the six-tick safety cadence. A full 1,200-ship
+  // roster gets 67 long forecasts per tick, one per ship within 0.6 s.
+  const cycle=6*Math.ceil(count/(6*TRAFFIC_LONG_PER_TICK));
+  const slots=Math.ceil(count/cycle);
+  let i=0;
+  while(i<count&&objects[i].id<trafficCursor)i++;
+  for(let n=0;n<slots;n++){
+    if(i===count)i=0;
+    const s=objects[i++];
+    trafficLong.add(s.id);
+    trafficCursor=s.id+1;
+  }
+}
 let trafficPreparedAt=-Infinity,wreckField=false;
 function prepareTraffic(now){
-  trafficPreparedAt=now;wreckField=false;
+  wreckField=false;
   const objects=[];
   for(const s of ships)if(!s.dead&&s.vao&&!s.grace){s.trafficPrevious=[s.x,s.y,s.z];objects.push(s);}
+  const active=objects.length;
   for(const w of wrecks)if(!w.pending&&!w.gone&&!w.dustT&&!w.shatter){w.trafficPrevious=[w.x-(w.vx||0)/30,w.y-(w.vy||0)/30,w.z-(w.vz||0)/30];objects.push(debrisProxy(w));if(wreckCover(w))wreckField=true;}
   trafficBodies.clear();trafficSpeed=0;
   for(const o of objects){
@@ -17502,7 +17527,9 @@ function prepareTraffic(now){
   }
   if(!trafficIndex)trafficIndex=new WeaponSpatialIndex();
   entryIndexReady=false;
-  trafficObjects=objects;sweptBuilt[5]=sweptBuilt[16]=-1;
+  scheduleTraffic(objects,active,now);
+  trafficPreparedAt=now;
+  trafficObjects=objects;sweptBuilt[2]=sweptBuilt[5]=sweptBuilt[16]=-1;
 }
 // A wreck run is an engine demand. Nothing here writes a ship's pose, changes
 // the contact solver or makes a section transparent to shots. Look for a
@@ -17749,8 +17776,18 @@ function skimClearance(s,box,want,course){
 
 function trafficPilot(s,now){
   if(s.ramming!=null){s.trafficGoal=null;return;}
-  if(!trafficIndex||now<(s.trafficScan||0))return;s.trafficScan=now+.2+(s.trafficScan==null?(s.id%6)/30:0);
-  const crown=fightsAsCrown(s),vel=trafficVelocity(s),horizon=crown?16:5,start=[s.x,s.y,s.z],end=V.add(start,V.mul(vel,horizon));
+  if(!trafficIndex)return;
+  const dense=trafficLong.size>0,scheduled=dense&&trafficLong.has(s.id);
+  if(!scheduled&&now+(dense?1e-8:0)<(s.trafficScan||0))return;
+  // Stagger a mass launch without ever delaying its first safety check.
+  const first=s.trafficScan==null;
+  s.trafficScan=dense?now+(first&&!scheduled?1+s.id%6:6)/30:now+.2+(first?(s.id%6)/30:0);
+  const crown=fightsAsCrown(s),vel=trafficVelocity(s),full=crown?16:5;
+  const short=dense&&!scheduled;
+  // A capital needs more time to turn. Smaller ships retain the entire
+  // 1.55-second crossing dodge even between long forecasts.
+  const horizon=short?(crown?5:2):full;
+  const start=[s.x,s.y,s.z],travel=V.mul(vel,horizon),end=V.add(start,travel);
   const fighter=s.slen<60&&!s.gunboat&&!s.hulls;
   const canDodge=fighter&&!s.deckRun&&!s.breakaway&&!s.strafe&&s.id!==pilotId&&now>=(s.dodgeAfter||0);
   // Independent cruisers and Marine barges share search and escort destinations.
@@ -17760,7 +17797,7 @@ function trafficPilot(s,now){
     s.race===20&&crown?Math.min(360,120+s.slen*.18):0;
   const own=trafficBodies.get(s.id)||trafficBox(s,now),reach=own.radius+(canDodge?75:10+buffer);
   let roomX=0,roomY=0,roomZ=0;
-  let threat=null,soon=Infinity,crossing=null;
+  let threat=null,soon=Infinity,crossing=null,projected;
   let deck=null,nearest=410;
   const lo=[Math.min(start[0],end[0])-reach,Math.min(start[1],end[1])-reach,Math.min(start[2],end[2])-reach],hi=[Math.max(start[0],end[0])+reach,Math.max(start[1],end[1])+reach,Math.max(start[2],end[2])+reach];
   for(const t of sweptCandidates(horizon,now,lo,hi)){
@@ -17796,19 +17833,25 @@ function trafficPilot(s,now){
     if(canDodge&&!t.debris&&t.slen<95&&vv>145*145&&time>.18&&time<1.55&&
        miss2<(clearance+52)**2&&(!crossing||time<crossing.time))
       crossing={t,time,px,py,pz,vx,vy,vz};
-    if(miss2>clearance*clearance)continue;
+    if(miss2>clearance*clearance||soon===0)continue;
+    projected??={...own,o:{x:end[0],y:end[1],z:end[2]}};
     const future={...other,o:{x:other.o.x+ov[0]*horizon,y:other.o.y+ov[1]*horizon,z:other.o.z+ov[2]*horizon}};
-    const projected={...own,o:{x:end[0],y:end[1],z:end[2]}},hit=trafficContact(projected,future,V.mul(vel,horizon),V.mul(ov,horizon),20);
+    const hit=trafficContact(projected,future,travel,V.mul(ov,horizon),20);
     // A sweep ending inside a hull has enter=0 for depenetration. For
     // prediction use the actual instant of first contact along that sweep.
     const entry=hit?.entryFraction??hit?.enter;
     if(hit&&entry<soon){soon=entry;threat=other;}
   }
   s.nearDeck=deck;
-  if(buffer||s.cruiserRoom)s.cruiserRoom=!threat&&(roomX||roomY||roomZ)?[roomX,roomY,roomZ]:null;
+  // Don't discard a three-second spacing request on a two-second scan.
+  if(horizon>=3&&(buffer||s.cruiserRoom))s.cruiserRoom=!threat&&(roomX||roomY||roomZ)?[roomX,roomY,roomZ]:null;
   if(crossing&&(!threat||threat.o===crossing.t||soon*horizon>crossing.time+1))crossingDodge(s,crossing,now);
-  s.trafficHitAt=threat?now+soon*horizon:null;
+  // A clear short scan says nothing about a more distant forecast.
+  if(threat||!short||s.trafficHitAt==null||s.trafficHitAt<=now+horizon)
+    s.trafficHitAt=threat?now+soon*horizon:null;
   if(!threat){if(now>(s.trafficUntil||0))s.trafficGoal=null;return;}
+  // The braking thresholds below are fractions of the *full* horizon.
+  if(short)soon*=horizon/full;
   // Clearance follows both hulls' actual vertical support. Treating a wide,
   // flat ship's beam as height sent whole screens into needless vertical stacks.
   const other=threat.o,clear=threat.e.reduce((v,e,i)=>v+e*Math.abs(threat.axes[i][1]),0)+own.e.reduce((v,e,i)=>v+e*Math.abs(own.axes[i][1]),0)+55;
@@ -17859,7 +17902,7 @@ function collide(now){
   /* Indexed oriented hull contacts; debris-to-debris work retains its
      existing cell cap and quarter-rate update. */
   const wgrid=new Map();
-  for(const w of wrecks)if(!w.pending&&!w.gone){const key=gkey(Math.floor(w.x/COLC),Math.floor(w.y/COLC),Math.floor(w.z/COLC));if(!wgrid.has(key))wgrid.set(key,[]);wgrid.get(key).push(w);}
+  if((simFrame&3)===1)for(const w of wrecks)if(!w.pending&&!w.gone){const key=gkey(Math.floor(w.x/COLC),Math.floor(w.y/COLC),Math.floor(w.z/COLC));if(!wgrid.has(key))wgrid.set(key,[]);wgrid.get(key).push(w);}
   const live=ships.filter(s=>!s.dead&&s.vao&&!s.grace),objects=[...live,...wrecks.filter(w=>!w.pending&&!w.gone&&!w.dustT&&!w.shatter&&now-w.t0>=.6).map(debrisProxy)];
   const boxes=new Map();
   for(const o of objects){
@@ -17875,6 +17918,7 @@ function collide(now){
         for(let i=0;i<3;i++)box.bounds[i]=Math.max(box.bounds[i],bound[i])+arc;
       }
     }
+    box.lastContact=-1;
     boxes.set(o.id,box);
   }
   const boundsFor=o=>boxes.get(o.id).bounds;
@@ -17891,10 +17935,18 @@ function collide(now){
     const pad=travel+(isStarDestroyer(s)?42:2),bounds=box.bounds;
     for(const t of index.query(prev,end,[bounds[0]+pad,bounds[1]+pad,bounds[2]+pad])){
       if(t.id===s.id||(!t.debris&&t.id<s.id)||t.dead)continue;
-      const other=boxes.get(t.id),raw=t.debris||t,tp=raw.trafficPrevious||[t.x,t.y,t.z];
+      const other=boxes.get(t.id);
+      // The first pass tests every swept pair. A correction can only
+      // change the result for pairs involving a corrected body. Include
+      // contacts earlier in this pass as well as the entire previous pass.
+      if(pass&&box.lastContact<pass-1&&other.lastContact<pass-1)continue;
+      const raw=t.debris||t,tp=raw.trafficPrevious||[t.x,t.y,t.z];
       const dx=s.x-t.x,dy=s.y-t.y,dz=s.z-t.z,reach=box.radius+other.radius+Math.hypot(s.x-prev[0],s.y-prev[1],s.z-prev[2])+Math.hypot(t.x-tp[0],t.y-tp[1],t.z-tp[2])+44;
       if(dx*dx+dy*dy+dz*dz>reach*reach)continue;
-      moved=resolveTraffic(box,other,now)||moved;
+      if(resolveTraffic(box,other,now)){
+        box.lastContact=other.lastContact=pass;
+        moved=true;
+      }
     }
     }
   }
@@ -18146,7 +18198,64 @@ for(let race=0;race<RACE_DEFS.length;race++){
   const hex=FLEET_BEAM_HEX[race],rgb=[(hex>>16&255)/255,(hex>>8&255)/255,(hex&255)/255];
   RACE_DEFS[race].beam=rgb;RACE_DEFS[race].ion=rgb.map(v=>v*.82+.18);
 }
-const battleAI=new ArmadaBattleAI.FleetMinds(RACE_DEFS);
+// An exchange by a wingman resets the squadron's approach clock. Keep a
+// separate, staggered half-second fix for each helm in this battle mode.
+class TributeMinds extends ArmadaBattleAI.FleetMinds {
+  destination(s,now,capital=false){
+    const plan=super.destination(s,now,capital),a=s.ai;
+    if(!a.bypass&&now<a.nextFix)return plan;
+    return this.checkCourse(s,now,capital,plan);
+  }
+  checkCourse(s,now,capital,plan){
+    const a=s.ai,leg=a.courseFix;
+    // A pilot takeover, launch or loss of helm can skip destination()
+    // altogether. Do not resume a turn assigned before the interruption.
+    if(a.bypass&&now>a.nextFix+.5)a.bypass=null;
+    a.nextFix=now+.5+(a.nextFix==null?(s.id%15)/30:0);
+    // Only divert free-moving pilots. Search can be marked as a station
+    // even when the fleet sector lies kilometres beyond the current slot.
+    if(winner!=null||!s.arr||s.grace||s.dead||!s.spd||s.id===pilotId||s.deckRun||s.routing||
+       s.ramming!=null||s.abandoned||s.towedBy!=null||s.orbitalLoss||s.breakaway||
+       now<s.stunT||now<s.knocked?.until||now<s.helmLoss?.until||s.weaponRole==='artillery'||
+       (a.order?.until>now&&a.order.kind!=='STRIKE')||
+       (plan.mode!=='SEARCH'&&plan.mode!=='ATTACK'&&plan.mode!=='FLANK'&&plan.mode!=='STRIKE')){
+      a.courseFix=a.bypass=null;return plan;
+    }
+    if(a.bypass){
+      if(now<a.bypass.until)return a.plan=a.bypass;
+      a.bypass=null;
+    }
+    const pinned=now<s.trafficBrakeUntil||now<s.rockUntil;
+    const [x,y,z]=plan.goal,dx=x-s.x,dy=y-s.y,dz=z-s.z;
+    // Leave close passes, station keeping and active gunners alone unless
+    // the hull is repeatedly pressed against a solid surface.
+    if(!pinned&&(now-s.lastFire<3||dx*dx+dy*dy+dz*dz<250*250||
+       (plan.slot&&plan.slot.want<s.spd*.2))){
+      a.courseFix=null;return plan;
+    }
+    // Net displacement from a fixed point catches repeated bouncing. A
+    // moving mark or a successful squadmate cannot count as our progress.
+    const radius=Math.max(12,Math.min(140,s.spd*1.2));
+    if(!leg||now-leg.at>1.1||(s.x-leg.x)**2+(s.y-leg.y)**2+(s.z-leg.z)**2>radius*radius){
+      const fix=a.courseFix??={};
+      fix.x=s.x;fix.y=s.y;fix.z=s.z;fix.since=fix.at=now;
+      return plan;
+    }
+    leg.at=now;
+    if(now-leg.since<(capital?18:9))return plan;
+    // Pick one side for the whole burn. Keep the current traffic lane and
+    // try the other side next time if this exit also proves obstructed.
+    const hand=a.exitHand=-(a.exitHand||a.orbit);
+    const up=now<s.trafficUntil&&s.trafficHand?s.trafficHand:hand;
+    const heading=dx||dz?Math.atan2(dz,dx):s.yaw,angle=heading+hand*1.12;
+    const reach=Math.min(1200,Math.max(320,s.spd*(capital?10:4)));
+    const goal=[s.x+Math.cos(angle)*reach,s.y+up*reach*.65,s.z+Math.sin(angle)*reach];
+    a.courseFix=null;
+    return a.plan=a.bypass={goal:this.avoidField(s,goal),boost:1.2,mode:'SEARCH',target:plan.target,
+      recovering:true,freeing:true,until:now+(capital?12:4),reason:'Breaking clear to rejoin the fight'};
+  }
+}
+const battleAI=new TributeMinds(RACE_DEFS);
 let battleTime=0,battleAccumulator=0;
 let combatRandom=ArmadaBattleAI.random(1),debrisRandom=ArmadaBattleAI.random(2);
 let showSensors=false,sensorDrawAt=0;
@@ -20445,6 +20554,7 @@ function startWar(fresh,seat=-1,rematch=null){
   }
   genId++;disposeShips();
   battleTime=0;battleAccumulator=0;simFrame=0;statT=0;sensorDrawAt=0;wreckUid=0;wreckRR=0;
+  denseMisses=0;depthLightResting=false;denseSingleSample=false;
   ships=[];beams=[];flashes=[];squads=[];streaks=[];flightDecks=[];
   bcReset();bc.prediction=bc.pendingCall!=null&&bc.pendingCall>=0?bc.pendingCall:null;bc.pendingCall=null;
   if(fresh)warSeed=newWarSeed(warSeed);
@@ -20777,8 +20887,14 @@ function onWorkerMsg(e){
   for(const rec of d.out){
     if(rec.id===-1){titanPlan.rec=rec;continue;}
     const s=ships[rec.id];
+    // A slow worker can finish after this reservation expired. Never upload
+    // a cancelled ship or count a duplicate delivery as another completed hull.
+    if(s.reliefBatch!=null&&(!s.reliefPending||s.vao))continue;
     fitForgedHull(s,rec);
-    if(s.reliefBatch!=null)reliefBatches[s.reliefBatch].remaining--;
+    if(s.reliefBatch!=null){
+      const batch=reliefBatches[s.reliefBatch];
+      batch.remaining--;batch.lastForgeAt=battleTime;
+    }
     if(s.reliefBatch==null&&warT0!==Infinity&&(RACE_DEFS[s.race]||{}).fire==="cutter")scatterBorg();
   }
   if(forged>=total&&warT0===Infinity&&(!titanPlan||titanPlan.rec)){
@@ -25852,7 +25968,7 @@ function kill(t,now,src=null){
     select(null);
     if(piloting){watchMode="action";actionCamera=null;updateWatchDock();toast("Ship lost · Back to the action camera");}
   }
-  if(counts[t.side]<=0&&winner==null)declareWinner(1-t.side,escaped[t.side]?"withdrawal":"annihilation",now);
+  checkElimination(t.side,now);
   roster();
 }
 /* ---------- war story: what the page does for the minds ----------
@@ -25860,6 +25976,9 @@ function kill(t,now,src=null){
    Everything here is simulation: seeded, stepped with the war clock. */
 let escaped=[0,0],pods=[],podSerial=0,tows=[],storyRandom=ArmadaBattleAI.random(3),winReason=null;
 const VICTORY_LINE={annihilation:"HOLDS THE SKY",withdrawal:"HOLDS THE SKY",flagship:"TAKES THE FLAGSHIP",convoy:"WINS THE CONVOY RUN",station:"HOLDS THE STATION"};
+function checkElimination(side,now){
+  if(counts[side]<=0&&winner==null)declareWinner(1-side,escaped[side]?"withdrawal":"annihilation",now);
+}
 function victoryLine(side,reason){
   const line=VICTORY_LINE[reason]||VICTORY_LINE.annihilation;
   return SIDE_WORD[sideRace[side]]?.[1]?line.replace(/^([A-Z]+)S /,"$1 "):line;
@@ -25878,32 +25997,46 @@ function declareWinner(side,reason,now){
   w.style.display="block";
   toast(SIDE_NAME[winner]+" "+victoryLine(winner,reason));bcVictory(winner,reason);
 }
-// Emergency departures are an individual captain's decision. The flagship,
-// flight decks, the last combatant and the player's ship stay in the fight.
+// One allowance per side for the entire battle, including allies and last
+// stands. Only completed departures spend it. Annihilation has no convoys.
+const MAX_EMERGENCY_JUMPS=3;
+function activeCombatant(s){
+  return s.arr&&s.vao&&!s.dead&&!s.jumped&&!s.disabled&&!s.abandoned&&!s.convoy&&
+    !s.grace&&!s.reliefPending&&!s.deckRun&&s.embarked==null&&s.hp>0;
+}
 function canPanicJump(s){
   const story=battleAI.story,style=ARRIVAL_STYLE[s.race],doc=story.doctrine(s);
-  return winner==null&&story.objective?.kind==="ANNIHILATE"&&counts[s.side]>1&&
-    s.id!==pilotId&&s.id!==story.sides[s.side].flag&&!s.dead&&s.vao&&s.arr&&!s.grace&&
-    !s.convoy&&!s.abandoned&&!s.deckRun&&s.embarked==null&&!s.hangar&&!s.hero&&!s.ace&&!s.titan&&
+  return winner==null&&story.objective?.kind==="ANNIHILATE"&&!story.objective.done&&
+    escaped[s.side]<MAX_EMERGENCY_JUMPS&&counts[s.side]>1&&activeCombatant(s)&&
+    s.id!==pilotId&&s.id!==story.sides[s.side].flag&&!s.hangar&&!s.hero&&!s.ace&&!s.titan&&
     s.ramming==null&&s.hulls<50&&doc.retreat&&doc.rout!=null&&doc.escape==="jump"&&
-    !!style&&style!=="rocket"&&(s.band!==0||s.race===6||s.slen>=40);
+    !!style&&style!=="rocket"&&(s.band!==0||s.race===6||s.slen>=40)&&
+    ships.some(other=>other.side===s.side&&other!==s&&activeCombatant(other));
 }
-// Leave the battle alive: the fleet's arrival effect in reverse, or off the edge.
-function leaveBattle(s,now,how){
-  if(!s||s.dead||!s.vao)return false;
+// Recheck when the drive fires. Another captain can jump or the last
+// escort can die after this order was issued, even during this same tick.
+function departureReason(s,now,how){
+  if(!s||s.dead||!s.vao||!s.arr||s.jumped||winner!=null||how!=="jump")return null;
+  const story=battleAI.story,o=story.objective;
+  if(s.convoy&&s.convoyHome&&o?.kind==="CONVOY"&&!o.done&&o.side===s.side&&o.ids.includes(s.id)&&
+    Math.hypot(s.x-o.point[0],s.z-o.point[2])<700)return "convoy";
   const order=s.ai?.order,jump=order?.jump;
-  if(!s.convoyHome&&!(how==="jump"&&order?.kind==="PANIC"&&jump&&now>=jump.ready&&
-    now<jump.deadline&&canPanicJump(s)))return false;
+  if(order?.kind!=="PANIC"||!jump||!(now>=jump.ready&&now<jump.deadline)||
+    !story.sides[s.side].jumps?.some(j=>j.s===s&&j.order===order)||!canPanicJump(s))return null;
+  return order.lastStand?"lastStand":order.distress!=null?"distress":null;
+}
+function leaveBattle(s,now,how){
+  const reason=departureReason(s,now,how);
+  if(!reason)return false;
   if(s.id===pilotId)leaveHelm();
-  // Fleets without a jump drive have to actually reach the edge of the field.
-  if(how==="edge"&&Math.hypot(s.x,s.z)<6500)return false;
   departureEffect(s,now,how);
+  s.departure={reason,at:now};
   s.dead=true;s.jumped=true;s.deadT=now;s.dvx=s.dvy=s.dvz=0;s.routing=false;
   if(s.vao){if(bc.ring)retireMesh(s,now);else{gl.deleteVertexArray(s.vao);gl.deleteBuffer(s.vbo);gl.deleteBuffer(s.ibo);}s.vao=null;}
   counts[s.side]--;escaped[s.side]++;
   if(sel===s.id)select(null);
   battleAI.story.onLeave(s,now);
-  if(counts[s.side]<=0&&winner==null)declareWinner(1-s.side,"withdrawal",now);
+  checkElimination(s.side,now);
   roster();return true;
 }
 function departureEffect(s,now,how){
@@ -26353,6 +26486,7 @@ function foMove(s,now,dt){
   let want=V.add(V.mul(dir,radial),V.add(V.mul(tangent,sweep),V.mul(drift,.55)));
   if(peel)want=V.add(want,V.mul(V.norm(V.sub(pos,s.foEvent.point)),power*.57));
   if(plan.mode==='EVADE')want=V.add(want,V.mul(V.norm(V.sub(plan.goal,pos)),power));
+  if(plan.freeing)want=V.mul(V.norm(V.sub(plan.goal,pos)),power);
   // Keep the shared obstacle pilot and its persistent passing altitude.
   const passing=s.trafficGoal&&now<s.trafficUntil;
   const blend=battleAI.avoidBlend(s,passing,passing?s.trafficBrake:1,dt);
@@ -26376,7 +26510,7 @@ function foMove(s,now,dt){
   battleAI.helmAttitude(s,now,dt);
   Object.assign(s,ArmadaBattleAI.Attitude.angles(s.bodyQ));
   s.mood=!t?'SEARCH':charge?'ATTACK':phase==='feint'?'EVADE':'FLANK';
-  if(t&&!passing){
+  if(t&&!passing&&!plan.freeing){
     plan.manoeuvre=phase;plan.mode=s.mood;plan.target=t.id;
     plan.reason=s.ai.reason=FO_INTENT[phase];
   }
@@ -27135,12 +27269,43 @@ function launchRelief(batch,now){
   batch.phase='launched';batch.obstacles=null;batch.queue=null;
   toast(RACE_DEFS[batch.race].name+' · '+(batch.picture.priority==='intercept'?'INTERCEPTING THE BREAKTHROUGH':'REINFORCING THE PRESSED WING'));
 }
+// Each ship gets its full scheduled arrival window, then twelve seconds of
+// retries. A worker that stops replying must not strand the whole formation.
+const RELIEF_ENTRY_RETRIES=24,RELIEF_FORGE_STALL=30;
+function cancelReliefEntry(s,batch,now,reason){
+  if(s.dead||s.arr)return;
+  // Keep the ID stable for all other ships. This reservation never entered
+  // combat, so it is neither a kill nor a withdrawal.
+  s.dead=true;s.reliefCancelled=reason;s.reliefPending=false;s.delay=Infinity;
+  if(s.vao){
+    gl.deleteVertexArray(s.vao);gl.deleteBuffer(s.vbo);gl.deleteBuffer(s.ibo);
+    s.vao=s.vbo=s.ibo=s.hullMesh=s.fragData=null;
+  }else{batch.remaining--;total--;}
+  if(s.reliefEnvelope){
+    const i=batch.reserved.indexOf(s.reliefEnvelope);
+    if(i>=0)batch.reserved.splice(i,1);
+    s.reliefEnvelope=null;
+  }
+  // Squadron morale compares surviving members with the original muster.
+  const squad=squads[s.squad];
+  if(squad?.size0>0)squad.size0--;
+  counts[s.side]--;spawned[s.side]--;
+  if(sel===s.id)select(null);
+  checkElimination(s.side,now);
+  roster();
+}
 function advanceReliefPlans(now){
   const start=performance.now();let placed=0;
   for(const batch of reliefBatches){
+    if(batch.phase==='forging'&&batch.remaining>0&&now-(batch.lastForgeAt??batch.calledAt)>=RELIEF_FORGE_STALL){
+      for(const id of batch.ids)if(!ships[id].vao)cancelReliefEntry(ships[id],batch,now,'forge-timeout');
+      batch.ids=batch.ids.filter(id=>!ships[id].reliefCancelled);
+      if(!batch.ids.length)batch.phase='cancelled';
+    }
     if(batch.phase==='forging'&&batch.remaining===0)beginReliefPlan(batch,now);
     if(batch.phase!=='placing')continue;
-    while(batch.cursor<batch.queue.length&&placed<12&&performance.now()-start<3){
+    // Setup itself can exhaust the frame budget. Still make forward progress.
+    while(batch.cursor<batch.queue.length&&placed<12&&(!placed||performance.now()-start<3)){
       const s=batch.queue[batch.cursor++],spot=reliefFindBerth(s,batch,now,batch.obstacles);
       [s.x,s.y,s.z]=spot.p;s.reliefEnvelope=spot.box;batch.reserved.push(spot.box);placed++;
     }
@@ -27149,6 +27314,7 @@ function advanceReliefPlans(now){
 }
 function clearReliefEntry(s,now){
   if(s.reliefBatch==null)return true;
+  if(s.dead||s.reliefPending)return false;
   const batch=reliefBatches[s.reliefBatch];
   const box=s.reliefEnvelope||reliefEnvelope(s,now,null,true),p=[box.o.x,box.o.y,box.o.z];
   // Most ticks contain no relief entry. Build this separate berth index on first use.
@@ -27168,6 +27334,10 @@ function clearReliefEntry(s,now){
   if(!blocked)return true;
   // Traffic changed after the call. Hold this jump, then find a fresh berth;
   // ships already fighting are never shoved aside to make space.
+  if(s.reliefWait>=RELIEF_ENTRY_RETRIES){
+    cancelReliefEntry(s,batch,now,'blocked');
+    return false;
+  }
   s.delay=now-warT0+.5;s.grace=true;s.reliefWait=(s.reliefWait||0)+1;
   if(s.reliefWait===1||s.reliefWait%3===0){
     const obstacles=reliefObstacles(batch,now),spot=reliefFindBerth(s,batch,now,obstacles),index=batch.reserved.indexOf(s.reliefEnvelope);
@@ -27363,7 +27533,7 @@ function simStep(now,dt){
          delay, holds a station by loitering instead of shuttling, blends avoidance in and
          out, and steers through their own response time, damping and weave. */
       const boat=!!s.gunboat,formed=!!s.form,hurt=now-s.hurtT<1.6;
-      const urgent=liningUp||hurt||plan.mode==="EVADE"||plan.mode==="RAM";
+      const urgent=liningUp||hurt||plan.freeing||plan.mode==="EVADE"||plan.mode==="RAM";
       if(!plan.slot)goal=battleAI.helmDelay(s,goal,urgent);
       let loiter=null;
       /* a fixed-gun fighter on an attack flies gun passes (close, run in, extend, come round), never an orbit */
@@ -27388,7 +27558,7 @@ function simStep(now,dt){
       if(s.cruiserRoom&&!urgent&&!debris&&!plan.slot&&!avoiding)
         [dx,dy,dz]=battleAI.openCourse(s,dx,dy,dz);
       /* nosed into a rock: slide along its surface and away from it, never through it */
-      let escape=!!s.breakaway;
+      let escape=!!(s.breakaway||plan.freeing);
       if(now<(s.rockUntil||0)&&s.rockN){
         const n=s.rockN,fx=Math.cos(s.yaw),fz=Math.sin(s.yaw),fn=fx*n[0]+fz*n[2];
         if(fn<.3){const tx=fx-n[0]*fn,tz=fz-n[2]*fn,tn=Math.hypot(tx,tz)||1;
@@ -27420,7 +27590,7 @@ function simStep(now,dt){
       battleAI.helmBank(s,dt,now,{cutting,extra:-.68*Math.max(-1,Math.min(1,sideForce/155))});
       // Body manoeuvres are integrated independently of this navigation turn.
       const hd=battleAI.hand(s);
-      const climb=(aw>.05||wakeY!=null||s.breakaway)?.65:liningUp?.75:boat||formed?.10:plan.tactic==='envelop'?.45:.22;
+      const climb=(aw>.05||wakeY!=null||s.breakaway||plan.freeing)?.65:liningUp?.75:boat||formed?.10:plan.tactic==='envelop'?.45:.22;
       const bob=boat?0:Math.sin(now*hd.weaveHz*4.1+hd.ph[1])*s.spd*.02*hd.weave*(formed?.4:1);
       const wv=Math.max(-s.spd*climb,Math.min(s.spd*climb,
         wakeY!=null?dy*.9:liningUp?dy/rail*Math.max(18,Math.abs(s.v)):dy*(boat?.08:formed?.10:.18)+bob));
@@ -31479,6 +31649,7 @@ function setQuality(tier,remember=true){
   }
   if(!fixedTier(tier))return;
   qualityTier=tier;quality=PX.TIERS[tier];renderScale=1;dprCap=quality.dprCap;if(bc.audio)bc.audio.quality=quality.name;
+  denseMisses=0;depthLightResting=false;denseSingleSample=false;
   if(remember)try{localStorage.setItem("tributeQuality",JSON.stringify({tier,auto:automaticQuality}));}catch(e){}
   dpr=renderPixelRatio(innerWidth,innerHeight,devicePixelRatio);resize();
   if(image)image.settings.tier=tier;
@@ -31502,7 +31673,8 @@ let denseSingleSample=false;
 // Contact shading and sun shafts. ?depthlight=0 turns them off to compare.
 // They rest while a slow GPU is already at its lowest render scale.
 const depthLight=postParam?.get("depthlight")!=="0";
-let depthLightResting=false;
+let depthLightResting=false,denseMisses=0;
+const touchDisplay=matchMedia("(pointer:coarse)").matches;
 let image=null,imageFailed=!PX||postParam?.get("post")==="0",renderScale=1,scaleRaiseAt=0,rtH=1;
 function imagePipeline(){
   if(image||imageFailed)return image;
@@ -31525,15 +31697,19 @@ function invert4(m){
 function adjustRenderScale(wall){
   if(!image||wall-resolutionCheck<1)return;
   resolutionCheck=wall;
-  const budget=qualityTier==="low"?1000/30:1000/60,ms=1000/Math.max(1,fpsA);
+  const dense=ships.length>500&&Number.isFinite(warT0);
+  const budget=qualityTier==="low"||(dense&&touchDisplay)?1000/30:1000/60,ms=1000/Math.max(1,fpsA);
   const next=PX.nextScale(renderScale,ms,budget,quality.minScale,wall>=scaleRaiseAt);
   if(next<renderScale)scaleRaiseAt=wall+8;
   renderScale=next;
-  if(next<=quality.minScale&&ms>budget*1.12)depthLightResting=true;
-  else if(next>=.95&&ms<budget*1.05)depthLightResting=false;
+  // On Auto, two sustained misses can shed the full-screen lighting
+  // passes early, before stepping all the way down to minimum resolution.
+  // Never trade simulation ticks, hulls or weapons for render time.
+  denseMisses=dense&&automaticQuality&&ms>budget*1.5?denseMisses+1:0;
+  if(denseMisses>=2||(next<=quality.minScale&&ms>budget*1.12))depthLightResting=true;
+  else if(next>=.95&&wall>=scaleRaiseAt&&ms<budget*1.05)depthLightResting=false;
   // After a dense battle has exhausted its resolution budget, use the tier's
   // existing FXAA alone until there is enough headroom for multisampling again.
-  const dense=ships.length>500&&Number.isFinite(warT0);
   if(!dense||(next>=.95&&wall>=scaleRaiseAt&&ms<budget*1.05))denseSingleSample=false;
   else if(next<=quality.minScale&&ms>budget*2)denseSingleSample=true;
 }
@@ -32457,6 +32633,7 @@ function battleSummary(){
   const events=bc.log.events.filter(e=>e.t<=finish).map(e=>({...e,t:Math.max(0,e.t-warT0)}));
   const alive=[0,0],lost=[0,0],jumped=[0,0];
   for(const s of ships){
+    if(s.reliefCancelled)continue;
     if(!s.dead||s.deadT>finish)alive[s.side]++;
     else if(s.jumped)jumped[s.side]++;
     else lost[s.side]++;
@@ -32465,7 +32642,9 @@ function battleSummary(){
   const st=battleAI.story,o=st.ready?st.objective:null;
   const S={names:SIDE_NAME.map(fleetTitle),allies:allyRace.map(r=>r>=0?fleetTitle(RACE_DEFS[r].name):null),
     races:sideRace.slice(),place:starSystem?.name||null,duration:Math.max(0,finish-warT0),winner,alive,spawned:spawned.slice(),
-    lost,escaped:jumped,mvp:ms,mvpName:ms?(ms.callsign||shortName(ms)):null,mvpKills:m?m.kills:0,
+    lost,escaped:jumped,departures:ships.filter(s=>s.departure&&s.departure.at<=finish)
+      .map(s=>({ship:s.id,side:s.side,reason:s.departure.reason,t:s.departure.at-warT0})),
+    mvp:ms,mvpName:ms?(ms.callsign||shortName(ms)):null,mvpKills:m?m.kills:0,
     mvpAce:ms?.ace||null,sides:[0,1].map(i=>sideWord(i,true)),plans:st.ready?st.sides.map(x=>x.plan?.kind):null,
     reason:winReason,seed:warSeed>>>0,prediction:bc.prediction,
     headline:victoryLine(winner,winReason),detail:""};
@@ -34222,6 +34401,7 @@ function rosterDraw(){
   if(!el)return;
   const live={},tot={};
   for(const s of ships){
+    if(s.reliefCancelled)continue;
     const r=s.race;
     tot[r]=(tot[r]||0)+1;
     if(!s.dead&&s.vao)live[r]=(live[r]||0)+1;
@@ -34238,7 +34418,7 @@ function rosterDraw(){
       h+="<div class=\"sc-bar\"><i style=\"width:"+pct.toFixed(1)+"%\"></i></div></div>";
     }
     const hs=[];
-    for(const s of ships)if(s.hero&&s.side===side&&(s.vao||s.dead))hs.push(s);
+    for(const s of ships)if(s.hero&&s.side===side&&!s.reliefCancelled&&(s.vao||s.dead))hs.push(s);
     if(hs.length){
       h+="<div class=\"sc-heroes\">";
       for(const hv of hs){

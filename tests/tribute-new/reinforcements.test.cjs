@@ -104,10 +104,16 @@ test('traffic entering a booked corridor delays the jump and chooses a new clear
   assert.ok(r.blocked&&r.moved&&r.clear&&r.untouched,JSON.stringify(r));
 });
 
-test('restart discards pending reinforcements and both renderers share the same rules', () => {
+test('restart discards pending reinforcements and both renderers share tactics and berth planning', () => {
   const b=call();b.start(6,5,71,24);
   assert.equal(b.run('reliefBatches.length'),0);
-  const block=file=>{const s=fs.readFileSync(file,'utf8');return s.slice(s.indexOf('/* ===================== tactical reinforcements'),s.indexOf('function simStep(now,dt){'));};
+  // Tribute New owns its worker timeout and blocked-entry policy.
+  const block=file=>{
+    const s=fs.readFileSync(file,'utf8');
+    const planning=s.slice(s.indexOf('/* ===================== tactical reinforcements'),s.indexOf('\n}',s.indexOf('function launchRelief('))+2);
+    const call=s.slice(s.indexOf('function maybeCallAlly('),s.indexOf('function simStep(now,dt){'));
+    return planning+call;
+  };
   assert.equal(block('armada-war-tribute-new.html'),block('armada-three-engine.js'));
 });
 
